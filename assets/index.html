@@ -1,0 +1,55 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Чёрный ливень</title>
+<link rel="stylesheet" href="ui.css"></head><body>
+<img src="portrait.png" hidden alt=""><canvas id="world"></canvas><div id="glass"></div><div id="hurt"></div><div id="frost"></div>
+<section id="title">
+<div id="titleRain"></div>
+<header><span class="mark"><i></i><i></i><i></i></span> СЕКТОР &nbsp;07 <b></b> СЕВЕРНЫЙ РАЙОН</header>
+<div id="weather"><i data-i="rain"></i> −2 °C &nbsp; / &nbsp; ЛИВЕНЬ</div>
+<main>
+<h1>ЧЁРНЫЙ<br>ЛИВЕНЬ</h1>
+<div id="level"><em></em> РЕАЛИЗМ &nbsp; / &nbsp; ОЧЕНЬ СЛОЖНО</div>
+<button id="play" class="primary"><span>ВОЙТИ В ГОРОД</span><i data-i="arrow"></i></button>
+<div id="links"><button id="help"><i data-i="book"></i> ПАМЯТКА</button><button id="sound"><i data-i="sound"></i> ЗВУК ВКЛ</button><button id="photoTitle">ЛИЦО С ФОТО</button><button id="removeFace" hidden>ВЕРНУТЬ 0.5</button></div>
+</main>
+<div id="load"></div><span id="ver">0.10 &nbsp; / &nbsp; АЛЬФА</span></section>
+<section id="hud" hidden>
+<div id="topBtns"><button id="view">3Л</button><button id="pause" data-i="pause"></button></div>
+
+<div id="note"></div><div id="sub"></div><div id="danger"></div>
+<div id="stick"><div id="knob"></div></div>
+<button id="use" class="primary"></button>
+<button id="punch" class="pad" data-i="fist"></button><button id="dodge" class="pad" data-i="dodge"></button><button id="hands" class="pad" data-i="rifle"></button><button id="aid" hidden></button>
+<button id="stance" class="pad"></button>
+<button id="jump" class="pad" data-i="vault"></button>
+<button id="aim" class="pad" data-i="aim"></button>
+<button id="fire" class="pad" data-i="fire"></button>
+<button id="ammo"><span data-i="reload"></span><b>1</b> / ∞</button>
+<button id="regrow" hidden>ВОССТАНОВИТЬСЯ</button>
+<div id="blackout" hidden>
+ <span id="injuryText"></span>
+ <button id="breakFree" hidden>ОСЛАБИТЬ ПУТЫ</button><div id="riseActions"><button id="skip" class="primary">ВСТАТЬ</button><button id="restore" class="outline">ВОССТАНОВИТЬСЯ</button></div>
+</div>
+</section>
+<section id="ending" hidden>
+ <div class="finalCopy"><div class="tagline"><span class="mark"><i></i><i></i><i></i></span> СЕВЕРНЫЙ РАЙОН &nbsp; / &nbsp; 07</div>
+ <h2>ПОСЛЕДНИЙ<br>СИГНАЛ</h2>
+ <p>Три огня зажглись над кварталом. На той стороне реки ответили. Итан вывел первый конвой через южные ворота. К рассвету из подвалов успели забрать остальных.</p>
+ <div id="endingStats"></div>
+ <div><button class="primary" id="roam">ВЕРНУТЬСЯ В ГОРОД <i data-i="arrow"></i></button><button id="toMenu">В МЕНЮ</button></div></div>
+</section>
+<section id="panel" hidden>
+<div id="bar"><h2 id="name"></h2><div id="tabs"><button data-p="map">КАРТА</button><button data-p="health">ИТАН</button><button data-p="manual">ПАМЯТКА</button></div><button id="close" data-i="close"></button></div>
+<div id="content"></div>
+<div id="footer"><button id="resume" class="primary">К ИГРЕ <i data-i="arrow"></i></button><button id="exit">В МЕНЮ</button><button id="mute"></button><button id="gore"></button><button id="quality"></button></div>
+</section>
+<section id="rack" hidden>
+<button id="ammoBack" data-i="close" aria-label="Закрыть"></button>
+<div id="ammoTitle"><span class="mark"><i></i><i></i><i></i></span> БОЕПРИПАСЫ &nbsp; / &nbsp; .22 LR</div>
+<div id="ammoName"></div>
+<div id="ammoSwitch"><button id="ammoPrev" data-i="arrow" aria-label="Назад"></button><span id="ammoN"></span><button id="ammoNext" data-i="arrow" aria-label="Далее"></button></div>
+</section>
+<section id="viewer"  hidden><button id="faceBack" data-i="close"></button><div id="faceTitle">ИТАН &nbsp; / &nbsp; МИМИКА</div><div id="reviewMenu"><button id="reviewMode">ДВИЖЕНИЕ</button><button id="inspectMode">РАНЫ</button><button id="boneMode">СКЕЛЕТ</button><button id="speedMode" aria-label="Замедление">× 1</button></div><span id="moodView"></span><div id="faceTools"><button id="prevMood" data-i="arrow" aria-label="Назад"></button><span id="moodN"></span><button id="nextMood" data-i="arrow" aria-label="Далее"></button></div></section><div id="rotate">Поверните устройство горизонтально</div>
+<input type="file" accept="image/jpeg,image/png,image/webp" id="faceFile" hidden>
+<section id="facePanel" hidden><canvas width="840" height="840" id="pinboard"></canvas><div><h3>Лицо Итана</h3><p id="pinHelp"></p><p class="private">Фото остаётся на устройстве. Для крупного плана лучше всего подходит кадр анфас.</p><button class="primary" id="photoApply">ПРИМЕНИТЬ</button><button id="photoReset">Заново</button><button id="photoCancel">Назад</button></div></section>
+<script src="three.js"></script><script src="base.js"></script><script src="district.js"></script><script src="people.js"></script><script src="sim.js"></script><script src="mud.js"></script><script src="mind.js"></script><script src="rig.js"></script><script src="actor.js"></script><script src="armature.js"></script><script src="stride.js"></script><script src="fall.js"></script><script src="ammo.js"></script><script src="studio.js"></script><script src="anatomy.js"></script><script src="damage.js"></script><script src="trauma.js"></script><script src="squad.js"></script><script src="events.js"></script><script src="contact.js"></script><script src="app.js"></script>
+<script src="limits.js"></script><script src="fire.js"></script><script src="upgrade.js"></script><script src="faceinput.js"></script></body></html>

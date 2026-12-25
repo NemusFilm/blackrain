@@ -1,0 +1,258 @@
+'use strict';
+const T=THREE, $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const PI=Math.PI, TAU=2*PI,{sin,cos,sqrt,abs,hypot,min,max,atan2}=Math;
+const clamp=(x,a=0,b=1)=>min(b,max(a,x)), mix=(a,b,k)=>a+(b-a)*k, turn=a=>atan2(sin(a),cos(a));
+let seed=19873;
+const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),ran=(l,h)=>mix(l,h,rand()),pick=a=>a[Math.floor(rand()*a.length)],dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+const prefs={mute:false,low:false}, textures={},loader=new T.TextureLoader();
+let renderer,camera,city,cellar,scene,stage,dt=0,now=0,clock=0,lightning=0,loaded=false,playing=false,started=false;
+let p,enemy=[],effects=[],zones=[],places=[],solids=[[],[]],dropped=[],marks=[],rooms=[],lights=[],hazards=[];
+let hand,player,clouds,rain,road,reflectCam,reflection,wet,viewSun,tunnelLight,streetLight,shadowTex,glowTex;
+function group(parent,x=0,y=0,z=0){
+ const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g;
+}
+const vec=V(),mat4=new T.Matrix4(),quat=new T.Quaternion(),eu=new T.Euler();
+const hdNames=['Ground048','Bricks050','Concrete032'];
+function switchTextures(){
+ const low=prefs.low;
+ for(const name of hdNames){
+  const map=textures[name];
+  if(map)loader.load(name+(low?'':'HD')+'.jpg',next=>{
+   if(prefs.low!==low)return;
+   map.dispose();map.image=next.image;map.needsUpdate=true
+  })
+ }
+}
+function tex(name,color=true){
+ if(textures[name])return textures[name];
+ let hd=!prefs.low&&hdNames.includes(name);
+ let m=loader.load(name+(hd?'HD':'')+(name==='facade'?'.png':'.jpg'));m.wrapS=m.wrapT=T.RepeatWrapping;m.anisotropy=2;
+ if(color)m.colorSpace=T.SRGBColorSpace;return textures[name]=m;
+}
+function canvasTex(w,h,draw){
+ let c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+ let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
+}
+function glow(alpha){
+ return canvasTex(128,128,c=>{
+ const g=c.createRadialGradient(64,64,0,64,64,64);
+ alpha.forEach(([i,a])=>g.addColorStop(i,'rgba(255,255,255,'+a+')'));c.fillStyle=g;c.fillRect(0,0,128,128)
+ });
+}
+function sprite(parent,x,y,z,size,col,opacity=1){
+ let m=new T.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending});
+ let o=new T.Sprite(m);o.position.set(x,y,z);o.scale.setScalar(size);parent.add(o);return o;
+}
+let quad=new T.PlaneGeometry(1,1);
+function decal(parent,x,y,z,w,h,col=0x000000,opacity=.85,map=shadowTex){
+ let m=new T.MeshBasicMaterial({color:col,map,transparent:true,opacity,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1});
+ let o=new T.Mesh(quad,m);o.rotation.x=-PI/2;o.scale.set(w,h,1);o.position.set(x,y,z);parent.add(o);return o;
+}
+const unit=new T.BoxGeometry(),ball=new T.SphereGeometry(1,12,9),pipe=new T.CylinderGeometry(1,1,1,10),stone=new T.DodecahedronGeometry(.5,0);
+const surfaces={ruin:['facade',1],wall:['Concrete023',3.5],red:['Bricks050',2.5],grit:['Concrete032',4.4],wood:['Wood049',2.6],rust:['Metal039',2.8],mud:['Ground048',5],dry:[null,1],shine:[null,1]};
+const surfacesMat={},staticBins=new Map();
+function scenery(t,geo,x,y,z,w,h,d,col,rx=0,ry=0,rz=0,atlas=null){
+ const key=t+':'+Math.floor(x/23)+':'+Math.floor(z/26);
+ let b=staticBins.get(key);
+ if(!b){b={t,pos:[],uv:[],color:[],idx:[]};staticBins.set(key,b)}
+ const {position:a,normal:n,uv}=geo.attributes,L=b.pos.length/3,u=surfaces[t][1],c=new T.Color(col);
+ quat.setFromEuler(eu.set(rx,ry,rz));
+ const slope=V(),k=ran(.91,1.07),self=t==='shine';
+ for(let i=0;i<a.count;i++){
+   vec.fromBufferAttribute(a,i).multiply({x:w,y:h,z:d}).applyQuaternion(quat);
+   const X=x+vec.x,Y=y+vec.y,Z=z+vec.z;
+   b.pos.push(X,Y,Z);
+   slope.fromBufferAttribute(n,i).applyQuaternion(quat);
+   const ny=slope.y;
+   if(atlas){
+     const [row,offset,upper,width,height]=atlas;
+     b.uv.push(offset+uv.getX(i)*width,1-(row+1)*.25+upper+uv.getY(i)*height);
+   }else if(abs(ny)>.7)b.uv.push(X/u,Z/u);
+   else b.uv.push((abs(slope.z)>.7?X:Z)/u,Y/u);
+   const ao=clamp(.21+Y*.345,.22,1.06),l=self?1:k*ao*clamp(.74+ny*.41-slope.x*.18+slope.z*.14,.27,1.22);
+   b.color.push(c.r*l*(self?1:.66),c.g*l*(self?1:.88),c.b*l*(self?1:1.09));
+ }
+ if(geo.index){for(let i=0;i<geo.index.count;i++)b.idx.push(L+geo.index.array[i])}
+ else for(let i=0;i<a.count;i++)b.idx.push(L+i);
+}
+function box(t,x,y,z,w,h,d,c=0xffffff,rx,ry,rz){scenery(t,unit,x,y,z,w,h,d,c,rx,ry,rz)}
+function pole(t,x,y,z,r,h,c,rx,ry,rz){scenery(t,pipe,x,y,z,r,h,r,c,rx,ry,rz)}
+function line(a,b,w,c,t='dry'){
+ const q=new T.Quaternion().setFromUnitVectors(V(0,1,0),b.clone().sub(a).normalize()),rot=new T.Euler().setFromQuaternion(q);
+ box(t,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,w,a.distanceTo(b),w,c,rot.x,rot.y,rot.z)
+}
+function bake(parent,dim=1){
+ for(const b of staticBins.values()){
+   const geo=new T.BufferGeometry();
+   geo.setAttribute('position',new T.Float32BufferAttribute(b.pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));geo.setAttribute('color',new T.Float32BufferAttribute(b.color,3));geo.setIndex(b.idx);
+   const name=surfaces[b.t][0],key=b.t+dim;
+   let m=surfacesMat[key]||(surfacesMat[key]=new T.MeshBasicMaterial({map:name?tex(name):null,vertexColors:true,color:new T.Color().setScalar(dim)}));
+   let mesh=new T.Mesh(geo,m);parent.add(mesh);
+ }
+ staticBins.clear()
+}
+function solid(x,z,w,d,top,base=0,kind='wall',floor=0){
+ let o={x,z,w,d,l:x-w/2,r:x+w/2,n:z-d/2,s:z+d/2,top,base,kind};solids[floor].push(o);return o;
+}
+function block(t,x,z,w,d,h,c=0xffffff,base=0,kind='wall',floor=0){
+ box(t,x,base+h*.5,z,w,h,d,c);return solid(x,z,w,d,h+base,base,kind,floor);
+}
+function makeSky(){
+ const sphere=new T.SphereGeometry(140,24,12);
+ clouds=new T.Mesh(sphere,new T.ShaderMaterial({
+ side:T.BackSide,depthWrite:false,uniforms:{time:{value:0},flash:{value:0},noiseMap:{value:tex('Concrete032')}},
+ vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`varying vec3 dir; uniform float time,flash; uniform sampler2D noiseMap;
+ void main(){
+ vec3 d=normalize(dir);float y=max(d.y,0.);
+ vec2 uv=d.xz/(.1+y)*.37+time*.0016;
+ float v=texture2D(noiseMap,uv).r*3.+texture2D(noiseMap,uv*2.4).r*1.5;
+ vec3 col=mix(vec3(.605,.68,.744),vec3(.36,.43,.52),sqrt(y)) + (v-.34)*.26*smoothstep(.04,.31,y);
+ gl_FragColor=vec4(col+flash*.58,1.);}
+ `}));
+ clouds.renderOrder=-10;city.add(clouds);
+}
+function bakeOcclusion(){
+ const tex=canvasTex(1024,1024,(c)=>{
+   c.fillStyle='white';c.fillRect(0,0,1024,1024);
+   const R=1024/96;
+   for(let o of solids[0])if(o.base<.42){
+    c.fillStyle='#0d1016';
+    const x=512+o.l*R,y=512+o.n*R;
+    for(let i=0;i<11;i++){
+     const r=(i+1)*R*.13;
+     c.globalAlpha=.18-i*.014;
+     c.fillRect(x-r,y-r,o.w*R+2*r,o.d*R+2*r)
+    }
+   }
+ });
+ tex.flipY=false;tex.colorSpace=T.NoColorSpace;return tex
+}
+function makeRoad(){
+ reflection=new T.WebGLRenderTarget(480,256,{depthBuffer:true});
+ reflectCam=new T.PerspectiveCamera(65,1,.05,160);
+ makeSoil();
+ wet={mudField:{value:soilMap},aoMap:{value:bakeOcclusion()},mirror:{value:reflection.texture},stoneMap:{value:tex('Asphalt010')},dirt:{value:tex('Ground048')},noiseMap:{value:tex('Concrete032')},N:{value:tex('roadN',false)},time:{value:0},matrix:{value:new T.Matrix4()},useMirror:{value:1},fogCol:{value:city.fog.color}};
+ const mat=new T.ShaderMaterial({uniforms:wet,vertexShader:`
+ varying vec3 world;varying vec4 ref; uniform mat4 matrix;uniform sampler2D mudField;
+ void main(){vec4 p=modelMatrix*vec4(position,1.);vec4 ground=texture2D(mudField,p.xz/vec2(64.,96.)+.5);p.y+=max(ground.r,ground.g)*.15;world=p.xyz;ref=matrix*p;gl_Position=projectionMatrix*viewMatrix*p;}`,
+ fragmentShader:`varying vec3 world;varying vec4 ref;uniform sampler2D mudField,aoMap,mirror,stoneMap,dirt,noiseMap,N;uniform float time,useMirror;uniform vec3 fogCol;
+ void main(){
+ vec2 uv=world.xz;vec2 a=uv*.24;
+ float dist=length(world-cameraPosition);
+ float g=texture2D(noiseMap,uv*.093).r;
+ float n=texture2D(noiseMap,uv*.4).r;
+ float edge=abs(mod(uv.x+10.5,21.)-10.5);
+ vec2 mUV=uv/vec2(64.,96.)+.5;
+ vec4 state=texture2D(mudField,mUV);
+ float mud=clamp(.77*state.a+.29*smoothstep(.068,.161,g+n*.21+smoothstep(2.5,5.,edge)*.072),0.,1.);
+ float trail=state.b;
+ vec2 du=vec2(.00097656,0.),dv=vec2(0.,.000651);
+ float east=texture2D(mudField,mUV+du).r-texture2D(mudField,mUV-du).r;
+ float north=texture2D(mudField,mUV+dv).r-texture2D(mudField,mUV-dv).r;
+ vec3 groundN=normalize(vec3(-1.2*east,1.,-1.2*north));
+ vec3 col=mix(texture2D(stoneMap,a).rgb,texture2D(dirt,a*.86).rgb*vec3(.52,.41,.33),mud)*vec3(.48,.58,.69);
+ vec2 rip=(texture2D(N,a*1.34+time*.028).xy-.5);
+ vec2 cell=uv*2.;
+ vec2 q=floor(cell);
+ float jitter=fract(sin(dot(q,vec2(23.76,57.2)))*4015.47);
+ vec2 pt=fract(cell)-.5+vec2(jitter-.5,sin(jitter*6.283))*.28;
+ float radius=fract(time*1.28+jitter*3.);
+ float ring=(1.-smoothstep(.0,.021,abs(length(pt)-radius*.36)))*(1.-radius);
+ vec2 wave=(texture2D(N,a*.36).xy-.5)*.095+rip*.044+ring*pt*.066;
+ float water=smoothstep(-.017,.055,state.g-state.r);
+ float sheen=1.-smoothstep(.08,.152,n*.32+g);
+ water=clamp(water*.88+.36*sheen,0.,1.);
+ float relief=dot(groundN,normalize(vec3(-.32,.69,-.76)));
+ col*=clamp(.28+relief*.94,.15,1.19);
+ col+=vec3(.084,.091,.11)*pow(max(0.,relief),9.)*mud;
+ wave+=groundN.xz*.047*(1.-water);
+ 
+ vec3 refl=vec3(.15,.23,.30);
+ if(useMirror>.5)refl=texture2D(mirror,clamp(ref.xy/ref.w*.5+.5+wave*(1.3-water*.93),.005,.995)).rgb;
+ float fresnel=1.-abs(normalize(world-cameraPosition).y);
+ col=mix(col,refl,clamp((.07+water*.75)*(.38+fresnel*.83)+rip.y*.23,0.,.9));
+ float mark=trail*(.98-.27*water);
+ col*=1.-mark*.83;
+ float tread=smoothstep(.52,.92,trail);
+ col+=vec3(.033,.024,.018)*tread;
+ col+=vec3(pow(max(0.,rip.y*1.6),4.))*.45;
+ col+=vec3(.092,.121,.15)*ring*water*(1.-smoothstep(1.,8.,dist));
+ float ao=texture2D(aoMap,uv/96.+.5).r;
+ col*=mix(.09,1.,ao);
+ vec2 marks=abs(mod(uv+vec2(10.5,2.),vec2(21.,4.))-vec2(10.5,2.));
+ float paint=(1.-smoothstep(.053,.069,marks.x))*(1.-smoothstep(.8,1.,marks.y))*smoothstep(.065,.113,n+g*.3);
+ col+=vec3(.17,.14,.087)*paint*.38;
+ col*=1.-.6*smoothstep(3.6,5.,edge)*smoothstep(2.,4.,abs(mod(uv.y+10.,20.)-10.));
+ gl_FragColor=vec4(mix(col,fogCol,1.-exp(-.00091*dist*dist)),1.);
+ #include <colorspace_fragment>
+ }`});
+ makeTread();road=new T.Mesh(mudGrid(prefs.low),mat);road.userData.low=prefs.low;road.rotation.x=-PI/2;city.add(road)
+}
+function renderPuddles(){
+ if(p.under)return;
+ road.position.x=Math.round(p.x*16)/16;road.position.z=Math.round(p.z*16)/16;
+ wet.time.value=now;wet.useMirror.value=prefs.low?0:1;
+ if(prefs.low)return;
+ let rc=reflectCam;rc.copy(camera,false);rc.position.y=.09-rc.position.y;
+ let look=camera.getWorldDirection(V());look.y*=-1;
+ rc.up.set(0,-1,0).applyQuaternion(camera.quaternion);rc.up.y*=-1;
+ rc.lookAt(rc.position.clone().add(look));rc.updateMatrixWorld();
+ wet.matrix.value.multiplyMatrices(rc.projectionMatrix,rc.matrixWorldInverse);
+ road.visible=false;rain.visible=false;
+ renderer.setRenderTarget(reflection);renderer.render(city,rc);renderer.setRenderTarget(null);
+ road.visible=true;rain.visible=true;
+}
+function makeRain(){
+ const g=new T.BufferGeometry(),pts=[];
+ for(let j=0;j<3600;j++){
+   let x=ran(-14,14),y=ran(0,14),z=ran(-14,14),h=ran(.14,.75);pts.push(x,y,z,x+h*.16,y-h,z+h*.05);
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+ rain=new T.LineSegments(g,new T.LineBasicMaterial({color:0xc5e2ff,transparent:true,opacity:.39,depthWrite:false}));
+ rain.frustumCulled=false;city.add(rain)
+}
+function animateWeather(){
+ rain.geometry.setDrawRange(0,prefs.low?2400:7200);
+ const a=rain.geometry.attributes.position.array,x=camera.position.x,z=camera.position.z;
+ for(let i=0;i<a.length;i+=6){
+  let u=a[i]+dt*2.15,v=a[i+1]-dt*13.6,w=a[i+2]+dt*.7,h=a[i+1]-a[i+4];
+  if(v<.06||abs(u-x)>14||abs(w-z)>14){
+    u=x+ran(-14,14);v=ran(8,14);w=z+ran(-14,14);
+  }
+  a[i]=u;a[i+1]=v;a[i+2]=w;a[i+3]=u+.16*h;a[i+4]=v-h;a[i+5]=w+.05*h;
+  if(v<6.05&&insideRoom(u,w)){a[i+1]=12;a[i+4]=12-h}
+ }
+ rain.geometry.attributes.position.needsUpdate=true;
+ clouds.position.copy(camera.position);clouds.material.uniforms.time.value=now;
+ lightning=max(0,lightning-dt*2.5);
+ clouds.material.uniforms.flash.value=lightning;
+ city.fog.color.setHex(0x859bad).multiplyScalar(1+lightning*.8);
+ viewSun.intensity=2+lightning*3;
+ for(let l of lights){const f=.86+sin(now*6+l.position.x)*.08+rand()*.13;l.material.opacity=l.userData.glint?f*.52:f}
+}
+function resize(){
+ if(!renderer)return;
+ if(road&&road.userData.low!==prefs.low){road.geometry.dispose();road.geometry=mudGrid(prefs.low);road.userData.low=prefs.low}
+ const w=innerWidth,h=innerHeight;
+ camera.aspect=w/h;camera.updateProjectionMatrix();
+ renderer.setPixelRatio(min(devicePixelRatio,(prefs.low?850:1380)/w,(prefs.low?490:780)/h));
+ renderer.setSize(w,h,false);
+}
+function setupWorld(){
+ renderer=new T.WebGLRenderer({canvas:$('world'),antialias:!prefs.low,alpha:false,powerPreference:'high-performance'});
+ camera=new T.PerspectiveCamera(66,1,.045,220);camera.rotation.order='YXZ';
+ city=new T.Scene();cellar=new T.Scene();stage=new T.Scene();
+ city.background=new T.Color(0x8298ab);cellar.background=new T.Color(0x0b1820);
+ city.fog=new T.FogExp2(0x859bad,.0302);cellar.fog=new T.FogExp2(0x101e25,.093);
+ shadowTex=glow([[0,1],[.35,.75],[.75,.21],[1,0]]);
+ glowTex=glow([[0,1],[.075,.88],[.22,.33],[.53,.09],[1,0]]);
+ for(let s of [city,cellar,stage]){
+   s.add(new T.HemisphereLight(0xcde6ff,0x706150,s===cellar?1.45:1.75));
+   let l=new T.DirectionalLight(0xe0f3ff,2);l.position.set(-3,7,-4);s.add(l);
+   if(s===city)viewSun=l;
+ }
+ makeSky();buildDistrict();makeRoad();makeRain();buildTunnels();
+ player=person(true);city.add(player.root);hand=firstGun();stage.add(hand);resize();
+}
+addEventListener('resize',resize);

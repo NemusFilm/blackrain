@@ -1,0 +1,272 @@
+'use strict';
+// Interior upgrades for 0.5. The exterior, four doorways, cots and cache positions stay in place.
+const slabTop=3.12,stairs=[],spikes=[];
+function apartments(X,Z,id){
+ const prev=seed;
+ const slab=(x,z,w,d)=>block('grit',X+x,Z+z,w,d,.19,0x86878a,slabTop-.19,'floor');
+ slab(-1.26,0,9.48,13.80);slab(5.69,0,.62,13.8);
+ for(let s of [-1,1])slab(4.43,s*4.8,1.90,4.2);
+ const stair={x:X+4.43,z:Z};stairs.push(stair);
+ // Solid stair treads, including bullet stops. Character contact uses a continuous slope.
+ for(let k=0;k<18;k++){
+  let z=Z+2.55-.30*k,h=slabTop*(k+1)/18;
+  box('grit',stair.x,h-.093,z,1.79,.186,.31,0xa2a6a6);
+  solid(stair.x,z,1.79,.30,h,0,'stair');
+  box('rust',stair.x,h-.012,z+.149,1.8,.024,.04,0xa88b5d);
+  if(k%3===0)for(let s of [-1,1])pole('rust',stair.x+s*.85,h+.42,z,.023,.87,0x51483d)
+ }
+ for(let s of [-1,1]){
+  line(V(stair.x+s*.85,.92,Z+2.7),V(stair.x+s*.85,slabTop+.92,Z-2.7),.058,0x765841,'rust');
+  solid(stair.x+s*.88,Z,.08,5.34,slabTop+.94,0,'rail')
+ }
+ // Guard the upper edge of the stairwell.
+ for(let k=-3;k<=3;k++)pole('rust',X+3.51,3.61,Z+.895*k,.024,1,0x535759);
+ line(V(X+3.51,4.08,Z+2.7),V(X+3.51,4.08,Z-2.7),.055,0x484440,'rust');
+ block('rust',X+4.42,Z+2.7,1.83,.08,.96,0x665645,slabTop);
+ sign(city,X+4.46,2.76,Z+2.92,'2   ↑',0,1.44,.39,'#fbdda9','#293638');
+ box('grit',X,6.02,Z,11.92,.16,13.9,0x585b5d);
+ for(const y of [0,slabTop]){
+  let hue=[0x998f82,0x79928c,0x858a90,0x978574][(id+(y?2:0))%4];
+  function wall(x,z,w,d,h=2.94,b=0){
+   block('wall',X+x,Z+z,w,d,h,hue,y+b);
+   if(b===0){
+    box('grit',X+x,y+.20,Z+z,w+.035,.38,d+.035,0x414646);
+    box('wood',X+x,y+.456,Z+z,w+.048,.055,d+.048,0x75614b)
+   }
+  }
+  // Cross hall with doorways in both apartments. Some partitions have collapsed.
+  for(const s of [-1,1]){
+   wall(-5.14,s*1.6,1.58,.18);
+   wall(-3.645,s*1.6,1.41,.18,.68,2.23);
+   wall(-1.76,s*1.6,2.38,.18,(id+y+s)%3===0?.83:2.94);
+   wall(.26,s*1.6,1.67,.18,.68,2.23);
+   wall(-.58,s*5.78,.19,2.35);
+   wall(-.58,s*4.03,.19,1.16,.68,2.23);
+   wall(-.58,s*2.51,.19,1.88);
+   wall(3.36,s*1.60,.32,.19);
+   wall(3.36,s*2.38,.18,1.46);
+   if(s===1||y)wall(1.81,s*1.6,1.42,.18);
+   for(let k of [-1,1])box('wood',X-3.64+k*.67,y+1.1,Z+1.6*s,.064,2.2,.249,0x5c5043);
+   box('wood',X-3.64,y+2.24,Z+1.6*s,1.45,.09,.238,0x625448);
+   if(y){
+    // Board beds and shelved cabinets upstairs.
+    block('wood',X-(X>0&&s<0?3.35:4.85),Z+s*4.8,1.25,2.02,.41,0x5b544b,y);
+    box('wall',X-(X>0&&s<0?3.35:4.85),y+.50,Z+s*4.8,1.22,.18,1.98,0xb7aca3);
+    box('grit',X-(X>0&&s<0?3.35:4.85),y+.63,Z+s*5.5,1.01,.14,.49,0xc1bbaa);
+    box('grit',X-(X>0&&s<0?3.35:4.85),y+.61,Z+s*4.45,1.26,.086,1.09,0x486460);
+    block('wood',X+1.86,Z+s*3.75,1.54,.75,.81,0x726450,y);
+    for(let k=0;k<3;k++)box('wood',X+1.86,y+.17+.24*k,Z+s*4.13,1.5,.21,.036,0x8b7857);
+    pole('rust',X-1.39,y+.48,Z+s*5.9,.19,.91,0x5f594f)
+   }
+  }
+  // Exposed reinforcement in the broken column outside the main path.
+  const bx=X-4.76,bz=Z+(id%2?.73:-.73);
+  block('grit',bx,bz,.57,.57,.38,0x8d8278,y);
+  box('grit',bx,y+2.73,bz,.54,.42,.53,0x9f9187,.09,0,.04);
+  for(let k=0;k<5;k++){
+   let x=bx+.19*cos(k*1.6),z=bz+.2*sin(k*1.6);
+   line(V(x,y+.3,z),V(x+.21,y+ran(.79,1.49),z+.16),.029,0x9a6033,'rust')
+  }
+  spikes.push({x:bx+.18,y,z:bz+.13})
+ }
+ if([0,2,5,7].includes(id)){
+  const side=X<0?1:-1;
+  // East/west firing slots face the central road.
+  const x=X+side*5.22,z=Z-5.60;
+  nests.push({kind:id===0||id===5?'sniper':'mg',x,y:slabTop,z,bearing:side*PI/2});
+  for(let i=0;i<4;i++)for(let j=-1;j<=1;j++)scenery('grit',ball,x+side*.455,slabTop+.13+i*.216,z+j*.57,.22,.132,.34,0x8a8065,0,.04,.06);
+  solid(x+side*.455,z,.31,1.9,slabTop+.90,slabTop,'nest')
+ }
+ seed=prev
+}
+function ramp(x,z,margin=0){
+ for(const s of stairs)if(abs(x-s.x)<.92+margin&&abs(z-s.z)<2.7+margin)return slabTop*clamp((s.z+2.7-z)/5.4);
+ return -1
+}
+function levelAt(x,z,y,u=0){
+ if(u)return .008;
+ const s=ramp(x,z);
+ if(s>=0)return s;
+ return y>=slabTop-.08&&insideRoom(x,z)?slabTop:groundAt(x,z,u)
+}
+function stepMove(a,dx,dz,h){
+ const u=a.under||0;
+ function take(x,z){
+  let y=a.y;
+  if(!u&&a===p&&!p.v&&!p.vault){
+   const r=ramp(x,z,.015),q=ramp(a.x,a.z,.015);
+   if(r>=0){if(abs(r-y)>.3)return;y=r}
+   else if(q>=0)y=q>slabTop/2?slabTop:0
+  }
+  if(!collides(x,z,y,h,.27,u)){a.x=x;a.z=z;a.y=y}
+ }
+ take(a.x+dx,a.z);take(a.x,a.z+dz)
+}
+// Patrol weapons have separate muzzle and ejection sockets. Cartridge profiles are cached.
+function patrolWeapon(root,kind){
+ const g=group(root),sn=kind==='sniper',mg=kind==='mg',steel=0x2e3436;
+ g.name=sn?'Снайперская винтовка':mg?'Пулемёт':'M16';
+ const end=sn?-.91:mg?-.97:-.78;
+ const tube=(z,len,r,y=.039,c=steel)=>rod(g,c,0,y,z,r,len,PI/2,0,0,31);
+ tube((end-.04)/2,-end-.04,mg?.023:.013);
+ tube(end+.025,.052,.018);tube(end,.003,.011,.039,0x090b0b);
+ cube(g,steel,0,.011,-.079,.071,.096,.28);
+ cube(g,0x15191b,0,-.082,.032,.043,.113,.055,-.31);
+ cube(g,0x191e20,0,-.026,.192,.061,.084,.209,.14);
+ cube(g,0x101416,0,-.04,.293,.072,.11,.018,.08);
+ tube(-.373,.306,.036,.035,0x222526);
+ for(let k=0;k<13;k++)tube(-.51+k*.022,.006,.0385,.035,0x141618);
+ if(sn){
+  tube(-.13,.38,.029,.112);tube(-.318,.077,.045,.112);
+  cube(g,0x26292a,0,-.072,-.132,.048,.088,.089)
+ }else{
+  cube(g,0x404545,0,-.116,-.142,mg?.16:.054,.191,.092,.17);
+  for(let k=-1;k<=1;k++)cube(g,0x212427,0,-.117,-.142+k*.021,mg?.162:.058,.18,.008,.17);
+  if(!mg){
+   cube(g,steel,0,.116,-.082,.044,.021,.204);
+   for(let z of [-.17,0])cube(g,steel,0,.084,z,.041,.07,.032,.19);
+   for(let s of [-1,1])cube(g,steel,0,.071,-.531+.019*s,.016,.094,.016,s*.42)
+  }else for(let s of [-1,1])rod(g,steel,s*.077,-.12,-.61,.008,.35,0,0,s*.47)
+ }
+ g.userData.muzzle=group(g,0,.039,end);g.userData.port=group(g,.04,.043,-.054);
+ combine(g);return g
+}
+function stickGrenade(){
+ const m=new T.Group();m.name='Stielhandgranate';
+ rod(m,0x9a6642,0,-.05,0,.018,.264);rod(m,0x47463e,0,-.177,0,.022,.032);
+ rod(m,0x343b2f,0,.082,0,.027,.044);
+ rod(m,0x525845,0,.146,0,.047,.108);
+ for(let y of [.098,.194])rod(m,0x2a302a,0,y,0,.049,.01);
+ combine(m);return m
+}
+function patrolAmmo(type){
+ if(!cartridgeCache.has(type)){
+  let g=new T.Group();g.name=type;g.scale.setScalar(.0015);
+  if(type==='5.56-case'){
+   turned(g,'smoked',[[0,0],[0,4.8],[1,4.8],[1.3,4],[2.1,4],[3.1,4.8],[36,4.5],[39,3.17],[45,3.17],[45,2.84]],14);
+   turned(g,'bore',[[45,2.84],[41,2.6],[40,0]],14)
+  }else turned(g,'copper',[[0,0],[0,2.4],[3,2.86],[10,2.86],[13,2.65],[17,2.1],[21,1.05],[23,0]],12);
+  cartridgeCache.set(type,g)
+ }
+ return cartridgeCache.get(type).clone()
+}
+function eject(a){
+ const port=a.model.gun.userData.port,model=patrolAmmo('5.56-case');
+ city.add(model);port.getWorldPosition(model.position);port.getWorldQuaternion(model.quaternion);
+ const velocity=V(ran(1.5,2.66),ran(1.1,2.2),.27).applyQuaternion(model.quaternion);
+ looseCases.push({model,velocity,u:0,spin:V(23,ran(-19,19),ran(-24,24)),age:0,bounces:0,resting:false});
+ if(looseCases.length>48)looseCases.shift().model.removeFromParent()
+}
+const bodyRay=new T.Raycaster();
+function contactOnMesh(a,A,B){
+ const f=a===p?player:a.model,d=delta(B,A),length=d.length();
+ const near=facePoint(a,.85);
+ if(!length||!f.rag&&new T.Line3(A,B).closestPointToPoint(near,true,V()).distanceToSquared(near)>2.25)return;
+ bodyRay.set(A,d.normalize());bodyRay.far=length;
+ f.root.updateMatrixWorld(true);
+ let best;
+ if(!f.hero&&f.head.visible){
+  const x=bodyRay.intersectObject(f.head,true)[0];
+  if(x)best={a,point:x.point,distance:x.distance,region:0,mark:{bone:4,x:0,y:1.48,z:-.02,face:f.head.worldToLocal(x.point.clone()).toArray()}}
+ }
+ // The face uses its own UV chart and morph targets.
+ for(let obj of f.hero&&f.head.visible?[f.skin,f.head.userData.face.mesh]:[f.skin]){
+  if(!obj.boundingSphere)obj.boundingSphere=new T.Sphere(V(0,.84,0),2.4);
+  const x=bodyRay.intersectObject(obj,false)[0];if(!x||best&&x.distance>=best.distance)continue;
+  const face=obj!==f.skin,ids=[x.face.a,x.face.b,x.face.c],v=ids.map(i=>obj.getVertexPosition(i,V()));
+  const bc=T.Triangle.getBarycoord(obj.worldToLocal(x.point.clone()),...v,V());if(!bc)continue;
+  const weights=bc.toArray(),bind=V(),score=new Float32Array(17),G=obj.geometry.attributes;
+  for(let k=0;k<3;k++){
+   const index=ids[k];
+    const original=face?(f.faceBase||obj.geometry):(f.hero?mainSuit:skinGeo);
+   bind.addScaledVector(V().fromBufferAttribute(original.attributes.position,index),weights[k]);
+   for(let j=0;j<4;j++){
+    const joint=G.skinIndex.array[4*index+j];
+    score[f.hero?mh.driver[joint]:joint]+=weights[k]*G.skinWeight.array[4*index+j]
+   }
+  }
+  const bone=face?4:score.indexOf(Math.max(...score));
+  const region=face||bone===4?0:bone>=14||bone>=8&&bone<=10?3:bone>=5?4:bind.y>1.105?1:2;
+  const mark={x:bind.x,y:bind.y,z:bind.z,bone,ids,weights};
+  if(face){mark.uv=x.uv.toArray();mark.y=-2}
+  best={a,point:x.point,distance:x.distance,region,mark}
+ }
+ return best
+}
+function nearestBody(owner,A,B){
+ let best;
+ if(owner===p&&p.under)return;
+ for(let a of owner===p?enemy:owner?[p]:[p,...enemy]){
+  if(a.under||a.captive||a.hp<=0&&!liveRig(a).rag)continue;
+  const result=contactOnMesh(a,A,B);
+  if(result&&(!best||result.distance<best.distance))best=result
+ }
+ return best
+}
+function ordnance(m,owner,A,B,u,speed,fragment=false){
+ const dir=delta(B,A).normalize(),world=u?cellar:city;
+ world.add(m);m.position.copy(A);m.quaternion.copy(poseDir(V(0,0,-1),dir));
+ inFlight.push({owner,m,dir,u,start:A.clone(),aimPoint:B.clone(),t:0,travel:max(.001,A.distanceTo(B)/speed),fragment})
+}
+function flyRounds(){
+ for(let j=inFlight.length-1;j>=0;j--){
+  let b=inFlight[j],{m,owner,dir,u,fragment}=b;
+  const A=m.position,B=b.start.clone().lerp(b.aimPoint,clamp((b.t+=dt)/b.travel));
+  const w=trace(A,B,u);if(w<1)B.lerpVectors(A,B,w);
+  const hitInfo=b.checkShot?(p.out&&!p.captive?contactOnMesh(p,A,B):null):nearestBody(owner,A,B);
+  if(b.checkShot&&hitInfo){downHit(hitInfo,dir)}else if(hitInfo){
+   let {a,mark,region}=hitInfo;
+   a.impulseX=dir.x;a.impulseZ=dir.z;
+   if(a.hp<=0){
+    if(a===p)downHit(hitInfo,dir);
+    else{
+     wound(a,region,false,mark);localTrauma(a,mark,!fragment,true,fragment?10:31);
+     a.bleed=min(3.5,a.bleed+.15)
+    }
+   }else hit(a,region,fragment?ran(5,16):owner===p?region===0?51:31:24,true,!fragment,mark)
+  }else if(w<1){
+   if(!fragment){
+    const flash=sprite(u?cellar:city,B.x,B.y,B.z,.25,0xffcb89);
+    effects.push({mesh:flash,t:.074,fade:true})
+   }
+  }else if(b.t<b.travel){A.copy(B);continue}
+  m.removeFromParent();inFlight.splice(j,1)
+ }
+}
+function fragments(pos){
+ const count=prefs.low?32:54;
+ for(let k=0;k<count;k++){
+  const yaw=k*2.39996,h=ran(-.21,.77),dir=V(cos(yaw),h,sin(yaw)).normalize();
+  const o=new T.Mesh(stone,material(0x434343));o.scale.set(.031,.018,.062);
+  ordnance(o,null,pos,pos.clone().addScaledVector(dir,ran(4,11)),0,ran(35,97),true)
+ }
+ for(let k=0;k<14;k++){
+  const m=sprite(city,pos.x,pos.y+.1,pos.z,ran(.9,2.5),k<3?0xffad56:0x312e28);
+  if(k>=3)m.material.blending=T.NormalBlending;
+  effects.push({mesh:m,t:k<3?.18:ran(.68,1.67),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true})
+ }
+}
+function makeBlade(grip){
+ const g=group(grip,0,.024,-.045);
+ rod(g,0x41382e,0,0,0,.014,.142);
+ cube(g,0x25282a,0,.071,0,.026,.016,.073);
+ const shape=new T.Shape();
+ shape.moveTo(-.02,0);shape.lineTo(-.02,.122);shape.lineTo(.016,.212);shape.lineTo(.017,0);shape.closePath();
+ part(g,new T.ExtrudeGeometry(shape,{depth:.004,bevelSize:.001,bevelThickness:.001,bevelSegments:1}),0xb3bbc0,0,.079,0,1,1,1,0,PI/2,0,61);
+ combine(g);return g
+}
+let pair=null;
+function pairPose(a){
+ return pair&&(a===p||a===pair.foe)?sin(PI*clamp(pair.t/1.21))**.6:0
+}
+function advancePair(){
+ const b=pair.foe;pair.t+=dt;
+ if(!b.hp||p.out||dist(p,b)>1.85||!safe(p,b)){pair=null;return}
+ const angle=atan2(b.x-p.x,p.z-b.z),gap=dist(b,p)-.51;
+ p.facing=p.yaw=angle;b.yaw=turn(angle+.34*pairPose(b));b.close=true;
+ move(p,sin(angle)*gap*dt*7,-cos(angle)*gap*dt*7,moverHeight());
+ if(pair.t>1.13){
+  pair=null;b.impulseX=sin(angle)*1.7;b.impulseZ=-cos(angle)*1.7;
+  hit(b,1,101,!!p.knife);p.attack='';p.striding=0
+ }
+}

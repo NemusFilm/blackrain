@@ -1,0 +1,208 @@
+'use strict';
+// Persist surface coverage per vertex, independent of pose, camera, and visibility.
+let nextSurface=-1,nextRinse=0;
+const patches=[],dents=new Map();
+const bytesAttr=n=>new T.Uint8BufferAttribute(new Uint8Array(n),1,true).setUsage(T.DynamicDrawUsage);
+function loadMud(data){
+ const body=player.skin,face=player.head.userData.face.mesh;
+ const add=(m,type,bone)=>{
+  const g=m===body?mainSuit:m.geometry;
+  const attr=bytesAttr(g.attributes.position.count);
+  g.setAttribute('clay',attr);if(m.geometry!==g)m.geometry.setAttribute('clay',attr);
+  const raw=data?.layers?.[patches.length];
+  if(raw&&raw.length<=2*attr.count+8){
+   const a=atob(raw);for(let i=0;i<min(a.length,attr.count);i++)attr.array[i]=a.charCodeAt(i)
+  }
+  patches.push({m,type,bone,attr});
+  if(type==='boot'){
+   const mat=m.material=m.material.clone();mat.customProgramCacheKey=()=> 'boot-wet09';
+   mat.onBeforeCompile=shader=>{
+    clayVarying(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+     float speck=fract(sin(dot(floor(mudUV.xy*370.),vec2(127.3,311.7)))*4123.27);
+     float clump=smoothstep(.04,.5,mudDepth)*(.65+.35*speck);
+     outgoingLight=mix(outgoingLight,vec3(.108,.069,.037)+.74*reflectedLight.directSpecular,clump);
+     #include <opaque_fragment>`)
+   }
+  }
+ };
+ add(body,'suit');add(face,'face',4);
+ for(let i of [7,13])player.r[i].traverse(m=>{if(m.isMesh)add(m,'boot',i)});
+ for(let [idx,val] of data?.dents||[])if(idx>=0&&idx<soil.length&&idx%4===0)dents.set(idx,val)
+}
+function clayVarying(shader){
+ shader.vertexShader='attribute float clay;varying float mudDepth;varying vec3 mudUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nmudDepth=clay;mudUV=position;');
+ shader.fragmentShader='varying float mudDepth;varying vec3 mudUV;\n'+shader.fragmentShader
+}
+function saveMud(){
+ return {layers:patches.map(({attr})=>{
+  let str='';for(let k=0;k<attr.count;k+=4096)str+=String.fromCharCode(...attr.array.subarray(k,k+4096));
+  return btoa(str)
+ }),dents:Array.from(dents).slice(-3000)}
+}
+function cleanMud(){
+ for(let o of patches){o.attr.array.fill(0);o.attr.needsUpdate=true}
+}
+function restoreDents(){
+ for(const [k,v] of dents){
+  if(now-v[1]>235){dents.delete(k);continue}
+  soil[k]=min(soil[k],v[0]);soil[k+2]=max(soil[k+2],168)
+ }
+}
+function mudContact(){
+ if(!patches.length||now<nextSurface)return;
+ nextSurface=now+(p.out||p.stance===2?.092:.119);
+ const outdoors=!p.under&&p.y<.2&&!p.captive&&!insideRoom(p.x,p.z);
+ if(!outdoors)return;
+ const rinse=now>nextRinse;
+ if(rinse)nextRinse=now+1.6;
+ player.root.updateMatrixWorld(true);
+ const q=V(),G=mainSuit.attributes.position,mask=cutRegions(mainSuit,true);
+ const low=p.out||p.stance===2||player.rise||player.fold>.36;
+ const presses=new Map();
+ for(const o of patches){
+  const {m,type,attr,bone}=o;
+  if(m===player.skin&&m.geometry.attributes.clay!==attr)m.geometry.setAttribute('clay',attr);
+  if(bone&&!player.r[bone].visible)continue;
+  let changed=false;
+  const lifted=bone&&player.r[bone].getWorldPosition(q).y>.32;
+  if(lifted&&!rinse)continue;
+  for(let i=0;i<attr.count;i++){
+   let old=attr.array[i],v=rinse?max(0,old-3):old;
+   if(!lifted&&(type!=='suit'||(!(p.loss&mask[i])&&(low||G.getY(i)<.38)))){
+    m.getVertexPosition(i,q);q.applyMatrix4(m.matrixWorld);
+    if(q.y<=.162){
+     let k=atGround(q.x,q.z),depth=soil[k]*scaleY,soft=soil[k+3]/255;
+     // Water without suspended sediment cannot paint the suit.
+     if(soft>.055&&depth>.003&&q.y<=depth+.005){
+      const weight=clamp((depth+.005-q.y)*19+.28);
+      v=max(v,Math.round(255*clamp(.44+.46*weight+.22*soft)));
+      if(low)presses.set(k,max(presses.get(k)||0,weight))
+     }
+    }
+   }
+   if(v!==old){attr.array[i]=v;changed=true}
+  }
+  if(changed)attr.needsUpdate=true
+ }
+ if(presses.size)compactMud(presses)
+}
+// Update only touched 12x12 tiles. Body dents are not boot decals.
+function compactMud(presses){
+ const tiles=new Set();
+ for(const [k,w] of presses){
+  for(const d of [0,-4,4,-4*bedW,4*bedW]){
+   let j=k+d,newY=Math.round(pristine[j]*(1-(d?.32:.77)*w));
+   if(soil[j]<=newY)continue;
+   soil[j]=newY;soil[j+2]=max(soil[j+2],Math.round(190*w));
+   dents.set(j,[newY,Math.floor(now)]);
+   let i=j/4;tiles.add(Math.floor(i%bedW/12)*12+Math.floor(i/bedW/12)*12*bedW)
+  }
+ }
+ if(dents.size>3300)for(const key of dents.keys()){dents.delete(key);if(dents.size<=3000)break}
+ for(let offset of tiles){
+  for(let j=0;j<12;j++){
+   let k=(offset+j*bedW)*4;stampPixels.set(soil.subarray(k,k+48),48*j)
+  }
+  renderer.copyTextureToTexture(new T.Vector2(offset%bedW,Math.floor(offset/bedW)),stampMap,soilMap)
+ }
+}
+// Follow a surface downhill in its current world pose, leaving a material-space stain.
+// Only active tips advance. A change of orientation can start flow in a new direction.
+const surfaceLinks=new WeakMap();
+function runoffGraph(g){
+ if(surfaceLinks.has(g))return surfaceLinks.get(g);
+ const adj=Array.from({length:g.attributes.position.count},()=>new Set()),idx=g.index.array;
+ for(let i=0;i<idx.length;i+=3)for(let j=0;j<3;j++){
+  const u=idx[i+j],v=idx[i+(j+1)%3];adj[u].add(v);adj[v].add(u)
+ }
+ const links=adj.map(k=>[...k]);surfaceLinks.set(g,links);return links
+}
+function streamLayer(a,f){
+ let g=f.skin.geometry;
+ if(!f.stream)f.stream=bytesAttr(g.attributes.position.count);
+ if(!f.hero&&g===skinGeo){g=skinGeo.clone();f.skin.geometry=g}
+ if(g.attributes.runoff!==f.stream){
+  g.setAttribute('runoff',f.stream);
+  for(const h of a.holes||[])for(const i of h.path||[])f.stream.array[i]=228;
+  f.stream.needsUpdate=true
+ }
+ return f.stream
+}
+function bloodFlow(a,f){
+ const marks=a.holes;
+ if(!marks?.length||prefs.less)return;
+ const layer=streamLayer(a,f);
+ const g=f.hero?mainSuit:skinGeo,adj=runoffGraph(g),mask=cutRegions(g,f.hero),skin=f.skin;
+ const world=i=>skin.getVertexPosition(i,V()).applyMatrix4(skin.matrixWorld);
+ let tip;
+ for(const h of marks.slice(0,6)){
+  if(h.uv||h.face||h.y<0)continue;
+  if(h.edge){
+   const cap=f.caps?.find(m=>m.userData.region===h.edge);
+   if(cap&&!tip)tip=cap.localToWorld(V().fromBufferAttribute(cap.geometry.attributes.position,2));
+   continue
+  }
+  if(!h.path){
+   let best=Infinity,id=0;
+   if(h.ids)id=h.ids[h.weights.indexOf(max(...h.weights))];
+   else{
+    const q=V(h.x,h.y,h.z),pt=V();
+    for(let i=0;i<adj.length;i++){
+     const d=q.distanceToSquared(pt.fromBufferAttribute(g.attributes.position,i));
+     if(d<best){id=i;best=d}
+    }
+   }
+   h.path=[id];layer.array[id]=235
+  }
+  let index=h.path[h.path.length-1];
+  if(mask[index]&a.loss)continue;
+  let A=world(index);
+  for(let step=0;step<2&&h.path.length<160;step++){
+   let slope=.035,point,next;
+   for(const j of adj[index]){
+    if(mask[j]&a.loss||h.path.includes(j))continue;
+    const q=world(j),grade=(A.y-q.y)/max(.0001,A.distanceTo(q));
+    if(grade>slope){slope=grade;point=q;next=j}
+   }
+   if(!point)break;
+   h.path.push(next);layer.array[next]=226+Math.floor(rand()*29);
+   A=point;index=next;layer.needsUpdate=true
+  }
+  if(!tip||rand()<.24)tip=A
+ }
+ return tip||bleedPos(a,f)
+}
+// Shorten reach near scenery before the visible skeleton is driven. Filtering nearby
+// boxes once per character keeps this independent of the number of render vertices.
+function wallReach(a,f){
+ if(a!==p&&dist(p,a)>15)return;
+ const u=a.under||0;
+ if(!f.contactZone||dist(f.contactZone,a)>.48||abs(f.contactZone.y-a.y)>.34||f.contactZone.u!==u){
+  f.contactZone={x:a.x,y:a.y,z:a.z,u};
+  f.localWalls=solids[u].filter(b=>b.l<a.x+1.9&&b.r>a.x-1.9&&b.n<a.z+1.9&&b.s>a.z-1.9&&b.top>a.y+.09&&b.base<a.y+2.04)
+ }
+ if(!f.localWalls.length)return;
+ const {r,root}=f;root.updateMatrix();const inv=root.matrix.clone().invert();
+ for(const i of chains){
+  if(f.loss&(i===5?4:i===11?8:i===8?1:2))continue;
+  const world=j=>r[j].position.clone().applyMatrix4(root.matrix);
+  let changed=false;
+  for(let j=i+1;j<=i+2;j++){
+   const from=world(j-1),q=world(j),r0=radii[j];
+   const sample=V();
+   for(let step=1;step<=4;step++){
+    const k=step*.25;
+    sample.lerpVectors(from,q,k);
+    for(const b of f.localWalls){
+     if(!displace(sample,b,r0,from))continue;
+     q.lerpVectors(from,sample,min(1/k,1.36));
+     if(k<1)q.lerp(sample,.86);
+     changed=true
+    }
+   }
+   r[j].position.copy(q.applyMatrix4(inv))
+  }
+  if(changed){aimLimb(r,i,i+1);aimLimb(r,i+1,i+2)}
+ }
+}

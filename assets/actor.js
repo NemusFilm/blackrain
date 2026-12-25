@@ -1,0 +1,333 @@
+'use strict';
+const rest=suitData.rest.map(a=>V(...a)),boneScale=(i,j)=>rest[i].distanceTo(rest[j]);
+const ex=V(1,0,0),ey=V(0,1,0),ez=V(0,0,1);
+function rotation(x,y,z){return new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ'))}
+function poseDir(a,b){return new T.Quaternion().setFromUnitVectors(a.clone().normalize(),b.clone().normalize())}
+function delta(a,b){return a.clone().sub(b)}
+function anchor(bone,origin,rot){bone.position.copy(origin);bone.quaternion.copy(rot)}
+function follow(r,i,parent,q){
+ let b=r[parent];anchor(r[i],delta(rest[i],rest[parent]).applyQuaternion(b.quaternion).add(b.position),q||b.quaternion)
+}
+function aimLimb(r,i,j){
+ const toward=delta(r[j].position,r[i].position);
+ if(toward.lengthSq()>.00001)r[i].quaternion.copy(poseDir(delta(rest[j],rest[i]),toward))
+}
+function bend(r,i,goal,pole){
+ const frame=r[legChain(i)?0:2].quaternion;
+ projectLimb(i,r[i].position,goal,pole,frame,r[i+1].position,r[i+2].position);
+ aimLimb(r,i,i+1);aimLimb(r,i+1,i+2)
+}
+let skinGeo;
+function makeSuit(bind=suitData){
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(suitData.v.map(v=>v*.0001),3));
+ geo.setAttribute('runoff',bytesAttr(geo.attributes.position.count));
+ geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(bind.i,4));
+ geo.setAttribute('skinWeight',new T.Float32BufferAttribute(bind.w.map(v=>v*.0001),4));
+ geo.setIndex(suitData.f);geo.computeVertexNormals();scarAttribute(geo);
+ return geo
+}
+function fleshMaterial(hero){
+ const mat=hero?material(0x07080b,112).clone():new T.MeshPhongMaterial({color:0x575948,shininess:11,specular:0x191c1c});
+ const vars={scorch:{value:0},drain:{value:new Float32Array(24)},damageP:{value:Array.from({length:24},()=>new T.Vector4(0,-2,0,.001))},amount:{value:new T.Vector4()},mov:{value:0},fabric:{value:tex('Ground048')}};
+ mat.userData.vars=vars;
+ mat.customProgramCacheKey=()=>hero?'ethan-03':'patrol-03';
+ mat.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,vars);surfaceShader(shader);if(hero)clayVarying(shader);
+  shader.vertexShader='attribute float runoff;varying float vein;varying vec3 restPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPos=position;vein=runoff;');
+  shader.fragmentShader=`varying float vein;varying vec3 restPos;uniform float scorch;uniform vec4 damageP[24],amount;uniform float drain[24];uniform float mov;uniform sampler2D fabric;
+   float scatter(vec2 p){return fract(sin(dot(floor(p),vec2(13.312,31.411)))*3123.27);}\n`+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 q=restPos;
+   vec2 st=q.xy+q.z*vec2(.73,.11);
+   vec3 soil=texture2D(fabric,st*.83).rgb;
+   float n=soil.r*2.7;
+   float blot=texture2D(fabric,st*.24+vec2(.3)).r;
+   ${hero?`
+   float ripple=texture2D(fabric,st*3.7).g;
+   float patch09=smoothstep(.025,.40,mudDepth)*smoothstep(.12,.74,mudDepth*.78+n*.43+blot*.37+ripple*.38);
+   vec3 loam=vec3(.072,.046,.028)*(.51+1.57*n+.71*ripple);
+   float sheen=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.7);
+   vec3 wetLight=(.062*sheen+.042*pow(clamp(n+ripple,.0,1.),4.))*vec3(.74,.87,.99);
+   vec3 coating=loam+wetLight+.83*reflectedLight.directSpecular+.067*outgoingLight;
+   outgoingLight=mix(outgoingLight,coating,patch09);
+   `:''}
+   ${hero?`float seam=1.-smoothstep(.0009,.0026,abs(q.x));
+   if(q.z>.02&&q.y>.83&&q.y<1.375)outgoingLight=mix(outgoingLight,vec3(.04,.04,.05),seam*.81);
+   vec2 beads=fract(st*vec2(43.,24.)+vec2(0.,mov+n*.44))-.5;
+   outgoingLight+=vec3(.14,.21,.31)*amount.z*(1.-smoothstep(.007,.088,length(beads)))*blot*4.;`:`
+   float camo=step(.51,blot*1.52+n*.48);
+   outgoingLight*=vec3(.52,.56,.47)+.56*camo+n*.22;
+   `}
+   if(scorch>.0){
+    float charred=smoothstep(.05,.44,n+scorch*.09-length((q-vec3(.06,1.07,.03))*vec3(2.,1.65,1.6)));
+    outgoingLight=mix(outgoingLight,vec3(.054,.017,.006)*n,charred*.94);
+   }
+   if(amount.w>.0)for(int j=0;j<24;j++){
+    if(damageP[j].y< -1.)continue;
+    vec4 mark=damageP[j];vec3 D=(q-mark.xyz)/mark.w;
+    float r=length(D)+.18*(n-.38)+.115*scatter(st*400.);
+    float bruise=1.-smoothstep(.32,1.13,r-.17*n+.127*sin(6.*D.y+3.*sin(4.*D.x)));
+    vec3 blood=mix(vec3(.065,.0017,.001),vec3(.206,.007,.005),n*.48);
+    outgoingLight=mix(outgoingLight,blood,bruise*.89);
+    float slit=r+.06*sin(D.x*9.+n);
+    outgoingLight=mix(outgoingLight,vec3(.006,.00003,.00008),1.-smoothstep(.16,.29,slit));
+
+    if(mark.w>.09){
+     float tear=length(vec3(D.x,D.y*1.47,D.z))+.1*n+.02*sin(D.x*34.)+.059*scatter(st*300.);
+     vec3 tissue=mix(vec3(.026,.0008,.001),vec3(.27,.017,.007),smoothstep(.27,.79,tear)*(.79+.14*sin(D.x*47.+n)));
+     outgoingLight=mix(outgoingLight,tissue,1.-smoothstep(.69,.85,tear));
+    }
+   }
+   if(amount.w>.0&&scarShade.x>.005){
+    float stain=smoothstep(.06,.78,scarShade.x+.09*n+.14*scatter(st*413.));
+    vec3 raised=mix(vec3(.084,.002,.002),vec3(.027,.001,.0006),smoothstep(.45,.97,scarShade.x));
+    outgoingLight=mix(outgoingLight,raised*(.76+n*.53)+.33*reflectedLight.directSpecular,stain*.86);
+   }
+   if(amount.w>.0&&vein>.08){
+    float line=smoothstep(.30,.73,vein+.24*n-.081*scatter(st*290.));
+    float gloss=.019+.075*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+    outgoingLight=mix(outgoingLight,vec3(.11+.092*n,.003,.005)+gloss*reflectedLight.directSpecular*5.,line*.94);
+   }
+   #include <opaque_fragment>`)
+ };
+ return mat
+}
+function person(hero,kind='soldier'){
+ const root=new T.Group(),r=rest.map(c=>{let b=hero?new T.Object3D():new T.Bone();b.position.copy(c);root.add(b);return b});
+ if(!skinGeo)skinGeo=makeSuit();
+ if(hero&&!mainSuit)mainSuit=makeSuit(mh);
+ const skin=new T.SkinnedMesh(hero?mainSuit:skinGeo,fleshMaterial(hero));skin.frustumCulled=false;root.add(skin);
+ if(!hero){root.updateMatrixWorld(true);skin.bind(new T.Skeleton(r));skin.normalizeSkinWeights()}
+ const head=group(r[4],0,.027,-.013),gun=hero?rifle(root,true):patrolWeapon(root,kind);
+ const shadow=decal(root,0,.042,0,1.12,.91,0x000000,.85);
+ let collar=group(r[3]),kit;
+ if(hero){
+  face(head);
+  curveBody(collar,0x080809,[[-.033,.087],[-.016,.074],[.006,.072],[.033,.069],[.04,.071],[.051,.069],[.055,.065],[.062,.065]],.935,98);
+  for(let i=0;i<4;i++)oval(collar,0x0c0d10,0,.008+i*.011,0,.072,.009,.067,-.12+i*.07,0,.085*cos(i*4),76);
+  oval(collar,0xaa8171,0,.074,-.005,.062,.068,.064);
+  combine(collar);
+ }else{
+  oval(head,0x302a25,0,-.013,0,.1,.132,.11);oval(head,0x8e735a,0,.003,-.084,.089,.033,.026);
+  oval(head,0x292f28,0,.063,.002,.131,.098,.147);
+  oval(head,0x191919,0,.007,-.103,.086,.023,.02);combine(head);
+  kit=group(r[2]);
+  oval(kit,0x272d24,0,.022,.005,.185,.177,.152);
+  for(let k=-1;k<=1;k++)cube(kit,0x565746,.092*k,-.012,-.151,.081,.099,.063,.08);
+  for(let s of [-1,1])cube(kit,0x373a30,.113*s,.116,-.097,.047,.165,.062,.51,0,-.08*s);
+  oval(kit,0x3e4033,0,.034,.149,.143,.184,.078);
+  combine(kit);
+ }
+ for(let j of [7,13]){
+  const shoe=group(r[j]),c=hero?0x080a0e:0x151613;
+  oval(shoe,c,0,-.038,-.116,.054,.034,.071,-.07,0,0,hero?65:14);
+  oval(shoe,0x101214,0,-.061,-.065,.054,.014,.128,-.01,0,0,16);
+  oval(shoe,c,0,-.034,.018,.039,.037,.048,0,0,0,65);
+  combine(shoe)
+ }
+ const f={root,r,skin,head,hero,gun,shadow,collar,kit,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1};
+ if(hero)buildArmature(f);
+ return f
+}
+function suitCondition(a,f){
+ if(a.holes?.length&&!prefs.less)streamLayer(a,f);
+ const U=f.skin.material.userData.vars;
+ U.scorch.value=min(6,a.burns||0);
+ U.amount.value.set(a.dirt||0,a.smeared||0,.25+(a.wet||12)*.0075,!prefs.less&&a.holes?.length?1:0);
+ U.mov.value=now*.48;
+ if(f.hero)f.skin.material.reflectivity=.128+(a.wet||0)*.00128;
+ for(let j=0;j<24;j++){
+  const h=a.holes?.[j];U.drain.value[j]=clamp((now-(h?.time??-10))*.44);if(h&&!h.edge&&!h.face)U.damageP.value[j].set(h.x,h.y,h.z,h.r);else U.damageP.value[j].set(0,-2,0,.001)
+ }
+}
+function animate(a,f){
+ const {root,hero,r,gun,head}=f;applyLoss(f,a.loss);
+ let stand=hero?a.stance:a.hold>now&&a.alert>0?1:0,dead=a.hp<=0,phase=a.step;
+ const smooth=clamp(1-Math.exp(-max(dt,.001)*12));
+ f.walk=mix(f.walk,a.striding||0,smooth);
+ f.bend=mix(f.bend,stand===1?1:0,smooth);
+ f.fold=mix(f.fold,stand===2?1:0,smooth);
+ let faceYaw=hero?(a.flee?a.autoYaw:(a.facing??a.yaw)):a.yaw;
+ const stride=!dead&&a.stance!==2&&!(a.vault>0)&&!f.gait?.air?(f.gait||prepareStep(a,f)):null;
+ const hurt=a.pain||0,fear=a.fear||0;
+ const mood=hero?expression():0,shrink=mood===4||mood===6,stress=mood===5;
+ f.sob=mix(f.sob||0,shrink?1:0,smooth*.49);
+ const hitch=f.sob*(.5+.5*sin(now*7+sin(now*3)));
+
+ let push=clamp(a.swing/(a.duration||.55)),strike=sin(PI*push)**3,windup=sin(push*TAU)*.15;
+ let low=f.bend,flat=f.fold,walk=f.walk,leg=sin(phase)*walk,guard=hero?a.hands:a.close;
+ if(stride){leg=stride.twist;walk=stride.active}
+ const breathe=(stride?sin(stride.breath):sin(now*(1.88+fear*.035+hurt*.013)+a.x*.37))*(.008+fear*.00019),shaking=hero?sin(now*29)*(a.panic*.00023+a.cold*.00005):0;
+ const vaulting=hero?sin(PI*clamp((a.vault||0)/.63)):0;
+ const sprint=hero&&a.running?(stride?.active??1):0;
+ f.rush=mix(f.rush||0,sprint,smooth*.6);
+ f.treat=mix(f.treat||0,hero&&a.press>0?1:0,smooth*.51);
+ const recoil=clamp((a.flinch||0)/.42),impact=sin(PI*recoil**2);
+ const pull=impact*(a.lastRegion===2?-.21:a.lastRegion===0?.34:.145);
+ const flail=impact*clamp((a.impulseX||0)*cos(faceYaw)+(a.impulseZ||0)*sin(faceYaw),-1,1);
+ let shudder=a.flinch||0;
+ const footStrike=a.attack==='kick'&&guard?strike:0,grapple=pairPose(a);
+ let pelvis=.858-.075*footStrike-.11*grapple-.045*vaulting-.083*f.treat-.098*impact*(a.lastRegion===4?1:0)-.028*f.sob-.283*low-.686*flat+.31*breathe+(stride?stride.bob:-.039*abs(leg));
+ let lean=-.102+.46*footStrike+(hero?-.09:-.39)*grapple+pull-.31*vaulting-.145*f.rush-.3*f.treat-.115*f.sob-.042*hitch-.48*low-1.42*flat-.079*walk+.26*shudder-.17*strike-.0017*hurt-.0014*fear;
+ // Coiling precedes an attack. Weight moves forward on impact and settles
+ // after the hands recover. A second, delayed wave travels up the back.
+ const prep=push>.51?sin(PI*(push-.51)/.49):0;
+ const recoilLag=push<.5?sin(2*PI*push):0;
+ if(stride){
+  lean+=.082*prep-.047*recoilLag-stride.lean+.043*stride.lag;
+  pelvis-=.047*prep+.022*recoilLag
+ }
+ root.position.set(a.x,a.y+(a.sole||0),a.z);root.rotation.set(0,-faceYaw,0);
+ const S=hero?1:1.074;root.scale.setScalar(S);
+ f.shadow.position.y=((a.under?.015:a.y>0?.013:insideRoom(a.x,a.z)?.074:bedY(a.x,a.z)+.018)-(a.sole||0))/S;
+ f.shadow.scale.y=1+flat*.86;
+ const fall=hero&&a.dodge>0?a.dodgeDir*sin(a.dodge*PI/.38)*.36:0;
+ const sway=(stride?-stride.bank-.34*stride.tilt:0)-flail*.138-(a.injury?.[4]||0)*.118*max(leg,0)-fall+shaking;
+ anchor(r[0],V(stride?stride.hip+.031*prep-.024*strike:.023*leg,pelvis,low*.127+.18*flat+(stride ? .053*prep-.082*strike-.123*stride.lean : 0)),rotation(lean*.22-.95*flat,leg*.105+.117*prep-.24*strike,sway*.4+(stride?.tilt||0)));
+ if(stride)positionHips(f,a,faceYaw);
+ if(!dead&&hero&&a.loss){
+  if(goneLegs(a)&&flat>.3){
+   const pull=walk*flat;
+   r[0].position.y+=pull*.027*sin(7*phase);
+   r[0].position.z+=pull*.071*cos(7*phase);
+   r[0].rotateY(pull*.118*sin(3.5*phase));
+   lean+=.14*flat+.078*pull*cos(7*phase)
+  }else if(goneArms(a))lean-=.107*(1-flat)
+ }
+ follow(r,1,0,rotation(lean*.66-.48*flat,-.042*leg,sway*.84));
+ follow(r,2,1,rotation(lean+breathe+windup,.17*(1-flat)-.126*(stride?stride.lag:leg)-.54*strike+.16*prep+(stride?.turn||0)*.021,sway));
+ follow(r,3,2,rotation(lean*.53+shaking,.13,sway));
+ r[3].position.y+=.016*hitch;
+ follow(r,4,3);
+ let look=hero?turn(a.yaw-faceYaw):0;
+ let scan=hero?(stress?.43*sin(now*5.2):abs(look)<1.9?-look*.48*clamp((1.9-abs(look))*2.2):0):a.pause>0?.66*sin(now*1.42):0;
+ let jitter=fear*.0013*sin(now*3.1)+shaking;
+ let nod=hero?(a.pitch*.28-.0021*hurt+.04*shudder+.62*pull-.15*f.treat):0;
+ r[4].quaternion.copy(rotation(nod-.07*flat+.06*sin(now*1.6)*walk+breathe,scan+jitter-(stride?.turn||0)*.042,sway*.52+.039*sin(now*1.23)));
+ if(hero)emote(a,f);
+ if(hero&&!dead&&goneArms(a)&&!a.aim){
+  const s=goneArms(a)===1?-1:1;
+  r[2].rotateZ(.095*s);r[4].rotateZ(-.14*s);
+  r[4].rotateX(-.099*(1+sin(now*1.9)))
+ }
+ const action=hero?actionFrame(a):null;
+ let load=hero?action.focus:sin((a.reload||0)*PI),sight=hero?(a.aim||a.trigger>.03):(a.watch>.58&&a.alert>0);
+ f.armed=mix(f.armed,sight?1:0,smooth);
+ let lift=hero?a.pitch*.56:p.duty?.id===a.uid?atan2(-1.28,max(.8,dist(p,a))):a.see?atan2(eye().y-a.y-1.45,max(1,dist(p,a)))*f.armed:0;
+ gun.rotation.set((-.32-.33*f.rush-.19*f.treat+.29*f.armed)+lift+load*.34+strike*.43+(a.kick||0)*.18,.54-.48*f.armed+load*.5-strike*.91,.06-load*.68+shaking);
+ gun.position.copy(r[2].position).add(V(.072,.056+.058*f.armed+leg*.021-load*.055+breathe,-.256-.25*strike-flat*.22));
+ if(flat>.4){gun.rotation.x=lift;gun.position.y=.225}
+ if(hero&&load>0&&!guard){
+  const carry=r[2].position.clone().add(V(.113,.084+.013*leg,-.243-flat*.094));
+  if(flat>.4)carry.y=.243;
+  gun.position.lerp(carry,load);
+  gun.quaternion.slerp(rotation(.13,.41,.38),load);
+  r[4].rotateX(-.32*load)
+ }
+ if(stride){
+  const loose=(1-load)*(a.aim?.19:1);
+  gun.rotation.y+=loose*(-.068*stride.lag-.031*stride.turn+.22*prep);
+  gun.rotation.z+=loose*(.35*stride.tilt-.05*stride.lag);
+  gun.position.y+=loose*(stride.impact*.63+.015*stride.load);
+  gun.position.z+=loose*(.066*prep+.047*stride.lean);
+  gun.rotation.x+=loose*(-.09*stride.lean+.27*stride.impact)
+ }
+ const workingHand=hero?positionAction(a,gun,action):null;
+ gun.visible=!guard&&!dead&&f.treat<.4&&!goneArms(a);
+ for(let side=0;side<2;side++){
+  const s=side?1:-1,i=side?11:5,h=i+3,step=s*cos(phase)*walk;
+  follow(r,i,0);
+  let heel=max(0,step)*(.118-.04*low)+.008;
+  let boot=V(s*(.122+.036*flat-.027*low),.073+heel,-.25*leg*s+.107*s*low);
+  boot.lerp(V(.19*s,.127+.07*max(0,step),.919+.09*leg*s),flat);
+  boot.x+=s*leg*(a.strafe||0)*.19;
+  boot.z=boot.z*(1-flat)*((a.forward??1)+.14*f.rush)+boot.z*flat;
+  boot.y+=.045*f.rush*max(0,step);
+  boot.lerp(V(.163*s,s>0?.51:.31,s>0?-.265:.26),vaulting);
+  if(stride){
+   const b=stride.feet[side];
+   boot.copy(footLocal(b,a,faceYaw));
+   if(s>0&&footStrike)boot.lerp(V(.13,.94,-.83),footStrike);
+   bend(r,i,boot,V(s*(.115+.42*low),.01,-1));
+   r[i+2].quaternion.copy(rotation(b.angle,turn(faceYaw-b.yaw),0))
+  }else{
+   bend(r,i,boot,V(s*(.14+.52*low),-.74*flat,-1));
+   r[i+2].quaternion.copy(rotation(-.53*max(0,step)-.68*flat,-s*.091,0))
+  }
+  if(hero&&!dead&&(goneLegs(a)&(4<<side))){
+   const knee=V(s*.127,-.32,-.214-.087*walk*sin(phase*2));
+   knee.lerp(V(s*.14,-.074,.373),flat);
+   r[i+1].position.copy(r[i].position).addScaledVector(knee.normalize(),boneScale(i,i+1));
+   aimLimb(r,i,i+1);r[i+1].quaternion.copy(r[i].quaternion);follow(r,i+2,i+1)
+  }
+  follow(r,h,2);
+  let grip=V(s<0?-.023:.012,-.048,s<0?-.207:.074).applyQuaternion(gun.quaternion).add(gun.position);
+  grip.y+=.018;
+  if(!hero&&s<0&&load>0)grip.lerp(gun.position.clone().add(V(-.06,.094,-.054)),load);
+  if(guard)grip.copy(r[2].position).add(V(s*(.115+.052*prep),.13+.031*s+.03*prep-.036*recoilLag,-.183-(s===loneHand(a)?strike*.321-.12*prep:0)));
+  if(hero&&!a.aim&&!a.reload&&!a.swing&&s<0){
+   const wipe=f.sob*clamp(1.7*sin(now*1.65)-.59);
+   grip.lerp(r[4].position.clone().add(V(-.06,.002,-.13)),wipe);
+   if(a.sinceHit>.5)grip.lerp(r[1].position.clone().add(V(-.032,0,-.147)),clamp((a.sinceHit-.5)*.8))
+  }
+  if(f.treat>.01){
+   let point=r[a.lastRegion===2?1:2].position.clone().add(V(.032*s,-.02*s+.012*sin(now*5),-.152));
+   grip.lerp(point,f.treat)
+  }
+  if(vaulting>.01&&s<0)grip.lerp(r[2].position.clone().add(V(-.2,-.33,-.267)),vaulting);
+  if(!hero&&a.throwTime>0&&s>0){
+   const wind=clamp(a.throwTime/.94);
+   grip.lerp(r[2].position.clone().add(V(.213,.395,wind*.87-.77)),sin(PI*wind))
+  }
+  if(!hero&&a.throwPlan&&s<0)grip.copy(r[2].position).add(V(-.2,.01,-.32));
+  if(!hero&&p.captive?.id===a.uid&&p.captive.phase==='carry')grip.copy(r[2].position).add(V(s*.296,.34,-.16));
+  if(!hero&&a.pause>0&&s<0)grip.lerp(r[4].position.clone().add(V(-.095,-.036,-.02)),clamp(sin(now*.99+a.z)*2));
+  if(flat>.3)grip.lerp(V(.134*s,.15,-.6+.126*leg*s),flat);
+  if(hero&&!guard&&s>0&&load>0){
+   // The view weapon has a longer off-screen reach than the articulated third-person arm.
+   workingHand.y=max(-.24,workingHand.y);workingHand.z=min(.193,workingHand.z);
+   const reach=workingHand.applyQuaternion(gun.quaternion).add(gun.position);
+   grip.lerp(reach,load)
+  }
+  if(guard&&s===loneHand(a)&&strike>0)grip.x+=s*sin(push*TAU)*(a.knife?.32:.19)*strike;
+  if(grapple>0)grip.lerp(r[2].position.clone().add(V(s*.154,hero?.19:.13,hero?-.51:-.22)),grapple);
+  if(a.loss&&!dead)injuryGrip(a,s,r,grip,walk,flat,strike);
+  if(a.examining)grip.copy(r[h].position).add(V(.239*s,-.435,-.058));
+  bend(r,h,grip,V(s*.83,-1,.27));
+  const fingers=delta(grip,r[h+1].position).normalize().lerp(V(0,-.48,-.85),.67);
+  if(hero&&!guard&&load>0){
+   const target=(s>0?V(-.114,.061,-.085):V(-.063,.068,-.088)).applyQuaternion(gun.quaternion).normalize();
+   fingers.lerp(target,load*.89)
+  }
+  r[h+2].quaternion.copy(poseDir(V(.43*s,-.68,-.81),fingers));
+ }
+ if(dead&&f.rag){root.updateMatrixWorld(true);applyRag(a,f)}else if(hero&&f.rise)riseBlend(a,f);
+ captivePose(a,f);constrainFrame(r);
+ if(hero){
+  const holding=r[loneHand(a)>0?16:10];
+  if(!f.blade)f.blade=makeBlade(holding);
+  if(f.blade.parent!==holding)holding.add(f.blade);
+  f.blade.visible=!!a.knife&&!dead&&goneArms(a)!==3;f.blade.rotation.y=.42+sin(push*TAU)*.67*strike
+ }
+ if(!dead&&!a.captive&&(a===p||a.kind)&&!pair)wallReach(a,f);
+ if(hero)driveSkeleton(f,a,action,guard,load,strike,breathe,mood);
+ if(f.loss){
+  root.updateMatrixWorld(true);
+  for(const cap of f.caps)cap.userData.refresh()
+ }
+ equipment(f,a);componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
+ if(hero&&!dead&&demoMood<0)firstPose(a,strike,breathe,leg)
+}
+function firstPose(a,strike,breathe,leg){
+ let stride=player.rush||0;
+ hand.position.set((a.aim?0:.207)+leg*.014+breathe*.13-strike*.18,(a.aim?-.118:-.186)+abs(leg)*.012+strike*.12,-.427-.058*stride+a.kick*.123-strike*.23);
+ const gait=player.gait;
+ if(gait&&!a.aim&&!a.reload){
+  hand.position.x+=gait.hip*.21-.01*gait.turn;
+  hand.position.y+=gait.bob*.26+gait.impact*.2;
+  hand.position.z+=.076*gait.lean
+ }
+ hand.rotation.set((a.aim?.0006:.06)+breathe*.21+a.kick*.19-stride*.17,(a.aim?0:.151)-strike*.86,leg*.015);
+ firstAction(a,hand,breathe,leg);
+ hand.userData.gun.visible=!a.hands
+}

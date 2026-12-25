@@ -1,0 +1,43 @@
+Чёрный ливень · 0.10 · автономная тестовая сборка для личного некоммерческого использования
+
+3D engine: Three.js r160, MIT. See three-LICENSE.txt
+Menu typography: Oswald, SIL Open Font License. See Oswald-LICENSE.txt
+CC0 textures by ambientCG (https://ambientcg.com/). Asphalt010 (color / normal), Bricks050, Concrete023, Concrete032, Ground048, Metal039 and Wood049.
+Nonverbal vocals. CC0 recordings edited, filtered, retimed and resampled.
+Breathing tired by Mikeask, https://opengameart.org/content/breathing-tired
+Grunts Male Death and Pain by thebardofblasphemy, https://opengameart.org/content/grunts-male-death-and-pain
+The protagonist portraits and damaged facade atlas are generated artwork. The hero design references photos supplied by the requester. No commercial or distribution rights in reference material are asserted.
+
+Body mesh derived from MakeHuman hm08, standard weights, joints, and macro targets. CC0. Source maintained by MakeHuman Community. Credits include Data Collection AB, Joel Palmius, Jonas Hauquier and Manuel Bastioni.
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data
+Ethan uses the MakeHuman Default hierarchy (163 bones), default_weights and face-poseunits (60 frames, including Rest), CC0. Adapted motion, facial skinning and secondary motion. NPCs use reduced weights.
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/rigs
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/poseunits
+
+Modified recordings from OpenGameArt. Trimmed, resampled, normalized and mixed. Playback rate and spatialization vary in game.
+© 2009 Vincent Sevedge. Gunshot Sounds. SKS and Mosin samples used in sauto, sscope and sblast (including slowed playback). CC BY 3.0
+https://opengameart.org/content/gunshot-sounds
+https://creativecommons.org/licenses/by/3.0/
+
+CC0 audio
+Rain loop (edited and crossfaded) by Kresiek the Furry
+https://opengameart.org/content/amb-rain-loop-1
+Thunder by wuxiascrub
+https://opengameart.org/content/rain-long-thunder
+.22 Magnum recording by Kurt
+https://opengameart.org/content/gunshots
+Reload and action sounds by SpringySpringo
+https://opengameart.org/content/gun-reload-sounds
+Splashes by Peludo
+https://opengameart.org/content/water-splash-and-sand-footsteps
+Footsteps by Corsica_S via qubodup
+https://opengameart.org/content/42-snow-and-gravel-footsteps
+Hits by independent.nu via qubodup
+https://opengameart.org/content/37-hitspunches
+Wet impacts by qubodup
+https://opengameart.org/content/12-wet-towel-hittingfallingpunching-floor-sounds
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The cartridge, spent casing, bullet, reload glove, bolt animation and inspection materials in ammo.js are original procedural game assets.
+
+Основа проекта — BlackRain 0.5. Для высокого качества добавлены карты ambientCG 2048² Bricks050, Ground048 и Concrete032, CC0. Дополнительные звуки шагов по грязи созданы с OpenAI Audio.

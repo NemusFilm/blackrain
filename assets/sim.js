@@ -1,0 +1,537 @@
+const keys={},stick={x:0,z:0};
+const woundsRU=['голова','грудь','живот','рука','нога'],dmgScale=[2.1,1.22,1,.62,.75];
+let notice=0,caption=0,voiceTimer=0,chatterTimer=0,reminder=0,seen=0,closeEnemy,pressed=false,target,guardTime=0,checkpoint=0,hitMark=0,warn='',call=0,sway=0,bloodTex,stepTime=0,aimDir=V(),compassAngle=0;
+let audio,wind,volume,noiseBuf,track,beat=0,nextStorm=8;
+const say=(text,t=2.5)=>{$('note').textContent=text;notice=t};
+const sub=(text,t=2.3)=>{$('sub').textContent=text;caption=t};
+function soundStart(){
+ if(audio){audio.resume();return}
+ if(!window.AudioContext)return;
+ audio=new AudioContext();volume=audio.createGain();volume.gain.value=prefs.mute?0:.78;volume.connect(audio.destination);
+ noiseBuf=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate);
+ let data=noiseBuf.getChannelData(0);
+ for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+ loadRecordings()
+}
+const recordings={};
+function loadRecordings(){
+ wind=audio.createGain();wind.gain.value=.45;wind.connect(volume);
+ const names='rain sky 22 action bolt auto scope blast shoe0 shoe1 shoe2 shoe3 splash1 splash2 hit0 hit1 hit2 wet0 wet1 wet2 breath0 breath1 breath2 effort0 effort1 effort2 effort3 effort4 effort5 mud0 mud1 mud2 mud3 mud4 mud5'.split(' ');
+ for(let name of names)fetch('s'+name+'.wav').then(r=>r.arrayBuffer()).then(buf=>audio.decodeAudioData(buf)).then(buf=>{
+  recordings[name]=buf;
+  if(name==='rain'){
+   const source=audio.createBufferSource();source.buffer=buf;source.loop=true;source.connect(wind);source.start()
+  }
+ }).catch(e=>console.warn('s'+name,e))
+}
+function sound(name,gain=1,where=null,rate=1,delay=0,echo=false){
+ if(!audio||!recordings[name]||prefs.mute)return;
+ let source=audio.createBufferSource(),g=audio.createGain(),d=where?dist(where,p):0;
+ source.buffer=recordings[name];source.playbackRate.value=rate*(.973+.05*Math.random());
+ let out=source;
+ if(d>.15){
+  const pan=audio.createStereoPanner(),lp=audio.createBiquadFilter();
+  lp.type='lowpass';lp.frequency.value=max(780,(p.under?1400:14500)/(1+d*.054));
+  pan.pan.value=clamp(((where.x-p.x)*cos(p.yaw)+(where.z-p.z)*sin(p.yaw))/d,-.97,.97);
+  source.connect(lp).connect(pan);out=pan
+ }
+ g.gain.value=gain;out.connect(g).connect(volume);
+ if(echo){
+  let tap=audio.createDelay(),reflection=audio.createGain(),filter=audio.createBiquadFilter();
+  filter.type='lowpass';filter.frequency.value=1850;tap.delayTime.value=p.under?.095:.164;
+  reflection.gain.value=p.under?.44:.26;
+  g.connect(tap).connect(filter).connect(reflection).connect(volume);
+  reflection.connect(tap)
+ }
+ source.start(audio.currentTime+delay+d/345);return source
+}
+function foot(a){
+ const d=dist(p,a),scale=a===p?.27/(1+p.stance):.175/max(1,d*.49);
+ if(a===p&&!a.under&&!a.y&&!insideRoom(a.x,a.z)&&bedY(a.x,a.z)>.032)sound('mud'+Math.floor(Math.random()*6),.26,a,ran(.93,1.08));
+ sound('shoe'+Math.floor(Math.random()*4),scale,a,a.stance===2?.66:.97)
+}
+function fx(freq,len,strength,tone=false,delay=0){
+ if(!audio||prefs.mute)return;
+ let t=audio.currentTime+delay,g=audio.createGain(),a;
+ g.gain.setValueAtTime(strength,t);g.gain.exponentialRampToValueAtTime(.0001,t+len);
+ if(tone){
+  a=audio.createOscillator();a.frequency.setValueAtTime(freq,t);a.frequency.exponentialRampToValueAtTime(freq*.52,t+len);a.connect(g)
+ }else{
+  a=audio.createBufferSource();a.buffer=noiseBuf;let f=audio.createBiquadFilter();f.type='lowpass';f.frequency.value=freq;a.connect(f);f.connect(g)
+ }
+ g.connect(volume);a.start(t);a.stop(t+len)
+}
+// Wordless reactions share one voice. Footsteps, movement and the breath
+// envelope use the same simulation clock, including across pause and resume.
+let exhaleAt=0,voiceCue=-1,lastVocal='',queuedCue=0,vocalUntil=0;
+function hush(){
+ if(track){try{track.stop()}catch(e){}track=null}
+}
+function vocalSample(group,gain,rate){
+ if(!audio||prefs.mute)return false;
+ const n=group==='effort'?6:3;
+ let index=Math.floor(Math.random()*n);
+ if(group+index===lastVocal)index=(index+1)%n;
+ const name=group+index;
+ if(!recordings[name])return false;
+ hush();lastVocal=name;
+ track=sound(name,gain,null,rate);
+ vocalUntil=now+recordings[name].duration/rate;
+ return true
+}
+function voice(i,urgent=false){
+ if(prefs.mute||!audio)return;
+ const exert=i===2||i===9||i===13;
+ if(!urgent&&((!exert&&voiceTimer>0)||(exert&&now+0.12<vocalUntil&&lastVocal.startsWith('effort'))))return;
+ const sharp=i===3||i===6||i===2,group=exert?'effort':'breath';
+ let gain=exert?(i===13?.33:.51):sharp?.47:.27,rate=sharp?1.13:i===4?.86:1;
+ if(!vocalSample(group,gain,rate)){
+  voiceCue=i;queuedCue=now+2;return
+ }
+ voiceTimer=urgent?4:7;voiceCue=-1;exhaleAt=vocalUntil+.33
+}
+function breatheTick(){
+ if(!audio||prefs.mute||p.out>0)return;
+ if(voiceCue>=0&&now<queuedCue){voice(voiceCue,true);return}
+ const g=player.gait;
+ if(!g||exhaleAt>now||vocalUntil>now)return;
+ const effort=clamp(g.effort*.72+(100-p.stamina)*.006+p.panic*.006+p.cold*.0016);
+ if(effort<.23)return;
+ const rate=.83+.4*effort;
+ if(vocalSample('breath',.045+.265*effort,rate)){
+  exhaleAt=now+2.19-1.23*effort+Math.random()*.16;
+  g.breath=PI*.5
+ }
+}
+function startSim(save){
+ hush();exhaleAt=vocalUntil=voiceTimer=0;voiceCue=-1;
+ p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:38.1,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,stamina:100,injury:[0,0,0,0,0],bandage:1,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
+ if(save){
+  Object.assign(p,save.p);p.press=0;p.striding=0;p.dodge=0;
+  for(let a of save.enemies)spawn(a.kind,a.x,a.z,a.y,a);
+  for(let v of save.stains||[])stain(...v)
+ }else{
+  for(let n of nests)spawn(n.kind,n.x,n.z,n.y,{bearing:n.bearing??PI,yaw:n.bearing??PI});
+  for(let [x,z] of [[.2,12],[-21,7],[-13,-10],[22,-1],[10,10],[-12,30],[.2,-28],[12,-31]])spawn('soldier',x,z,0)
+ }
+ // Saves from 0.3 have no loading stage. Keep the chamber empty if the old
+ // reload was unfinished, and never manufacture a round on opening a save.
+ if(![0,1,2].includes(p.cycle)){
+  p.reload=0;p.cycle=0;p.ejected=false
+ }
+ p.vx=p.vz=0;player.gait=null;prepareStep(p,player);
+ p.facing??=p.yaw;p.shots??=0;p.fallenAt??=-20;
+ now=p.time;updateItems();createGrid();
+ (p.under?cellar:city).add(player.root);
+ applyLoss(player,p.loss);
+ if(p.out&&!p.captive){p.out=1;startRag(p,player);loadPose(player,save?.pose,p.under)}
+ for(let [i,a] of enemy.entries())if(a.dead){
+  if(a.trauma&&!a.loss)a.loss=a.lost===3?1:8;
+  applyLoss(a.model,a.loss);startRag(a,a.model);loadPose(a.model,save?.bodies?.[i],0)
+ }
+ if(!save)reminder=6;scenarioStart();loadMud(save?.mud);
+}
+function updateItems(){
+ for(let a of places){
+  if(a.kind==='beacon'){let col=p.beacons[a.id]?0x75f5d2:0xff9545;a.core.material.color.setHex(col);a.lamp.material.color.setHex(col)}
+  if(a.kind==='loot')a.obj.visible=!p.looted[a.id]
+ }
+}
+function spawn(kind,x,z,y,state){
+ let a={x,z,y,kind,hp:kind==='mg'?105:82,injury:[0,0,0,0,0],step:0,striding:0,yaw:kind==='soldier'?ran(-PI,PI):PI,wait:ran(.5,2),pause:ran(0,4),watch:0,alert:0,lastX:x,lastZ:z,see:0,burst:0,fire:ran(1.2,3),grenade:ran(6,14),swing:0,wind:0,chain:0,flinch:0,close:false,bleed:0,reload:0,action:0,life:0,scan:0,check:0,path:[],nav:0};
+ if(state)Object.assign(a,state);
+ kit(a);a.model=person(false,kind);city.add(a.model.root);enemy.push(a);return a
+}
+function collides(x,z,y,h,r=.28,floor=0){
+ if(abs(x)>26.23||abs(z)>43.74)return true;
+ for(let b of solids[floor]){
+  if(b.kind==='stair'&&abs(ramp(x,z,.29)-y)<.37)continue;
+  if(b.kind==='floor'&&ramp(x,z,.04)>=0&&abs(ramp(x,z,.04)-y)<.27)continue;
+  if(b.top<=y+.04||b.base>=y+h||x+r<=b.l||x-r>=b.r||z+r<=b.n||z-r>=b.s)continue;
+  return b
+ }
+ return false
+}
+function move(a,dx,dz,h){
+ stepMove(a,dx,dz,h);
+}
+// Segment versus axis aligned solids. Returns fractional distance to the first contact.
+function trace(A,B,floor=0){
+ let s=1,dx=B.x-A.x,dy=B.y-A.y,dz=B.z-A.z;
+ const ix=1/(dx||.000001),iy=1/(dy||.000001),iz=1/(dz||.000001);
+ for(let v of solids[floor]){
+   let x=(v.l-A.x)*ix,X=(v.r-A.x)*ix,z=(v.n-A.z)*iz,Z=(v.s-A.z)*iz,y=(v.base-A.y)*iy,Y=(v.top-A.y)*iy;
+   let t=max(0,min(x,X),min(z,Z),min(y,Y));
+   if(t<s&&t<=min(max(x,X),max(z,Z),max(y,Y)))s=t;
+ }
+ if(B.y<0)s=min(s,-A.y/dy);
+ return s
+}
+const gw=55,gh=89,grid=new Uint8Array(gw*gh),queue=new Int32Array(gw*gh),paths=new Int32Array(gw*gh);
+function index(x,z){return Math.round(x)+27+(Math.round(z)+44)*gw}
+function point(i){return {x:i%gw-27,z:Math.floor(i/gw)-44}}
+function createGrid(){
+ for(let i=0;i<grid.length;i++){let {x,z}=point(i);grid[i]=collides(x,z,0,1.78,.35)?0:1}
+}
+function route(a,B){
+ let start=index(a.x,a.z),best=start,tail=0,limit=1,metric=1e5;
+ queue[0]=start;paths.fill(-1);paths[start]=start;
+ while(tail<limit){
+  let i=queue[tail++],q=point(i);let d=(q.x-B.x)**2+(q.z-B.z)**2;
+  if(d<metric){metric=d;best=i;if(d<.62)break}
+  for(let j of [i-1,i+1,i-gw,i+gw])if(grid[j]&&paths[j]<0){queue[limit++]=j;paths[j]=i}
+ }
+ let arr=[];
+ for(let i=best;i!==start;i=paths[i])arr.push(point(i));
+ return arr.reverse()
+}
+function eye(){return V(p.x,p.y+(p.sole||0)+[1.48,1.066,.39][p.stance],p.z)}
+function moverHeight(){return [1.64,1.23,.65][p.stance]}
+function facePoint(a,y=1.54){return V(a.x,a.y+(a.sole||0)+y,a.z)}
+function safe(a,b,y=1){return trace(facePoint(a,y),facePoint(b,y),a.under||0)>.996}
+function bang(x,z,r){
+ if(p.under)return;
+ for(let a of enemy)if(a.hp>0&&hypot(a.x-x,a.z-z)<r){contact(a,{x,z,y:p.y},6,false);a.replan=0;a.watch=max(a.watch,.31)}
+}
+function spark(A,B,blast=false){
+ let m=sprite(city,A.x,A.y,A.z,blast?9:1.5,0xff913e);
+ effects.push({mesh:m,t:blast?.42:.095,fade:true});
+
+}
+function particles(){
+ for(let i=effects.length-1;i>=0;i--){
+  const o=effects[i],m=o.mesh;
+  o.t-=dt;
+  if(o.puff){m.scale.multiplyScalar(1+dt*1.1);m.position.addScaledVector(o.v,dt);o.v.multiplyScalar(1-dt*1.5)}else if(o.v){o.v.y-=9.81*dt;m.position.addScaledVector(o.v,dt);m.rotation.z+=dt*9}
+  if(o.ring){m.scale.setScalar(.05+(.66-o.t)*.66);m.material.opacity=.62*o.t}else if(o.fade)m.material.opacity=o.puff?clamp(o.t*.52):clamp(o.t*7);
+  if(o.t<=0||m.position.y<0){m.removeFromParent();if(o.fade)m.material.dispose();effects.splice(i,1)}
+ }
+}
+function hit(a,i,power,bloody=true,bullet=false,mark=null){
+ let dmg=power*dmgScale[i],me=a===p;
+ if(a.hp<=0||me&&(p.out>0||p.guard>0))return;
+ if(me&&bullet){
+  p.shots++;
+  dmg=i===0||p.shots>=6?100:min(15,max(0,p.hp-1))
+ }
+ sound('hit'+Math.floor(Math.random()*3),me?.51:.41/max(1,dist(a,p)*.33),a,.87);
+ if(bloody)sound('wet'+Math.floor(Math.random()*3),me?.24:.35/max(1,dist(a,p)*.4),a,.96,.04);
+ a.injury[i]=min(1,a.injury[i]+dmg/78);a.hp=max(0,a.hp-dmg);
+ a.lastRegion=i;a.flinch=.42;
+ if(bloody&&(me||dist(p,a)<2.22))p.blood=clamp((p.blood||0)+(me?.0065:.003)*dmg);
+ if(bloody){
+  if(mark&&power>=40)mark={...mark,deep:true,open:i===2&&mark.z<0&&power>=45};
+  if(!mark&&!me&&i===1&&p.knife&&power>=40&&dist(p,a)<2.1)
+   mark={x:.05,y:1.012,z:-.105,bone:1,deep:true,open:true};
+  wound(a,i,dmg>37,mark)
+ }
+ if(localTrauma(a,mark,bullet,bloody,power))a.hp=0;
+ if(me){
+  p.pain=clamp(p.pain+dmg*1.12,0,100);p.fear=min(100,p.fear+26);p.stress=min(100,p.stress+16);
+  p.bleed=min(3.5,p.bleed+(bullet?.123:bloody?.36+power*.013:0));
+  p.press=0;p.sinceHit=3.6;p.aim=false;
+  say('Ранение · '+woundsRU[i]+(p.bleed>.3?'  /  кровь':''));
+  voice(2);p.alert=.52;
+  if(p.hp<=0)knockOut();
+ }else{
+  a.watch=1;contact(a,p,8,true);a.replan=0;a.bleed+=bloody?.65:.04;
+  hitMark=.16;if(!a.hp)kill(a)
+ }
+}
+function kill(a){
+ if(a.dead)return;
+ a.hp=0;a.dead=true;a.throwPlan=null;if(p.duty?.id===a.uid)endDuty();a.life=55;p.kills++;startRag(a,a.model);
+ if(a.kind==='soldier'&&rand()<.23)a.drop=true;
+}
+function knockOut(){
+ if(p.out>0)return;
+ pair=null;p.out=1;
+ p.vx=p.vz=0;interruptReload();p.hp=0;p.flee=0;p.aim=false;p.swing=0;p.press=0;p.running=false;p.striding=0;p.comeback++;clearTouch();
+ p.fallenAt=p.time;p.alert=0;startRag(p,player);loseWeapon();chooseDuty();$('skip').hidden=false;saveGame();
+}
+function awake(){
+ if(!readyToRise())return;
+ const hip=player.rag?.n[0];
+ if(hip&&abs(hip.y-p.y)<.94&&!collides(hip.x,hip.z,p.y,1.23,.28,p.under)){p.x=hip.x;p.z=hip.z}
+ if(p.duty)endDuty(enemy.find(a=>a.uid===p.duty.id));rejoin();rememberRise(player);clearRag(player);p.shots=0;p.out=0;p.hp=100;p.panic=min(52,p.panic);
+ p.alert=p.sinceHit=p.flinch=p.v=0;p.cooldown=12;p.guard=3;p.stance=collides(p.x,p.z,p.y,1.23,.27,p.under)?2:1;
+ if(goneLegs(p)===12||goneLegs(p)&&collides(p.x,p.z,p.y,1.64,.27,p.under))p.stance=2;
+ else if(goneLegs(p))p.stance=0;
+ p.impulseX=p.impulseZ=0;player.gait=null;prepareStep(p,player);buttons();
+ voice(6,true);say(p.lostGun?'Винтовка на земле · отметка на карте':p.loss?lossName(p):p.bleed?'Зажмите рану или используйте бинт':'Итан поднялся',2);saveGame()
+}
+function reload(){return startStroke()}
+function fire(){
+ if(!playing||pair||p.flee||p.out>0||p.press||p.swing||p.trigger>0||p.reload)return;
+ if(p.hands||p.lostGun||goneArms(p)){melee();return}
+ if(!p.round){awakeHud=p.time+2.35;if(!p.cycle){fx(1600,.075,.22);voice(12)}return}
+ faceForward();
+ let start=camera.position.clone(),dir=camera.getWorldDirection(V());
+ let spread=(p.aim?.0018:.008)+p.striding*.015+p.injury[3]*.009+p.panic*.00007;
+ dir.x+=ran(-spread,spread);dir.y+=ran(-spread,spread);dir.normalize();
+ let end=start.clone().addScaledVector(dir,84);
+ const target=nearestBody(p,start,end);
+ launchProjectile(target?.point||end,dir);
+ resetReload();p.trigger=.34;p.kick=1;awakeHud=p.time+2.6;
+ sound('22',.85,null,1,0,true);bang(p.x,p.z,32);p.stress=min(100,p.stress+3)
+}
+function melee(){
+ if(!playing||pair||p.swing||p.reload||p.out||p.press||p.dodge)return;
+ if(goneArms(p)===3&&(goneLegs(p)||p.stance!==0)){say('Нет опоры для удара');return}
+ if(p.stamina<16){say('Нужно отдышаться');return}
+ p.attack=goneArms(p)===3?'kick':p.knife?'knife':!p.hands?'stock':!goneLegs(p)&&p.stance===0&&p.attack==='fist'&&now-p.hitTime<1.66?'kick':'fist';
+ p.hitTime=now;
+ faceForward();p.aim=false;p.stamina-=p.hands?16:23;p.duration=(p.hands?.67:.84)*(1+p.panic*.003);p.swing=p.duration;p.contact=false;
+ fx(550,.23,.08);voice(13);bang(p.x,p.z,6)
+}
+function connect(){
+ let best=p.hands?1.65:2.05,foe=null;
+ if(!p.under)for(let a of enemy){
+  let d=dist(a,p),ang=abs(turn(atan2(a.x-p.x,p.z-a.z)-p.yaw));
+  if(a.hp>0&&abs(a.y-p.y)<1.6&&d<best&&ang<1.13&&safe(p,a)){foe=a;best=d}
+ }
+ if(foe){
+  let back=abs(turn(foe.yaw-p.yaw))<1.1&&foe.watch<.5,stunned=foe.flinch>.12;
+  if(!p.loss&&p.hands&&best<1.48&&(back||stunned&&foe.hp<42)){
+   pair={foe,t:0};p.swing=0;p.striding=foe.striding=0;foe.wind=0;clearTouch();return
+  }
+  const power=(back?95:p.knife?44:p.attack==='kick'?24:p.hands?12:25)*(stunned?1.66:1);
+  if(!stunned&&!back&&foe.wind<=0&&rand()<.26){say('Удар заблокирован');sound('hit2',.44);return}
+  hit(foe,p.attack==='kick'?2:1,power,!!p.knife||!p.hands||stunned);foe.wind=0;
+  move(foe,sin(p.yaw)*.35,-cos(p.yaw)*.35,1.78);
+  if(back)say('Тихая атака со спины')
+ }
+}
+function dodge(){
+ if(!playing||pair||goneLegs(p)||p.out||p.stance===2||p.press||p.dodge||p.stamina<22)return;
+ interruptReload();
+ p.dodge=.38;p.stamina-=22;p.dodgeDir=stick.x<-.15||keys.KeyA?-1:1;p.aim=false;fx(800,.42,.3)
+}
+function grenades(){
+ for(let i=hazards.length-1;i>=0;i--){
+  let g=hazards[i];g.t-=dt;
+  if(!g.landed){g.m.rotation.x+=dt*12.74;g.m.rotation.z+=dt*5.4;
+   let u=clamp((2.85-g.t)/1.6),to=g.A.clone().lerp(g.B,u);to.y+=3.25*sin(PI*u);
+   if(trace(g.m.position,to)<1)g.landed=true;else g.m.position.copy(to);
+   if(u===1)g.landed=true;
+  }else{
+   let q=g.m.position,next=q.clone();next.y-=dt*4.2;
+   let r=trace(q,next);q.y=max(levelAt(q.x,q.z,q.y)+.066,mix(q.y,next.y,r));
+   g.m.rotation.z=1.57
+  }
+  let pos=g.m.position,d=dist(p,pos);
+  if(!p.under&&d<8&&p.out<=0)warn='ГРАНАТА  ·  '+g.t.toFixed(1);
+  if(g.t<=0){
+   spill(pos,3.7);fragments(pos);spark(pos,null,true);sound('blast',clamp(10/(d+1),.13,1.21),pos,.6,0,true);fx(82,1.4,.51,true);
+   shockWave(pos);
+   g.m.traverse(o=>o.geometry?.dispose());g.m.removeFromParent();hazards.splice(i,1)
+  }
+ }
+}
+function hostileFire(a,d){
+ const mg=a.kind==='mg',sn=a.kind==='sniper';
+ if(!a.burst)a.burst=sn?1:mg?9:3;
+ a.burst--;a.fire=a.burst>0?(mg?.108:.175):ran(1.8,3)+(sn?1.25:0);
+ let chance=clamp((sn?.82:mg?.44:.55)-d*(sn?.006:.011)-p.striding*.12-p.stance*.085,.077,.93);
+ let i=rand()<(sn?.077:.018)?0:pick([1,1,1,1,2,2,3,3,4,4]),land=rand()<chance;
+ const gun=a.model.gun;
+ a.model.root.updateMatrixWorld(true);
+ const A=gun.userData.muzzle.getWorldPosition(V()),B=eye();
+ const node=player.r[[4,2,1,rand()<.5?8:14,rand()<.5?6:12][i]];
+ node.getWorldPosition(B);
+ if(!land){B.x+=ran(-1.46,1.46);B.z+=ran(-1.46,1.46);B.y+=ran(-.71,.71)}
+ const end=A.clone().addScaledVector(delta(B,A).normalize(),75);
+ spark(A,null);eject(a);sound(sn?'scope':'auto',clamp(5/d,.11,.73),a,mg?.86:1,0,true);
+ if(lineSafe(a,A,B))ordnance(patrolAmmo('5.56-bullet'),a,A,end,0,sn?830:720);
+ if(!land){p.fear=min(100,p.fear+6);p.stress=min(100,p.stress+2);fx(2400,.18,.1)}
+}
+function fight(a,d){
+ a.close=true;a.yaw=atan2(p.x-a.x,a.z-p.z);
+ if(a.wind>0){
+  a.wind-=dt;warn='УДАР  ·  УКЛОНИТЕСЬ';
+  if(a.wind<=0){
+   a.swing=.39;a.duration=.39;a.chain=(a.chain+1)%3;a.attack=a.chain?'fist':'kick';
+   if(d<1.94&&p.dodge<=0&&a.flinch<=.06){
+    const zone=pick(a.chain?[0,0,1,2]:[0,1,2]);
+    if(zone===0)bruise(a.chain===2?-1:1,a.chain?1:1.26);
+    hit(p,zone,a.chain===0?23:13,false);
+    move(p,.34*sin(a.yaw),-.34*cos(a.yaw),moverHeight())
+   }else if(p.dodge>0&&d<3.4){a.flinch=.75;a.fire=1;say('Окно для контратаки',.77)}
+   a.fire=max(a.fire,a.chain===0?1.24:.23);
+  }
+ }else if(a.fire<=0&&a.flinch<=0)a.wind=a.chain?.34:.6;
+}
+function reinforcement(){
+ let living=enemy.filter(e=>e.hp>0);
+ if(living.length>=12)return;
+ const empty=nests.find(n=>!living.some(e=>e.kind===n.kind&&dist(n,e)<1)&&dist(n,p)>24);
+ if(empty&&rand()<.36){spawn(empty.kind,empty.x,empty.z,empty.y);return}
+ let edges=[{x:-25.5,z:20},{x:25.5,z:0},{x:-25,z:-20},{x:25,z:-40},{x:25,z:40},{x:-25,z:0}];
+ let opts=edges.filter(o=>dist(p,o)>24&&!collides(o.x,o.z,0,1.8)&&(!safe(p,{...o,y:0})||dist(p,o)>37));
+ if(opts.length){let a=pick(opts);spawn('soldier',a.x,a.z,0)}
+}
+function nearby(){
+ if(p.out)return null;const item=pickup();if(item)return item;
+ let best=2.48,place=null;
+ for(let a of places){
+  if(a.floor!==p.under||p.y>1.4||a.kind==='beacon'&&p.beacons[a.id]||a.kind==='loot'&&p.looted[a.id])continue;
+  let d=dist(p,a);
+  if(d<best&&trace(eye(),V(a.x,1,a.z),p.under)>.97){place=a;best=d}
+ }
+ if(!p.under)for(let a of enemy)if(a.drop&&abs(a.y-p.y)<1.54&&dist(a,p)<best){place={kind:'drop',actor:a};best=dist(a,p)}
+ return place
+}
+function doUse(){
+ if(!playing||pair||p.out||p.press)return;
+ let a=nearby();if(!a)return;
+ if(a.kind==='gun'){getWeapon();return}
+ if(a.kind==='evac'){finishStory();return}
+ if(a.kind==='shaft'||a.kind==='ladder'){
+  interruptReload();
+  p.vx=p.vz=0;p.under=1-p.under;p.x=a.x;p.z=a.z;p.y=0;p.v=0;p.aim=false;p.yaw=p.z< -20?PI:0;
+  (p.under?cellar:city).add(player.root);say(p.under?'Коллектор · выходы у лестниц':'Вы на поверхности');fx(300,.85,.49);
+ }else if(a.kind==='beacon'){
+  p.beacons[a.id]=true;let n=p.beacons.filter(Boolean).length;
+  fx(1000,.75,.23,true);bang(a.x,a.z,19);voice(n===3?10:7,true);
+  if(n===3)openGate();
+  say(n===3?'Связь есть · доберитесь до южных ворот':'Маяк включён  ·  '+n+' / 3',4)
+ }else if(a.kind==='home'){
+  if(seen>.45){say('Сначала оторвитесь от патруля');return}
+  p.home=a.id;cleanMud();p.wet=0;p.dirt=0;p.smeared=0;p.blood=0;p.cold=max(0,p.cold-28);p.stress=max(0,p.stress-22);p.belly=0;p.aid=8;
+  voice(8);say('Ваше убежище · одежда сохнет у печи')
+ }else if(a.kind==='loot'){
+  p.looted[a.id]=true;p.food++;p.water++;p.bandage++;say('Найдено · вода, паёк и бинт')
+ }else if(a.kind==='drop'){
+  p.bandage++;a.actor.drop=false;say('Подобран бинт')
+ }
+ updateItems();saveGame()
+}
+function useBag(key){
+ if(!p||p.out||p.flee||!p[key])return;
+ if(key==='bandage'){if(p.hp>=100&&!p.bleed)return;p.bleed=0;p.hp=min(100,p.hp+18);p.pain*=.55}
+ if(key==='food')p.hunger=max(0,p.hunger-53);
+ if(key==='water')p.thirst=max(0,p.thirst-55);
+ p[key]--;fx(1100,.51,.23);saveGame();panel('health')
+}
+function stance(){
+ if(!playing||p.out)return;
+ if(goneLegs(p)===12){say('Можно только ползти');return}
+ let n=goneLegs(p)?(p.stance===2?0:2):(p.stance+1)%3;
+ if(collides(p.x,p.z,p.y,[1.64,1.23,.65][n],.27,p.under)){say('Низкий потолок');return}
+ p.stance=n;p.aim=false;buttons()
+}
+function vault(){
+ if(!playing||pair||p.loss||p.out||p.y>.05||p.press)return;
+ let x=sin(p.yaw),z=-cos(p.yaw);
+ let obj;
+ for(let t=.23;t<=1.32;t+=.18){
+  obj=collides(p.x+x*t,p.z+z*t,0,1.61,.27,p.under);
+  if(obj)break
+ }
+ if(!obj||obj.kind!=='vault'||p.stance===2){say(obj&&obj.kind==='crawl'?'Лягте, чтобы пролезть':'Подойдите к низкой преграде');return}
+ if(p.stamina<18){say('Нужно отдышаться');return}
+ interruptReload();faceForward();p.v=sqrt(21*(obj.top+.27));p.y=.05;p.stamina-=18;p.aim=false;p.vault=.63;fx(320,.38,.5)
+}
+function pressWound(){
+ if(!p.out&&p.bleed>0&&!p.press&&goneArms(p)!==3){interruptReload();p.press=4.5;p.aim=false;say('Не двигайтесь · зажимаю рану',1.4)}
+}
+function physiological(){
+ const cover=insideRoom(p.x,p.z)&&!p.under,shelter=p.home>=0&&cover&&dist(p,rooms[p.home])<5.75;
+ let under=p.under,safezone=shelter&&seen<.18;
+ let C=(k,d)=>p[k]=clamp(p[k]+dt*d,0,100);
+ if(!under&&!cover){p.dirt=max(0,(p.dirt||0)-dt*.0016);p.smeared=max(0,(p.smeared||0)-dt*.0011);p.blood=max(0,(p.blood||0)-dt*.0014)}
+ C('wet',under?-.17:cover?shelter?-5:-.9:.62);
+ C('cold',safezone?-2.6:under?-.099:cover?-.125:(.095+.0011*p.wet)-p.striding*.066);
+ C('hunger',.032+p.striding*.012);C('thirst',.052+p.striding*.022);
+ C('fear',seen>.45?11*seen:-3.8);C('stress',seen>.36?5.9*seen:under||safezone?-2:p.fear>52?.8:-.62);
+ C('panic',p.stress>68&&p.fear>40?12:-4);
+ C('belly',-.48);C('pain',p.belly>19&&p.pain<38?.8:p.bleed>1?.22:safezone?-2:-.37);
+ if(p.stress>80&&p.panic>45&&p.time>p.stressEvent){
+  let bowel=rand()<.4;p.wet=100;p.cold=min(100,p.cold+8);p.belly=bowel?59:31;p.stressEvent=p.time+137;
+  say(bowel?'Спазм кишечника · диарея':'Стрессовое недержание · одежда промокла',5);voice(9,true)
+ }
+ if(p.cold>64&&p.voice<=0){voice(1);p.voice=80}
+ else if(p.thirst>72&&p.voice<=0){voice(5);p.voice=65}
+ else if(p.panic>46&&p.voice<=0){voice(3);p.voice=33}
+ if(p.y===0&&p.panic>=61&&!p.cooldown&&!p.out)panicStart();
+ if(p.bleed>0){
+  C('hp',-p.bleed*(p.press?.14:1));
+  p.bleed=max(0,p.bleed-dt*.006);
+  p.lastDrop=p.time;
+  if(p.hp<=0){knockOut();return}
+ }else if(safezone||seen===0&&p.time-p.lastDrop>28){
+  C('hp',safezone?1.85:p.hunger>80||p.thirst>80?.018:.147);
+
+ }
+ if(p.press>0){
+  p.press=max(0,p.press-dt);
+  if(!p.press){p.bleed=0;say('Кровотечение остановлено')}
+ }
+ if(p.hp<38||p.panic>32){if(beat<=0){beat=.7;fx(77,.29,.45,true);fx(62,.23,.31,true,.21)}}
+}
+function tickPlayer(){
+ p.sinceHit=max(0,p.sinceHit-dt);p.cooldown=max(0,p.cooldown-dt);p.aid=max(0,p.aid-dt);
+ if(p.flee>0){
+  p.vx=p.vz=0;flee();p.running=!goneLegs(p);p.strafe=0;p.forward=1;
+  p.flinch=max(0,p.flinch-dt);p.alert=max(0,p.alert-dt);p.kick=max(0,p.kick-dt*5);
+  p.y=max(0,p.y-dt*3.35);p.v=0;
+  physiological();return
+ }
+ let dx=clamp(stick.x+(keys.KeyD?1:0)-(keys.KeyA?1:0),-1,1),dz=clamp(stick.z+(keys.KeyW?1:0)-(keys.KeyS?1:0),-1,1);
+ let amount=hypot(dx,dz),run=!goneLegs(p)&&(amount>.91&&(!keys.KeyW||keys.ShiftLeft))&&p.stamina>5&&!p.aim&&p.stance===0;
+ if(amount>.12&&p.press){p.press=0;say('Прижатие прервано')}
+ if(amount>1){dx/=amount;dz/=amount}
+ p.striding=clamp(amount);p.vault=max(0,(p.vault||0)-dt);
+ if(!p.third||p.aim)faceForward();
+ else if(amount>.11||p.swing||p.dodge||p.vault)p.facing=turn(p.facing+turn(p.yaw-p.facing)*min(1,dt*12));
+ p.running=!!run;p.strafe=amount>.05?dx/min(1,amount):0;p.forward=amount>.05?dz/min(1,amount):1;
+ let speed=mudDrag(p)*[run?3.91:2.41,1.48,.82][p.stance]*(1-p.injury[4]*.49)*(1-p.cold*.0024-p.pain*.0016-p.hunger*.001)*(p.aim?.62:1);
+ if(goneLegs(p))speed*=p.stance===2?(goneArms(p)===3?.43:goneArms(p)?.69:.95):.81;
+ if(p.dodge>0){dx=p.dodgeDir*.75;dz=-.52;speed=4.2}
+ if(p.vault>0)dz=1;
+ let x=(dx*cos(p.yaw)+dz*sin(p.yaw))*speed*dt,z=(dx*sin(p.yaw)-dz*cos(p.yaw))*speed*dt;
+ if(p.v||p.y>0&&ramp(p.x,p.z,.03)<0&&abs(p.y-slabTop)>.005){
+  p.v-=10.5*dt;let Y=max(0,p.y+p.v*dt);
+  let hit=collides(p.x,p.z,Y,moverHeight(),.27,p.under);
+  if(hit&&p.v<0&&hit.top<=p.y+.1){Y=hit.top;p.v=0}
+  if(!Y)p.v=0;p.y=Y
+ }
+ // Stop and start under finite acceleration. Keep the dodge and vault impulses.
+ if(!p.vault&&!p.dodge&&!p.v&&dt>0){
+  let X=x/dt,Z=z/dt,dx=X-(p.vx||0),dz=Z-(p.vz||0);
+  const decel=X*(p.vx||0)+Z*(p.vz||0)<(p.vx||0)**2+(p.vz||0)**2;
+  const amount=min(1,(decel?20:13.6)*dt/max(.001,hypot(dx,dz)));
+  p.vx=(p.vx||0)+dx*amount;p.vz=(p.vz||0)+dz*amount;
+  x=p.vx*dt;z=p.vz*dt
+ }else p.vx=p.vz=0;
+ const oldX=p.x,oldZ=p.z;
+ move(p,x,z,moverHeight());
+ if(oldX===p.x)p.vx=0;
+ if(oldZ===p.z)p.vz=0;
+ if(amount>.1&&!p.v){
+  p.step+=dt*speed*4.5*p.striding;
+
+ }
+ p.stamina=clamp(p.stamina+dt*(run?-12:p.swing||p.dodge?0:18-p.thirst*.09-p.hunger*.05),0,100);
+ for(let i of ['kick','flinch','trigger','swing','dodge','guard','alert','voice'])p[i]=max(0,p[i]-dt*(i==='kick'?4.6:1));
+ if(p.swing&&!p.contact&&p.swing<=p.duration*.49){p.contact=true;connect()}
+ if(p.reload)strokeTick();
+ physiological()
+}
+function tick(){
+ p.time+=dt;now=p.time;
+ hitMark-=dt;voiceTimer-=dt;chatterTimer-=dt;beat-=dt;stepTime-=dt;nextStorm-=dt;reminder-=dt;
+ seen=0;warn='';
+ if(nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
+ if(pair)advancePair();else if(!p.out)tickPlayer();scenarioTick();
+ for(let i=enemy.length-1;i>=0;i--){
+  let a=enemy[i];npc(a);dirtTick(a);advanceGait(a,a.model,dt);
+  if(a.dead&&a.life<=0){releaseWounds(a.model);applyLoss(a.model,0);a.model.root.removeFromParent();a.model.root.traverse(m=>{if(m.isMesh&&m.geometry!==skinGeo&&m.geometry!==quad&&m.geometry!==ball&&m.geometry!==unit&&m.geometry!==pipe)m.geometry.dispose()});a.model.skin.material.dispose();a.model.skin.skeleton.dispose();enemy.splice(i,1)}
+ }
+ dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy])dangerous(a);grenades();tickOrdnance();particles();physicsTick();
+ p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}
+ p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
+ if(notice>0&&(notice-=dt)<=0)$('note').textContent='';
+ if(caption>0&&(caption-=dt)<=0)$('sub').textContent='';
+ if(wind)wind.gain.setTargetAtTime(p.out?.055:p.under?.067:insideRoom(p.x,p.z)?.18:.47,audio.currentTime,.28)
+}

@@ -1,0 +1,237 @@
+'use strict';
+const moods=['СПОКОЙСТВИЕ','ТРЕВОГА','СТРАХ','БОЛЬ','ПЛАЧ','ПАНИКА','АГОНИЯ','ПОСЛЕ ПАДЕНИЯ','ОБЛЕГЧЕНИЕ'];
+function expression(){
+ if(demoMood>=0)return demoMood;
+ if(p.out>0)return 3;
+ if(p.flee>0)return 5;
+ if(p.hp<17||p.pain>87&&p.alert>0)return 6;
+ if(p.sinceHit>0)return 3;
+ if(p.pain>54||p.stress>76&&p.fear<39)return 4;
+ if(p.fear>49)return 2;
+ if(p.pain>30)return 3;
+ if(p.guard>0||p.aid>0)return 8;
+ return seen>.1||p.fear>15||p.stress>35||p.cold>50?1:0
+}
+function portrait(el,i){
+ if(el.dataset.mood==String(i))return;
+ el.dataset.mood=i;
+ el.textContent=moods[i]
+}
+function panicStart(){
+ if(p.under||p.out||p.flee>0||p.cooldown>0)return;
+ interruptReload();p.flee=5.5;p.cooldown=48;p.aim=false;p.swing=p.reload=p.dodge=p.press=0;
+ clearTouch();p.escape=[];p.escapeStart={x:p.x,z:p.z};
+ let danger=enemy.filter(e=>e.hp>0).sort((a,b)=>dist(p,a)-dist(p,b))[0];
+ let best=-1e5;
+ for(let r of rooms){
+  if(dist(p,r)>23)continue;
+  for(let k of [-1,1]){
+   let dest={x:r.x+2*k,z:r.z-3.5*k,y:0},way=route(p,dest);
+   if(way.length>20||!way.length)continue;
+   let score=(danger?!safe(danger,dest)?11:0:0)+(danger?dist(danger,dest)*.3:0)-way.length;
+   if(score>best){p.escape=way;best=score}
+  }
+ }
+ if(!p.escape.length){
+  for(let v of solids[0]){
+   if(v.kind!=='vault'||dist(p,v)>9)continue;
+   let sign=danger?Math.sign(v.z-danger.z)||1:1;
+   let q={x:v.x,z:v.z+(v.d/2+.68)*sign};
+   if(!collides(q.x,q.z,0,1.61)&&dist(p,q)<9){p.escape=route(p,q);break}
+  }
+ }
+ if(!goneLegs(p)&&!collides(p.x,p.z,p.y,1.64))p.stance=0;
+ if(p.stance===2&&!goneLegs(p))p.escape=[];
+ buttons();voice(3,true);fx(90,.57,.5,true)
+}
+function flee(){
+ p.flee=max(0,p.flee-dt);
+ let next=p.escape[0];
+ if(next&&p.flee>.8){
+  let dir=atan2(next.x-p.x,p.z-next.z);
+  let travel=min(dist(next,p),dt*(goneLegs(p)?p.stance===2?.89:1.87:3.45)*mudDrag(p)*(1-p.injury[4]*.51));
+  move(p,sin(dir)*travel,-cos(dir)*travel,moverHeight());
+  p.autoYaw=dir;p.step+=travel*4.65;p.striding=.94;
+  if(dist(p,next)<.1)p.escape.shift();
+
+ }else{
+  p.striding=0;
+  if(p.stance!==2&&!goneLegs(p))p.stance=1;
+  p.autoYaw=p.yaw+sin(now*3)*.4
+ }
+ p.facing=p.autoYaw;
+ if(!p.flee){
+  p.panic=18;p.fear=34;p.stress=63;p.striding=0;clearTouch();buttons();
+  say('Управление вернулось',1.9);voice(4,true)
+ }
+}
+let skinMap;
+function facialMesh(head){
+ const points=[],uv=[],idx=[],slices=98,rows=102;
+ const profile=[[-.114,.016,-.075],[-.107,.039,-.053],[-.085,.062,-.026],[-.052,.085,-.011],[-.018,.095,-.003],[.025,.095,.001],[.085,.092,.006],[.118,.061,.009],[.138,.01,.01]];
+ for(let j=0;j<=rows;j++){
+  let y=mix(-.114,.138,j/rows),hi=profile.findIndex(r=>r[0]>=y);
+  if(hi<0)hi=profile.length-1;
+  let [y0,w0,z0]=profile[max(0,hi-1)],[y1,w1,z1]=profile[hi],u=(y-y0)/(y1-y0||1);
+  let W=mix(w0,w1,u),Z=mix(z0,z1,u);
+  for(let i=0;i<=slices;i++){
+   let angle=(i/slices-.5)*TAU,x=W*sin(angle),c=cos(angle);
+   const shape=(x0,y0,w,h)=>Math.exp(-(((abs(x)-x0)/w)**2+((y-y0)/h)**2));
+   let relief=.019*shape(0,-.024,.013,.017)+.013*shape(0,-.004,.012,.041)+.009*shape(.012,-.027,.009,.008)+.006*shape(.036,.037,.033,.013)-.007*shape(.036,.013,.019,.012)+.008*shape(.051,-.025,.031,.026)+.005*shape(0,-.061,.029,.014);
+   let z=Z-W*(c>0?Math.pow(c,.74):c)-max(0,c)*relief;
+   points.push(x,y,z);
+   uv.push(clamp(.511-x*2.50,.286,.736),clamp(.554+y*2.58,.27,.958));
+   let b=j*(slices+1)+i;
+   if(i&&j)idx.push(b-slices-2,b-1,b,b-slices-2,b,b-slices-1)
+  }
+ }
+ let geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+ // Three relative morph targets move the jaw, the inner eyebrows and the cheeks.
+ geo.morphTargetsRelative=true;
+ geo.morphAttributes.position=[0,1,2].map(n=>{
+  const out=[];
+  for(let i=0;i<points.length;i+=3){
+   let x=points[i],y=points[i+1],z=points[i+2];
+   const peak=(X,Y,W,H)=>Math.exp(-(((abs(x)-X)/W)**2+((y-Y)/H)**2))*clamp(-z*16);
+   let k=n===0?peak(0,-.097,.081,.037):n===1?peak(.022,.035,.024,.016):peak(.043,-.004,.025,.02);
+   out.push(0,k*[-.012,.006,.003][n],k*[.006,-.003,-.002][n])
+  }
+  return new T.Float32BufferAttribute(out,3)
+ });
+ skinMap=loader.load('portrait.png');skinMap.colorSpace=T.SRGBColorSpace;skinMap.anisotropy=4;
+ const skin=new T.MeshStandardMaterial({map:skinMap,roughness:.64,side:T.DoubleSide});
+ let U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()}};
+ skin.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,U);clayVarying(shader);surfaceShader(shader);
+  shader.vertexShader='varying float frontFaceE;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfrontFaceE=-position.z;');
+  shader.fragmentShader='varying float frontFaceE;uniform vec3 bruises;uniform sampler2D mudTexture;uniform vec4 mimic,emotion;uniform sampler2D customMap;uniform float photoAmount;uniform mat3 photoMatrix;uniform vec2 faceHit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   vec2 st=vMapUv;
+   float x=st.x-.511, d=abs(x), C=st.y-.589;
+   float region=1.-smoothstep(.032,.064,abs(d-.097));
+   float lidCurve=C+.007-.004*pow(abs(d-.096)/.042,2.);
+   float eyelid=1.-smoothstep(.58,1.12,length(vec2((d-.096)/.057,lidCurve/.045)));
+   float lid=clamp(mimic.x+.23*(x<0.?bruises.x:bruises.y),0.,1.)*eyelid;
+   float brow=1.-smoothstep(.028,.065,abs(C-.062));
+   st.y-=mimic.y*.011*brow*smoothstep(.017,.048,C)*(1.-smoothstep(.054,.153,d))*smoothstep(.003,.051,d);
+   st.y+=eyelid*(C*.18*(-emotion.x)+lid*.007+clamp(C*lid*1.1,-.013,.018));
+   st.x+=emotion.w*eyelid*.009*(1.-smoothstep(.016,.039,abs(d-.097)));
+   float L=1.-smoothstep(.04,.081,d);
+   float lip=st.y-.382+.007*smoothstep(.02,.068,d);
+   float part=mimic.z*(1.-smoothstep(.014,.064,d))*.014;
+   st.y+=L*emotion.y*.009*smoothstep(.01,.064,d)*(1.-smoothstep(.032,.07,abs(lip)));
+   st.y-=sign(lip)*min(part,abs(lip))*(1.-smoothstep(.028,.073,abs(lip)));
+   vec3 col=texture2D(map,st).rgb;
+   float mask=photoAmount*(1.-smoothstep(.83,1.,length((st-vec2(.511,.503))/vec2(.207,.265))));
+   if(mask>.0)col=mix(col,texture2D(customMap,(photoMatrix*vec3(st,1.)).xy).rgb,mask);
+   float blade=1.-smoothstep(.029,.048,abs(d-.096));
+   float lash=(1.-smoothstep(.0008,.0032,abs(lidCurve)))*blade;
+   vec3 shut=texture2D(map,vec2(st.x,.548+lidCurve*.26)).rgb;
+   float crease=1.-smoothstep(.0,.004,abs(lidCurve-.012));
+   shut*=.91-.17*crease-.18*exp(-abs(lidCurve)*185.);
+   float cover=smoothstep(.32,.95,mimic.x)*smoothstep(.03,.81,eyelid);
+   col=mix(col,shut,cover);
+   col=mix(col,vec3(.025,.011,.013),.96*lash*lid);
+   col=mix(col,vec3(.024,.002,.003)+vec3(.148,.095,.073)*smoothstep(.004,.012,lip),1.-smoothstep(part,part+.0016,abs(lip)+.001));
+   float tX=d-.108-.012*sin(C*26.+sign(x))+.029*C;
+   float drip=mimic.w*smoothstep(-.218,-.11,C)*smoothstep(-.16*mimic.w-.026,-.16*mimic.w+.01,C)*smoothstep(.009,.027,-C);
+   col*=1.-drip*.24*(1.-smoothstep(.002,.008,abs(tX)));
+   col+=vec3(.12,.17,.19)*drip*(1.-smoothstep(.0002,.0019,abs(tX-.002)));
+   col.gb*=1.-emotion.y*eyelid*.22;
+   col=mix(vec3(.31,.17,.13),col,smoothstep(.014,.059,frontFaceE)*(1.-smoothstep(.159,.212,d)*smoothstep(.017,.087,-C)));
+   float impactSide=x<0.?bruises.x:bruises.y;
+   float freckles=texture2D(mudTexture,st*2.81).r;
+   float socket=length(vec2((d-.106)/.077,(C+.036+.017*(d-.1))/.051))+.29*freckles;
+   float cheek=length(vec2((d-.124)/.075,(C+.094)/.062))+.39*freckles;
+   float swell=impactSide*(1.-smoothstep(.26,1.14,socket));
+   col=mix(col,col*vec3(.74,.37,.45),swell);
+   col=mix(col,vec3(.102,.034,.079),impactSide*.59*(1.-smoothstep(.18,.96,cheek)));
+   float knuckle=abs(C+.079+(d-.122)*.32+freckles*.006);
+   col=mix(col,vec3(.22,.042,.033),impactSide*(1.-smoothstep(.0009,.004,knuckle))*(1.-smoothstep(.008,.029,abs(d-.124))));
+   float split=abs(x-.023+.008*sin(lip*72.));
+   float cutLip=(1.-smoothstep(.001,.005,split))*(1.-smoothstep(.008,.033,abs(lip+.012)));
+   col=mix(col,vec3(.19,.005,.008),bruises.z*cutLip);
+   col.gb*=1.-bruises.z*.36*(1.-smoothstep(.008,.032,abs(lip)))*(1.-smoothstep(.036,.081,d));
+   vec3 mud=texture2D(mudTexture,st*1.4).rgb;
+   col=mix(col,vec3(.055,.038,.021)+mud*.19,smoothstep(.07,.54,mudDepth));
+   float wound=1.-smoothstep(.014,.026,length(vMapUv-faceHit));
+   col=mix(col,vec3(.17,.003,.003),emotion.z*wound);
+   col=mix(col,vec3(.16,.003,.002)+.035*freckles,smoothstep(.08,.72,scarShade.x));
+   col=mix(col,vec3(.025,.0005,.001),smoothstep(.52,.95,scarShade.y));
+   diffuseColor.rgb=col;totalEmissiveRadiance+=col*.30;
+  `)
+ };
+ scarAttribute(geo);let mesh=new T.SkinnedMesh(geo,skin);head.add(mesh);head.userData.face={U,mesh};
+ for(let s of [-1,1]){
+  oval(head,0xb48778,s*.092,-.019,.003,.015,.029,.014);
+  oval(head,0x86594f,s*.1,-.016,-.006,.006,.017,.008)
+ }
+}
+function emote(a,f){
+ let {U,mesh}=f.head.userData.face,i=expression();
+ U.bruises.value.fromArray(a.brush||[0,0,0]);
+ const at=!prefs.less&&a.holes?.find(h=>h.uv);U.faceHit.value.set(...(at?.uv||[-1,-1]));
+ const panic=i===5,cry=i===4,ache=i===3||i===6,shock=panic||i===2,resting=i===8;
+ let cycle=now%(panic?1.54:cry?1.97:4.7);
+ const blink=easeBand(cycle,.63,.717)*(1-easeBand(cycle,.753,.892)),sob=.5+.5*sin(now*7+sin(now*3));
+ const tension=ache?1:cry?.83:shock?.57:i===1?.26:0;
+ const closed=i===7?1:ache?.45+.22*sin(now*4.5):cry?.37*sob:resting?.15:0;
+ const brows=shock?1:cry?.87:i===1?.46:ache?-.5:.04;
+ const exhale=(f.gait?.effort||0)*(.11+.12*cos(f.gait?.breath||0));
+ const mouth=panic?.69+sob*.31:i===6?.95:ache?.4+sob*.29:cry?.18+.53*sob:shock?.29+sob*.17:resting?.19:.024+exhale;
+ const t=1-Math.exp(-max(.001,dt)*13);
+ let M=U.mimic.value;
+ M.lerp(new T.Vector4(closed,brows,mouth,cry||i===6?1:0),t);M.x=max(M.x,blink);
+ const dart=Math.tanh(2.2*sin(2.14*now+.63*sin(now*5.2)));
+ const glance=(shock?.72:i===1?.49:.19)*dart+.04*sin(now*8);
+ U.emotion.value.lerp(new T.Vector4(shock?.74:i===1?.27:-tension*.26,tension,prefs.less?0:a.injury[0],glance),t);
+ mesh.morphTargetInfluences[0]=M.z*.2;mesh.morphTargetInfluences[1]=M.y*.23;mesh.morphTargetInfluences[2]=tension*.26;
+ const shiver=cry?.085*sob:ache?.055*sin(6*now):panic?.038*sin(now*14):.005*sin(now);
+ f.r[4].rotateX(shiver-(cry?.11:0));f.r[4].rotateZ(ache?.125:cry?-.071:0);
+}
+
+// Inspection is animated on a separate clock. It never advances the patrols or changes a save.
+let demoMood=-1,studio,standIn,orbitAngle=0,orbitTilt=0,faceFrame=0,faceTime=0,poseSample,dragEye;
+function sampleMood(n){
+ demoMood=(n+moods.length)%moods.length;
+ portrait($('moodView'),demoMood);
+ $('moodN').textContent='0'+(demoMood+1)+' / 09';
+ let [fear,pain,panic]=[[0,0,0],[32,0,16],[65,0,38],[22,52,16],[23,68,33],[93,24,90],[60,96,44],[0,0,0],[6,0,0]][demoMood];
+ poseSample={...p,lostGun:null,captive:null,loss:0,knife:false,burns:0,x:0,y:0,z:0,under:0,sole:0,stance:0,step:0,striding:0,press:0,vault:0,running:false,hands:false,facing:0,yaw:0,pitch:0,swing:0,flinch:0,dodge:0,kick:0,aim:false,hp:100,flee:0,trigger:0,reload:0,sinceHit:0,out:0,v:0,cycle:0,round:1,fear,pain,panic}
+}
+function showHead(){
+ if(!p||!loaded)return;
+ if(!studio){
+  studio=new T.Scene();
+  studio.background=canvasTex(512,256,c=>{
+   let bg=c.createRadialGradient(309,122,10,290,130,320);
+   bg.addColorStop(0,'#506571');bg.addColorStop(.59,'#263843');bg.addColorStop(1,'#0a141c');
+   c.fillStyle=bg;c.fillRect(0,0,512,256)
+  });
+  studio.add(new T.HemisphereLight(0xfff3e7,0x776a6b,1.44));
+  const key=new T.DirectionalLight(0xffe6d9,1.29),rim=new T.DirectionalLight(0xbdd9ff,3.8);
+  key.position.set(-2,3,-4);rim.position.set(3,3,1);studio.add(key,rim);
+  standIn=person(true);studio.add(standIn.root);prepareReview()
+ }
+ $('hud').hidden=true;$('panel').hidden=true;$('viewer').hidden=false;controlMode='face';
+ faceTime=0;dragEye=null;previewTime=2;rememberMood=expression();rigView=slowReview=false;moveIndex=0;setReviewMode(false);
+ camera.fov=34;camera.updateProjectionMatrix();faceLoop(performance.now())
+}
+function faceLoop(ms){
+ if(controlMode!=='face')return;
+ const interval=faceTime?clamp((ms-faceTime)*.001,.001,.12):.075;
+ faceTime=ms;reviewFrame(interval);faceFrame=requestAnimationFrame(faceLoop)
+}
+$('viewer').onpointerdown=e=>{
+ if(e.target.closest('button'))return;
+ dragEye=[e.clientX,e.clientY,e.pointerId];$('viewer').setPointerCapture(e.pointerId)
+};
+$('viewer').onpointermove=e=>{
+ if(!dragEye||dragEye[2]!==e.pointerId)return;
+ orbitAngle=turn(orbitAngle-(e.clientX-dragEye[0])*3/innerHeight);
+ orbitTilt=clamp(orbitTilt+(e.clientY-dragEye[1])*1.9/innerHeight,-.57,.67);
+ dragEye=[e.clientX,e.clientY,e.pointerId]
+};
+$('viewer').onpointerup=$('viewer').onpointercancel=()=>{dragEye=null};
+function closeHead(){
+ cancelAnimationFrame(faceFrame);demoMood=-1;dragEye=null;$('viewer').hidden=true;panel('health')
+}
