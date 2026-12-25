@@ -184,15 +184,16 @@ function bloodFlow(a,f){
   let index=h.path[h.path.length-1];
   if(mask[index]&a.loss)continue;
   let A=world(index);
-  for(let step=0;step<2&&h.path.length<160;step++){
-   let slope=.035,point,next;
+  for(let step=0;step<6&&h.path.length<180;step++){
+   let slope=.025,point,next;
    for(const j of adj[index]){
     if(mask[j]&a.loss||h.path.includes(j))continue;
     const q=world(j),grade=(A.y-q.y)/max(.0001,A.distanceTo(q));
     if(grade>slope){slope=grade;point=q;next=j}
    }
    if(!point)break;
-   h.path.push(next);layer.array[next]=226+Math.floor(rand()*29);
+   h.path.push(next);layer.array[next]=235+Math.floor(rand()*20);
+   for(const nb of adj[next])if(!(mask[nb]&a.loss))layer.array[nb]=max(layer.array[nb],182);
    A=point;index=next;layer.needsUpdate=true
   }
   if(!tip||rand()<.24)tip=A;

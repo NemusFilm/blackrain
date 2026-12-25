@@ -82,6 +82,10 @@ function vocalSample(group,gain,rate){
  return true
 }
 function voice(i,urgent=false){
+ if(typeof playEthanVocal==='function'&&(i===0||i===2||i===3||i===4)){
+  const cat=(p.hp<=0||p.out)?'death':(i===0||p.pain>60||p.burns>1)?'agony':i===3?'panic':'hit';
+  if(urgent||voiceTimer<=0){voiceTimer=cat==='death'?1.8:cat==='agony'?1.15:0.75;playEthanVocal(cat,p,urgent);return;}
+ }
  if(prefs.mute||!audio)return;
  const exert=i===2||i===9||i===13;
  if(!urgent&&((!exert&&voiceTimer>0)||(exert&&now+0.12<vocalUntil&&lastVocal.startsWith('effort'))))return;
@@ -136,7 +140,7 @@ function startSim(save){
  applyLoss(player,p.loss);
  if(p.out&&!p.captive){p.out=1;startRag(p,player);loadPose(player,save?.pose,p.under)}
  for(let [i,a] of enemy.entries()){
-  if(a.mudLevel>0.12&&typeof applyNpcMudTier==='function')applyNpcMudTier(a,a.model,a.mudLevel>0.72?3:a.mudLevel>0.38?2:1);
+  if(a.mudLevel>0.06&&typeof applyNpcMudTier==='function')applyNpcMudTier(a,a.model,typeof npcMudTierFor==='function'?npcMudTierFor(a.mudLevel):1);
   if(a.holes?.length&&typeof refreshDamage==='function')refreshDamage(a,a.model);
   if(a.dead){
    if(a.trauma&&!a.loss)a.loss=a.lost===3?1:8;
@@ -694,23 +698,32 @@ function tickLadderClimb(){
   p.x=rungX;p.z=rungZ;p.yaw=0;p.facing=0;
   p.under=cl.worldY<-1.55?1:0;
   p.y=0;
-  if(u>=1){cl.phase='exit';cl.t=0;cl.exitStartX=p.x;cl.exitStartZ=p.z;}
+  if(u>=1){cl.phase=cl.dir>0?'clamber':'exit';cl.t=0;cl.exitStartX=p.x;cl.exitStartZ=p.z;}
+ }else if(cl.phase==='clamber'){
+  // v0.22: Full-skeleton clambering/scrambling off the top of the ladder onto the asphalt!
+  const u=clamp(cl.t/0.95);
+  const s=u*u*(3-2*u);
+  const endZ=cl.ventZ+0.92;
+  p.x=mix(cl.exitStartX,cl.ventX,s);
+  p.z=mix(cl.exitStartZ,endZ,clamp((u-0.18)/0.82,0,1));
+  p.under=0;p.y=0;
+  cl.worldY=mix(-0.42,0,clamp(u/0.62,0,1));
+  cl.clamberU=u;
+  p.yaw=0;p.facing=0;
+  if(u>=1){p.climb=null;p.y=0;saveGame();}
  }else{
-  const u=clamp(cl.t/0.40);
+  const u=clamp(cl.t/0.46);
   const s=u*u*(3-2*u);
   const endZ=cl.ventZ+0.86;
   p.x=mix(cl.exitStartX,cl.ventX,s);
   p.z=mix(cl.exitStartZ,endZ,s);
   p.under=cl.dir>0?0:1;
   cl.worldY=cl.dir>0?0:SEWER_Y;
+  cl.dismountU=u;
   p.y=0;
-  p.striding=0.45*(1-u);
+  p.striding=0.42*(1-u);
   p.step+=dt*4.5;
-  if(u>=1){
-   p.climb=null;
-   p.y=0;
-   saveGame();
-  }
+  if(u>=1){p.climb=null;p.y=0;saveGame();}
  }
  return true;
 }
@@ -759,7 +772,8 @@ function tickPlayer(){
  if(!p.third||p.aim)faceForward();
  else if(amount>.11||p.swing||p.dodge||p.vault)p.facing=turn(p.facing+turn(p.yaw-p.facing)*min(1,dt*12));
  p.running=!!run;p.strafe=amount>.05?dx/min(1,amount):0;p.forward=amount>.05?dz/min(1,amount):1;
- let speed=mudDrag(p)*[run?3.91:2.41,1.48,.82][p.stance]*(1-p.injury[4]*.49)*(1-p.cold*.0024-p.pain*.0016-p.hunger*.001)*(p.aim?.62:1);
+ const _crawlStroke=p.stance===2?(0.68+0.64*Math.abs(Math.sin((player?._crawlDist||0)*6.2))):1;
+ let speed=mudDrag(p)*[run?3.91:2.41,1.48,.86*_crawlStroke][p.stance]*(1-p.injury[4]*.49)*(1-p.cold*.0024-p.pain*.0016-p.hunger*.001)*(p.aim?.62:1);
  if(goneLegs(p))speed*=(goneArms(p)===3?.45:goneArms(p)?.72:.95);
  if(p.dodge>0){dx=p.dodgeDir*.75;dz=-.52;speed=4.2}
  if(p.vault>0)dz=1;
@@ -778,10 +792,32 @@ function tickPlayer(){
   p.vx=(p.vx||0)+dx*amount;p.vz=(p.vz||0)+dz*amount;
   x=p.vx*dt;z=p.vz*dt
  }else p.vx=p.vz=0;
- const oldX=p.x,oldZ=p.z;
+ const oldX=p.x,oldZ=p.z,preVx=p.vx||0,preVz=p.vz||0;
+ p.wallHitCd=max(0,(p.wallHitCd||0)-dt);
  move(p,x,z,moverHeight());
- if(oldX===p.x)p.vx=0;
- if(oldZ===p.z)p.vz=0;
+ const bx=abs(x)>0.002&&abs(p.x-oldX)<abs(x)*0.32;
+ const bz=abs(z)>0.002&&abs(p.z-oldZ)<abs(z)*0.32;
+ if((bx||bz)&&run&&p.stance===0&&p.wallHitCd<=0&&!p.vault&&!p.dodge){
+  const preSpd=hypot(preVx,preVz);
+  if(preSpd>2.55){
+   let nx=bx?-Math.sign(preVx):0,nz=bz?-Math.sign(preVz):0;
+   const nl=hypot(nx,nz)||1;nx/=nl;nz/=nl;
+   const headOn=-(preVx*nx+preVz*nz)/preSpd;
+   if(headOn>=0.62){
+    const dmg=Math.round(mix(9,16,clamp((preSpd-2.55)/1.35)));
+    p.hp=max(1,p.hp-dmg);
+    p.pain=clamp((p.pain||0)+12,0,100);
+    p.stress=clamp((p.stress||0)+10,0,100);
+    p.flinch=0.42;p.lastRegion=0;p.kick=0.55;p.wallHitCd=0.95;
+    p.impulseX=nx*1.2;p.impulseZ=nz*1.2;
+    p.vx=nx*0.85;p.vz=nz*0.85;
+    sound('hit1',0.68,p,0.78);voice(2);
+    p._lastWallHitDmg=dmg;
+   }
+  }
+ }
+ if(oldX===p.x&&!(p.wallHitCd>0.9))p.vx=0;
+ if(oldZ===p.z&&!(p.wallHitCd>0.9))p.vz=0;
  if(amount>.1&&!p.v){
   p.step+=dt*speed*4.5*p.striding;
 
@@ -803,6 +839,8 @@ function tick(){
  }
  if(typeof tickClones==='function')tickClones();
  if(typeof tickHealAnims==='function')tickHealAnims();
+ if(typeof tickRpAnims==='function')tickRpAnims();
+ if(typeof tickHeadFragments==='function')tickHeadFragments();
  tickDoors();
  dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])])dangerous(a);grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
  p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}

@@ -632,8 +632,8 @@ function restoreClonesState(savedList) {
    model
   };
   model.root.position.set(c.x, c.y, c.z);
-  if (c.mudLevel > 0.12 && typeof applyNpcMudTier === 'function') {
-   applyNpcMudTier(c, model, c.mudLevel > 0.72 ? 3 : c.mudLevel > 0.38 ? 2 : 1);
+  if (c.mudLevel > 0.06 && typeof applyNpcMudTier === 'function') {
+   applyNpcMudTier(c, model, typeof npcMudTierFor === 'function' ? npcMudTierFor(c.mudLevel) : 1);
   }
   if (c.loss) applyLoss(model, c.loss);
   if (c.holes?.length && typeof refreshDamage === 'function') refreshDamage(c, model);

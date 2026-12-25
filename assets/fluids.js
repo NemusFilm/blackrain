@@ -676,6 +676,23 @@ function woundSeverityOf(h, ser, minB) {
 
 // --- Pooled 3D Surface Rivulets (wet crimson liquid running along skin/cheek/hand) ---
 const _rivuletMeshes = [null, null];
+// v0.22: Thick viscous dark-brown fecal ooze rivulets from large pelvis/hip/thigh wounds when soiled (diarrhea >= 1)
+const MAX_FECAL_RIVULETS = 32;
+const _fecalRivMeshes = [null, null];
+let _fecalRivGeo = null, _fecalRivMat = null;
+function _getFecalRivuletMesh(u) {
+ const fl = u ? 1 : 0;
+ if (!_fecalRivMeshes[fl]) {
+  if (!_fecalRivGeo) _fecalRivGeo = new T.CylinderGeometry(0.0085, 0.0115, 1.0, 6, 1);
+  if (!_fecalRivMat) _fecalRivMat = new T.MeshPhongMaterial({ color: 0x3b220c, specular: 0x5c3c1e, shininess: 68, transparent: true, opacity: 0.96 });
+  const m = new T.InstancedMesh(_fecalRivGeo, _fecalRivMat, MAX_FECAL_RIVULETS);
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  m.frustumCulled = false; m.count = 0;
+  (fl ? cellar : city).add(m);
+  _fecalRivMeshes[fl] = m;
+ }
+ return _fecalRivMeshes[fl];
+}
 const _rivMat4 = new T.Matrix4();
 const _rivQuat = new T.Quaternion();
 const _rivPos = V(), _rivDir = V(), _rivScale = V();
@@ -987,6 +1004,7 @@ function _tickBodyBloodSmear(a, f) {
 function tickBloodStreams() {
  const _bActors = typeof clones !== 'undefined' ? [p, ...enemy, ...clones] : [p, ...enemy];
  const rivCounts = [0, 0];
+ const fecalCounts = [0, 0];
 
  // 1. Update finite blood reserve, surface rivulets, cascades, post-mortem bleeding, and body smearing
  for (const a of _bActors) {
@@ -1024,7 +1042,7 @@ function tickBloodStreams() {
   }
 
   // Update Ethan's vertex runoff mesh occasionally (non-blocking)
-  if (!isDead && totB > 0 && !pressedMinor && !f.isFuse && !f.isClone) {
+  if (!pressedMinor && !f.isFuse && !f.isClone && (totB > 0 || isDead || a.holes.length > 0)) {
    if (!f._nextFlow || now >= f._nextFlow) {
     f._nextFlow = now + 0.18;
     if (f.root?.updateMatrixWorld) f.root.updateMatrixWorld(true);
@@ -1084,6 +1102,31 @@ function tickBloodStreams() {
    a.bloodMl = max(0, a.bloodMl - mlRate * dt);
    activeWoundCount++;
    if (a.bloodMl <= 0) break;
+   // v0.22: If Ethan or a clone has diarrhea >= 1 AND a large/deep pelvis/hip/thigh wound, emit slow thick viscous fecal ooze!
+   if ((f.hero || f.isClone) && (a.diarrhea || 0) >= 1 && (h.bone === 0 || h.bone === 5 || h.bone === 11) && ((h.r || 0) >= 0.042 || h.deep || h.evisc || h.serious)) {
+    h.fecalFlowProg = clamp((h.fecalFlowProg || 0) + dt * 0.18, 0, 1);
+    const fTip = wPos.clone().lerp(dripEdge, h.fecalFlowProg);
+    const fLen = wPos.distanceTo(fTip);
+    if (fLen > 0.008 && fecalCounts[u] < MAX_FECAL_RIVULETS) {
+     const fm = _getFecalRivuletMesh(u);
+     _rivPos.copy(wPos).add(fTip).multiplyScalar(0.5);
+     _rivDir.subVectors(fTip, wPos).normalize();
+     _rivQuat.setFromUnitVectors(_rivY, _rivDir);
+     _rivScale.set(1.35, fLen, 1.35);
+     _rivMat4.compose(_rivPos, _rivQuat, _rivScale);
+     fm.setMatrixAt(fecalCounts[u]++, _rivMat4);
+     if (typeof _bloodMetrics !== 'undefined') _bloodMetrics.fecalOozeActive = (_bloodMetrics.fecalOozeActive || 0) + 1;
+    }
+    if (h.fecalFlowProg >= 0.96) {
+     h._fecalDropAcc = (h._fecalDropAcc || 0) + dt * 0.35;
+     if (h._fecalDropAcc >= 1) {
+      h._fecalDropAcc = 0;
+      const gy = levelAt(dripEdge.x, dripEdge.z, dripEdge.y, u);
+      const dm = decal(u ? cellar : city, dripEdge.x + ran(-0.03, 0.03), gy + 0.004, dripEdge.z + ran(-0.03, 0.03), ran(0.055, 0.095), ran(0.05, 0.085), 0x3b220c, 0.88, getFluidGroundTex('diarrhea'));
+      dm.rotation.z = ran(0, TAU); addMark(dm, [dripEdge.x, dripEdge.z, 0.07, u, false, gy]);
+     }
+    }
+   }
 
    // Detach falling droplet ONLY once the surface stream reaches the drip edge!
    if (h.flowProg >= 0.99) {
@@ -1137,6 +1180,12 @@ function tickBloodStreams() {
   if (_rivuletMeshes[fl]) {
    _rivuletMeshes[fl].count = rivCounts[fl];
    _rivuletMeshes[fl].instanceMatrix.needsUpdate = true;
+  }
+ }
+ for (let fl = 0; fl < 2; fl++) {
+  if (_fecalRivMeshes[fl]) {
+   _fecalRivMeshes[fl].count = fecalCounts[fl];
+   _fecalRivMeshes[fl].instanceMatrix.needsUpdate = true;
   }
  }
 

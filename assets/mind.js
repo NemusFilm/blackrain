@@ -183,6 +183,43 @@ function facialMesh(head,isClone=false){
   oval(head,0xb48778,s*.092,-.019,.003,.015,.029,.014);
   oval(head,0x86594f,s*.1,-.016,-.006,.006,.017,.008)
  }
+ // v0.22: Detailed 3D face anatomy (eye cutouts/eyeballs/eyelids, sculpted lips, opening lower jaw, oral cavity, teeth, 3D tongue)
+ const fRes=window._faceAnatRes||(window._faceAnatRes={
+  sph:new T.SphereGeometry(1,10,8),
+  cyl:new T.CylinderGeometry(1,1,1,8,1),
+  scleraMat:new T.MeshPhongMaterial({color:0xf2ece6,specular:0xffffff,shininess:95}),
+  irisMat:new T.MeshPhongMaterial({color:0x4a3322,specular:0x88aacc,shininess:110}),
+  pupilMat:new T.MeshBasicMaterial({color:0x070607}),
+  lidMat:new T.MeshPhongMaterial({color:0xc99c8e,specular:0x2b1d19,shininess:18}),
+  lipMat:new T.MeshPhongMaterial({color:0x9e5954,specular:0x542c2a,shininess:42}),
+  cavityMat:new T.MeshPhongMaterial({color:0x28090c,specular:0x441216,shininess:55,side:T.DoubleSide}),
+  teethMat:new T.MeshPhongMaterial({color:0xe8e2d5,specular:0xffffff,shininess:78}),
+  tongueMat:new T.MeshPhongMaterial({color:0x9a3a3d,specular:0x663032,shininess:58})
+ });
+ const anat={eyes:[],upperLids:[],lowerLids:[],jaw:null,tongue:null,upperLip:null,lowerLip:null};
+ // Recessed eye sockets, eyeballs (sclera/iris/pupil) & articulated upper/lower eyelids
+ for(const s of [-1,1]){
+  const eyeG=group(head,s*0.033,0.013,-0.072);eyeG.visible=false;
+  const scl=new T.Mesh(fRes.sph,fRes.scleraMat);scl.scale.set(0.011,0.010,0.011);eyeG.add(scl);
+  const iri=new T.Mesh(fRes.sph,fRes.irisMat);iri.position.set(0,0,-0.0085);iri.scale.set(0.0062,0.0062,0.0035);eyeG.add(iri);
+  const pup=new T.Mesh(fRes.sph,fRes.pupilMat);pup.position.set(0,0,-0.0106);pup.scale.set(0.0030,0.0030,0.0020);eyeG.add(pup);
+  anat.eyes.push(eyeG);
+  const uLid=new T.Mesh(fRes.sph,fRes.lidMat);uLid.position.set(s*0.033,0.020,-0.076);uLid.scale.set(0.013,0.004,0.007);uLid.visible=false;head.add(uLid);anat.upperLids.push(uLid);
+  const lLid=new T.Mesh(fRes.sph,fRes.lidMat);lLid.position.set(s*0.033,0.006,-0.076);lLid.scale.set(0.012,0.003,0.006);lLid.visible=false;head.add(lLid);anat.lowerLids.push(lLid);
+ }
+ // Dark inner oral cavity + upper teeth + sculpted upper lip
+ const cavity=new T.Mesh(fRes.sph,fRes.cavityMat);cavity.position.set(0,-0.056,-0.066);cavity.scale.set(0.028,0.022,0.028);head.add(cavity);
+ const uTeeth=new T.Mesh(fRes.cyl,fRes.teethMat);uTeeth.position.set(0,-0.049,-0.083);uTeeth.scale.set(0.019,0.006,0.010);head.add(uTeeth);
+ const uLip=new T.Mesh(fRes.sph,fRes.lipMat);uLip.position.set(0,-0.048,-0.082);uLip.scale.set(0.020,0.0038,0.005);head.add(uLip);anat.upperLip=uLip;
+ // Articulated opening lower jaw pivot (rotates smoothly open during screams, agony, gasps, fear, exhaustion!)
+ const jaw=group(head,0,-0.048,-0.032);
+ const lTeeth=new T.Mesh(fRes.cyl,fRes.teethMat);lTeeth.position.set(0,-0.008,-0.050);lTeeth.scale.set(0.017,0.0055,0.009);jaw.add(lTeeth);
+ const lLip=new T.Mesh(fRes.sph,fRes.lipMat);lLip.position.set(0,-0.009,-0.051);lLip.scale.set(0.018,0.0040,0.0055);jaw.add(lLip);anat.lowerLip=lLip;
+ const tongue=new T.Mesh(fRes.sph,fRes.tongueMat);tongue.position.set(0,-0.006,-0.039);tongue.scale.set(0.014,0.0055,0.018);jaw.add(tongue);anat.tongue=tongue;
+ anat.jaw=jaw;
+ head.userData.face.anat=anat;
+ // Build internal 3D skull inside head (revealed beneath deep head wounds/destruction; hidden in 1P view!)
+ if(typeof buildInternalSkull==='function')buildInternalSkull(head);
 }
 function emote(a,f){
  if(f.isClone||!f.head?.userData?.face?.mesh?.morphTargetInfluences)return;
@@ -203,7 +240,25 @@ function emote(a,f){
  const dart=Math.tanh(2.2*sin(2.14*now+.63*sin(now*5.2)));
  const glance=(shock?.72:i===1?.49:.19)*dart+.04*sin(now*8);
  U.emotion.value.lerp(new T.Vector4(shock?.74:i===1?.27:-tension*.26,tension,prefs.less?0:a.injury[0],glance),t);
- mesh.morphTargetInfluences[0]=M.z*.2;mesh.morphTargetInfluences[1]=M.y*.23;mesh.morphTargetInfluences[2]=tension*.26;
+ // v0.22: 12-expression facial mimicry driving 3D opening jaw, eyelids, eye darting, tongue & scream sync!
+ const screaming=a._screamUntil&&now<a._screamUntil;
+ const screamOpen=screaming?(a._screamAmp||0.88)*(0.75+0.25*sin(now*19)):0;
+ const agonyOpen=a.agony?.active?(0.72+0.28*sin(now*11)):0;
+ const coldShiver=(a.cold||0)>42?0.18*abs(sin(now*24)):0;
+ const deadSlack=(a.hp<=0||a.dead)&&!a.agony?.active;
+ const jawAmt=deadSlack?0.32:max(M.z,screamOpen,agonyOpen,coldShiver);
+ mesh.morphTargetInfluences[0]=jawAmt*.28;mesh.morphTargetInfluences[1]=M.y*.25;mesh.morphTargetInfluences[2]=max(tension,screaming?0.9:0)*.28;
+ const anat=f.head.userData.face.anat;
+ if(anat){
+  if(anat.jaw){anat.jaw.rotation.x=clamp(jawAmt*0.52,0,0.56);anat.jaw.visible=jawAmt>0.12;}
+  if(anat.tongue)anat.tongue.position.z=-0.039-jawAmt*0.008;
+  const lidClose=deadSlack?0.85:M.x;
+  for(let ei=0;ei<2;ei++){
+   if(anat.upperLids[ei])anat.upperLids[ei].position.y=0.020-lidClose*0.0075;
+   if(anat.lowerLids[ei])anat.lowerLids[ei].position.y=0.006+tension*0.0025;
+   if(anat.eyes[ei])anat.eyes[ei].rotation.y=clamp(U.emotion.value.w*0.28,-0.25,0.25);
+  }
+ }
  const shiver=cry?.085*sob:ache?.055*sin(6*now):panic?.038*sin(now*14):.005*sin(now);
  f.r[4].rotateX(shiver-(cry?.11:0));f.r[4].rotateZ(ache?.125:cry?-.071:0);
 }
@@ -254,3 +309,5 @@ $('viewer').onpointerup=$('viewer').onpointercancel=()=>{dragEye=null};
 function closeHead(){
  cancelAnimationFrame(faceFrame);demoMood=-1;dragEye=null;$('viewer').hidden=true;panel('health')
 }
+
+window.FACE_EXPRESSIONS = ['neutral','focus','wince_pain','agony_scream','fear_terror','panic_gasp','anger_grit','cold_shiver','exhaustion_pant','shock','cry_sob','dead_slack'];

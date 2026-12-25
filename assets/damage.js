@@ -560,7 +560,7 @@ function updateDamage(a,f){
     }
    }
    // v0.18: Crisp 3D body wounds + blood streaks on Fuse soldiers, Ethan clones, AND Ethan lower/body hits!
-   if(f.isFuse||f.isClone){
+   if(f.isFuse||f.isClone||f.hero){
     for(const h of bodyMarks.slice(0,24)){
      const bIdx=clamp(h.bone||0,0,16);
      const bParent=f.r[bIdx]||f.r[0];

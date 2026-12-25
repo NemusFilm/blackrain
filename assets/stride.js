@@ -66,7 +66,7 @@ function advanceGait(a,f,d){
   g.phase=s<0?1.26:.26;g.asleep=false;
   if(!moving)g.pace=.24;
  }
- const pace=mix(clamp(.594/max(.01,g.speed),.345,.49),.263,run)*(low?.91:1);
+ const pace=mix(clamp(.685/max(.01,g.speed),.385,.565),.308,run)*(low?.90:1);
  g.pace=mix(g.pace,moving?pace:.223,k);
  const stride=g.pace*(1+.14*hurt*(g.phase%2<1?1:-1));
  const duration=clamp(min(1.085+.15*low-.531*run,.62/(max(.1,speed)*stride)),.535,1.255);
@@ -84,11 +84,18 @@ function advanceGait(a,f,d){
    b.clock=0;
    b.run=run;b.startPhase=t
   }
-  if(b.planted){b.roll=b.angle=0;continue}
+  if(b.planted){
+   // v0.22: True heel-to-toe foot roll during stance (heel strike -> flat -> toe-off push)
+   const sp=clamp(t/max(0.06,duration),0,1);
+   if(sp<0.24){const h=1-sp/0.24;b.angle=(0.26+0.14*run)*h*h;b.roll=0;}
+   else if(sp>0.70){const to=(sp-0.70)/0.30;b.angle=-(0.34+0.18*run)*to*to;b.roll=(0.36+0.18*run)*to;}
+   else{b.angle=0;b.roll=0;}
+   continue
+  }
   b.clock+=d;
   const u=b.u=clamp(max(b.u,stepping?(t-b.startPhase)/(2-b.startPhase):1));
   const remain=stepping?max(0,(2-t)*stride):0;
-  const reach=min(.35,.5*duration*stride*speed);
+  const reach=min(.56,.62*duration*stride*speed);
   const horizon=moving?remain+reach/max(.001,speed):0;
   const yawRate=clamp(g.turn,-3,3),theta=horizon*yawRate*.5;
   const goal=footPlan(a,b.s,yaw+remain*yawRate,vx*cos(theta)-vz*sin(theta),vz*cos(theta)+vx*sin(theta),horizon);
@@ -105,7 +112,7 @@ function advanceGait(a,f,d){
   const outside=b.s*(.021+.025*low)*arc*arc;
   b.at.x+=cos(yaw)*outside;b.at.z+=sin(yaw)*outside;
   b.yaw=b.startYaw+turn(targetYaw-b.startYaw)*blend;
-  b.angle=arc*arc*(-.44-.53*b.run+.81*u)+.12*sin(2*PI*(u-.5))*arc;
+  b.angle=u>0.72?mix(0.08,0.34+0.16*b.run,(u-0.72)/0.28):(arc*arc*(-.42-.48*b.run+.76*u)+.11*sin(2*PI*(u-.5))*arc);
   b.roll=.28*sin(PI*clamp(u*2.7));
   if(u>=.9999){
    b.planted=true;b.at.copy(b.goal);b.angle=b.roll=0;b.yaw=targetYaw;b.serial++;
@@ -128,6 +135,8 @@ function advanceGait(a,f,d){
  g.tilt=mix(g.tilt,.087*weight+.08*hurt*max(0,weight),k);
  g.twist=mix(g.twist,-cos(PI*g.phase)*g.active,k);
  g.lag=mix(g.lag,g.twist,1-Math.exp(-d*8));
+ g.forearmLag=mix(g.forearmLag||0,g.lag,1-Math.exp(-d*6.5));
+ g.handLag=mix(g.handLag||0,g.forearmLag,1-Math.exp(-d*5.2));
  const fly=max(0,(1-duration)*stride),u=clamp((q-duration)/max(.001,1-duration));
  const hop=4.905*fly*fly*u*(1-u);
  g.bob=g.active*mix(-.067+.052*sin(PI*q)**2,-.063-.046*sin(PI*clamp(q/duration))**2+hop,run)-g.impact;

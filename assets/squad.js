@@ -177,19 +177,70 @@ function safeStep(a,x,z){
  return true
 }
 function march(a,speed,look=false,escort=false){
+ if(a.climb){tickNpcLadder(a);return;}
  const q=a.path[0];if(!q)return;
+ const indoors=insideRoom(a.x,a.z);
  let d=dist(q,a);
- if(d<.1){a.path.shift();a.wait=0;return}
- const angle=atan2(q.x-a.x,a.z-q.z),step=min(d,dt*speed*mudDrag(a)*(1-.48*a.injury[4]));
+ if(!indoors&&d<1.15&&a.path.length>1){a.path.shift();a.wait=0;return;}
+ if(d<.12){a.path.shift();a.wait=0;return;}
+ let tx=q.x,tz=q.z;
+ if(!indoors&&a.path.length>1&&d<2.1){
+  const blend=clamp((2.1-d)/1.4,0,0.48);
+  tx=mix(q.x,a.path[1].x,blend);tz=mix(q.z,a.path[1].z,blend);
+ }
+ const wantAngle=atan2(tx-a.x,a.z-tz);
+ if(indoors||a._moveAngle===undefined){a._moveAngle=wantAngle;}
+ else{a._moveAngle=turn(a._moveAngle+turn(wantAngle-a._moveAngle)*min(1,dt*4.5));}
+ const angle=indoors?wantAngle:a._moveAngle;
+ const step=min(d,dt*speed*mudDrag(a)*(1-.48*(a.injury?.[4]||0)));
  const dx=sin(angle)*step,dz=-cos(angle)*step;
- if(look)a.yaw+=turn(angle-a.yaw)*min(1,dt*7);
+ if(look)a.yaw+=turn(angle-a.yaw)*min(1,dt*(indoors?9:4.8));
  const last=V(a.x,a.y,a.z);
+ a.wallHitCd=max(0,(a.wallHitCd||0)-dt);
  const near=a.see&&!escort&&hypot(a.x+dx-p.x,a.z+dz-p.z)<6.65&&dist(q,p)<dist(a,p);
- if(!near&&(escort||safeStep(a,a.x+dx,a.z+dz)))move(a,dx,dz,1.78);
- const moved=dist(a,last);a.striding=clamp(moved/(dt*1.47||1));a.step+=moved*4.62;
+ if(!near&&(escort||safeStep(a,a.x+dx,a.z+dz))){
+  move(a,dx,dz,1.78);
+  if(!a.under){const ry=ramp(a.x,a.z);if(ry>=0&&abs(ry-a.y)<0.55)a.y=ry;}
+ }
+ const moved=dist(a,last);a.vx=dt>0?(a.x-last.x)/dt:0;a.vz=dt>0?(a.z-last.z)/dt:0;
+ // Sprint-into-wall blunt impact damage for autonomous NPC agents too!
+ if(speed>2.6&&step>0.03&&moved<step*0.25&&a.wallHitCd<=0){
+  a.hp=max(1,a.hp-9);a.flinch=0.38;a.wallHitCd=1.0;sound('hit1',0.45/max(1,dist(a,p)*0.25),a,0.82);
+ }
+ a.striding=clamp(moved/(dt*1.47||1));a.step+=moved*4.62;
  if(moved<step*.19)a.wait+=dt;else a.wait=0;
  if(a.wait>.66&&!escort){a.path=[];a.replan=0;a.wait=0}
 }
+function startNpcLadder(a,vent,dir){
+ if(!a||!vent||a.climb)return false;
+ a.climb={phase:'climb',dir,t:0,ventX:vent.x,ventZ:vent.z,worldY:dir>0?SEWER_Y:0,rungPhase:dir>0?0:(-SEWER_Y)/0.295};
+ a.path=[];a.vx=0;a.vz=0;a.striding=0;
+ return true;
+}
+function tickNpcLadder(a){
+ const cl=a.climb;if(!cl)return false;
+ cl.t+=dt;a.vx=a.vz=0;a.striding=0;
+ if(cl.phase==='climb'){
+  const u=clamp(cl.t/2.4,0,1);
+  cl.worldY=mix(cl.dir>0?SEWER_Y:0,cl.dir>0?0:SEWER_Y,u);
+  cl.rungPhase=(cl.worldY-SEWER_Y)/0.295;
+  a.x=cl.ventX;a.z=cl.ventZ-0.06;a.yaw=0;a.facing=0;
+  a.under=cl.worldY<-1.55?1:0;a.y=0;
+  if(u>=1){cl.phase=cl.dir>0?'clamber':'exit';cl.t=0;}
+ }else if(cl.phase==='clamber'){
+  const u=clamp(cl.t/0.92,0,1);
+  cl.clamberU=u;cl.worldY=mix(-0.42,0,clamp(u/0.62,0,1));
+  a.x=cl.ventX;a.z=mix(cl.ventZ-0.06,cl.ventZ+0.88,u);a.under=0;a.y=0;
+  if(u>=1){a.climb=null;a.y=0;}
+ }else{
+  const u=clamp(cl.t/0.45,0,1);
+  cl.dismountU=u;cl.worldY=cl.dir>0?0:SEWER_Y;
+  a.x=cl.ventX;a.z=mix(cl.ventZ-0.06,cl.ventZ+0.86,u);a.under=cl.dir>0?0:1;a.y=0;
+  if(u>=1){a.climb=null;a.y=0;}
+ }
+ return true;
+}
+window.startNpcLadder=startNpcLadder;window.tickNpcLadder=tickNpcLadder;
 function tacticalSpot(a,target,role){
  const d=dist(a,target),search=role==='search',back=role==='retreat',flank=role==='flank';
  const facing=atan2(a.x-target.x,a.z-target.z);
@@ -254,6 +305,13 @@ function patrol(a,gunner,sn,mg,d){
  march(a,.92,true)
 }
 function npc(a){
+ if(a.climb){tickNpcLadder(a);return;}
+ if(!a.dead&&a.hp>0&&typeof vents!=='undefined'&&vents.length&&(!!a.under!==!!p.under)&&a.alert>0){
+  const v=vents.reduce((b,c)=>!b||dist(a,c)<dist(a,b)?c:b,null);
+  if(v&&dist(a,v)<1.65){startNpcLadder(a,v,a.under?1:-1);return;}
+  if(v&&(!a.path?.length||now>(a._ventReplan||0))){a.path=route(a,v);a._ventReplan=now+1.4;}
+  if(a.path?.length){march(a,2.1,true);return;}
+ }
  if(pair?.foe===a)return;
  // v0.15: corpses NEVER despawn
  if(a.hp<=0||a.dead){return}

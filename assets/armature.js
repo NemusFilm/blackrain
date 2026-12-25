@@ -138,21 +138,115 @@ function driveSkeleton(f,a,act,guard,load,hit,breathe,mood){
    }
   }
  }
- // Secondary motion of damp locks. Integrate the tip response in short steps.
- const hair=f.head.userData.hairDrift?.value;
- if(hair){
-  const g=f.gait,force=V(.0028*(g?.turn||0),.23*(g?.impact||0),.046*(g?.lean||0)+.004*hit);
-  const velocity=f.hairVelocity||(f.hairVelocity=V());
-  if(f.lastHead){
-   const q=f.lastHead.clone().invert().multiply(r[4].quaternion);
-   velocity.x+=clamp(q.y*.69+q.z*.6,-.095,.095);
-   velocity.z+=clamp(q.x*.55,-.085,.085)
-  }
-  f.lastHead=r[4].quaternion.clone();
-  for(let t=dt;t>0;){
-   const d=min(.009,t);t-=d;
-   velocity.addScaledVector(force,228*d).addScaledVector(hair,-228*d).multiplyScalar(Math.exp(-14*d));
-   hair.addScaledVector(velocity,d).clampLength(0,.012)
+ // v0.22: Real-time 5-zone damped spring-inertia hair physics (crown, bangs, left, right, back)
+ const hp=f.head.userData.hairPhys;
+ if(hp&&f.head.visible){
+  const isHero=a===p;
+  const nearCam=isHero||(a.x!==undefined&&p&&hypot(a.x-p.x,a.z-p.z)<24);
+  const stepDt=clamp(dt||0.016,0.001,0.05);
+  hp.time.value=now;
+  if(!nearCam){
+   for(let zi=0;zi<5;zi++){
+    hp.zones[zi].pos.multiplyScalar(Math.exp(-8*stepDt));
+    hp.zones[zi].vel.multiplyScalar(Math.exp(-10*stepDt));
+   }
+  }else{
+   f.head.updateWorldMatrix(true,false);
+   const wPos=f._hpWPos||(f._hpWPos=V());
+   const wQuat=f._hpWQuat||(f._hpWQuat=new T.Quaternion());
+   const invQ=f._hpInvQ||(f._hpInvQ=new T.Quaternion());
+   const linVel=f._hpLVel||(f._hpLVel=V());
+   const linAcc=f._hpLAcc||(f._hpLAcc=V());
+   const locForce=f._hpLocF||(f._hpLocF=V());
+   const locGrav=f._hpLocG||(f._hpLocG=V());
+   const windW=f._hpWind||(f._hpWind=V());
+   f.head.getWorldPosition(wPos);
+   f.head.getWorldQuaternion(wQuat);
+   invQ.copy(wQuat).invert();
+   let yawRate=0,pitchRate=0,rollRate=0;
+   if(hp.init&&hp.lastWorldPos&&hp.lastWorldQuat){
+    const jump=wPos.distanceTo(hp.lastWorldPos);
+    if(jump>0.65||!Number.isFinite(jump)){
+     hp.lastWorldPos.copy(wPos);hp.lastWorldVel.set(0,0,0);hp.lastWorldQuat.copy(wQuat);
+     for(let zi=0;zi<5;zi++){hp.zones[zi].pos.set(0,0,0);hp.zones[zi].vel.set(0,0,0);}
+    }else{
+     linVel.copy(wPos).sub(hp.lastWorldPos).divideScalar(stepDt);
+     linAcc.copy(linVel).sub(hp.lastWorldVel).divideScalar(stepDt).clampLength(0,26);
+     hp.lastWorldVel.lerp(linVel,min(1,stepDt*18));
+     const dq=f._hpDq||(f._hpDq=new T.Quaternion());
+     dq.copy(hp.lastWorldQuat).invert().multiply(wQuat);
+     const sign=dq.w<0?-1:1;
+     const angScale=2*sign/stepDt;
+     pitchRate=clamp(dq.x*angScale,-14,14);
+     yawRate=clamp(dq.y*angScale,-14,14);
+     rollRate=clamp(dq.z*angScale,-14,14);
+     hp.lastWorldPos.copy(wPos);
+     hp.lastWorldQuat.copy(wQuat);
+    }
+   }else{
+    hp.lastWorldPos=wPos.clone();
+    hp.lastWorldQuat=wQuat.clone();
+    hp.lastWorldVel.set(0,0,0);
+    hp.init=true;
+    linAcc.set(0,0,0);
+   }
+   locForce.copy(linAcc).multiplyScalar(-0.0022).applyQuaternion(invQ);
+   const g=f.gait;
+   if(g){
+    locForce.y-=0.011*(g.impact||0);
+    locForce.z+=0.006*(g.lean||0);
+    locForce.x+=0.0025*(g.turn||0);
+   }
+   if(hit>0)locForce.z+=0.009*hit;
+   if(a.recoil>0.01)locForce.z+=0.014*min(1,a.recoil);
+   locGrav.set(0,-1,0).applyQuaternion(invQ);
+   locGrav.y+=1.0;
+   locGrav.multiplyScalar(0.018);
+   const outdoors=!a.under&&!insideRoom(a.x||0,a.z||0);
+   if(outdoors){
+    const gust=0.55+0.45*sin(now*1.35+(a.x||0)*0.21);
+    windW.set(
+     (0.0038*sin(now*2.7+(a.z||0)*0.3)+0.0018*cos(now*5.4))*gust,
+     -0.0012*gust,
+     (0.0032*cos(now*2.1+(a.x||0)*0.25)+0.0015*sin(now*4.8))*gust
+    ).applyQuaternion(invQ);
+   }else{
+    windW.set(0,0,0);
+   }
+   const zCfg=[
+    [195,13.5,0.022,0.72,0.65,0.65],
+    [142,10.2,0.036,1.18,1.15,1.25],
+    [154,11.0,0.032,1.08,1.05,1.05],
+    [154,11.0,0.032,1.08,1.05,1.05],
+    [136,10.0,0.034,1.12,1.10,1.00]
+   ];
+   for(let zi=0;zi<5;zi++){
+    const z=hp.zones[zi],cfg=zCfg[zi];
+    const fx=locForce.x*cfg[3]+locGrav.x*cfg[4]+windW.x*cfg[5];
+    const fy=locForce.y*cfg[3]+locGrav.y*cfg[4]+windW.y*cfg[5];
+    const fz=locForce.z*cfg[3]+locGrav.z*cfg[4]+windW.z*cfg[5];
+    let wx=0,wy=0,wz=0;
+    if(zi===1){wx=-yawRate*0.0022;wy=pitchRate*0.0016;wz=-rollRate*0.0008;}
+    else if(zi===2){wz=-yawRate*0.0018;wy=-rollRate*0.0016;wx=yawRate*0.0006;}
+    else if(zi===3){wz=yawRate*0.0018;wy=rollRate*0.0016;wx=-yawRate*0.0006;}
+    else if(zi===4){wx=yawRate*0.0021;wy=-pitchRate*0.0015;}
+    else{wx=-rollRate*0.0012;wz=pitchRate*0.0010;}
+    const tx=fx+wx,ty=fy+wy,tz=fz+wz;
+    const k=cfg[0],damp=cfg[1],maxD=cfg[2];
+    for(let rem=stepDt;rem>0;){
+     const sd=min(0.008,rem);rem-=sd;
+     z.vel.x+=(tx-z.pos.x)*k*sd;
+     z.vel.y+=(ty-z.pos.y)*k*sd;
+     z.vel.z+=(tz-z.pos.z)*k*sd;
+     const e=Math.exp(-damp*sd);
+     z.vel.multiplyScalar(e);
+     z.pos.addScaledVector(z.vel,sd);
+     if(z.pos.lengthSq()>maxD*maxD)z.pos.setLength(maxD);
+    }
+    if(!Number.isFinite(z.pos.x)||!Number.isFinite(z.pos.y)||!Number.isFinite(z.pos.z)){
+     z.pos.set(0,0,0);z.vel.set(0,0,0);
+    }
+   }
   }
  }
  animateFaceBones(a,f,mood)

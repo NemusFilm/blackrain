@@ -93,15 +93,46 @@ function makeSuit(bind=suitData){
  geo.setIndex(suitData.f);geo.computeVertexNormals();scarAttribute(geo);
  return geo
 }
+let _burnTexCache=null;
+function getBurnTex(){
+ if(_burnTexCache)return _burnTexCache;
+ _burnTexCache=canvasTex(256,256,(ctx)=>{
+  ctx.fillStyle='#140d0a';ctx.fillRect(0,0,256,256);
+  // R: charred cracked crust & soot speckles, G: raw blistered crimson-pink edge mask, B: ash/melted-gloss roughness contrast
+  for(let i=0;i<620;i++){
+   const x=(i*73)%256,y=(i*137)%256,r=2+(i%9);
+   const cr=30+((i*29)%170),cg=20+((i*47)%210),cb=40+((i*61)%200);
+   ctx.fillStyle='rgb('+cr+','+cg+','+cb+')';
+   ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+  }
+  // Charred crack network
+  ctx.strokeStyle='rgba(255,20,10,0.85)';ctx.lineWidth=1.5;
+  for(let i=0;i<64;i++){
+   let x=(i*41)%256,y=(i*89)%256;
+   ctx.beginPath();ctx.moveTo(x,y);
+   for(let s=0;s<6;s++){x+=Math.sin(i+s*2.1)*18;y+=Math.cos(i*1.3+s*1.7)*18;ctx.lineTo(x,y);}
+   ctx.stroke();
+  }
+  // Blistered raw edge pockets (G channel bright)
+  for(let i=0;i<110;i++){
+   const x=(i*53+19)%256,y=(i*97+11)%256,r=3+(i%7);
+   ctx.fillStyle='rgba(90,235,140,0.65)';
+   ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+  }
+ });
+ _burnTexCache.wrapS=_burnTexCache.wrapT=T.RepeatWrapping;
+ return _burnTexCache;
+}
+window.getBurnTex=getBurnTex;
 function fleshMaterial(hero){
  const mat=hero?material(0x07080b,112).clone():new T.MeshPhongMaterial({color:0x575948,shininess:11,specular:0x191c1c});
- const vars={scorch:{value:0},drain:{value:new Float32Array(24)},damageP:{value:Array.from({length:24},()=>new T.Vector4(0,-2,0,.001))},amount:{value:new T.Vector4()},mov:{value:0},fabric:{value:tex('Ground048')}};
+ const vars={scorch:{value:0},drain:{value:new Float32Array(24)},damageP:{value:Array.from({length:24},()=>new T.Vector4(0,-2,0,.001))},amount:{value:new T.Vector4()},mov:{value:0},fabric:{value:tex('Ground048')},burnMap:{value:getBurnTex()}};
  mat.userData.vars=vars;
  mat.customProgramCacheKey=()=>hero?'ethan-03':'patrol-03';
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,vars);surfaceShader(shader);if(hero)clayVarying(shader);
   shader.vertexShader='attribute float runoff;varying float vein;varying vec3 restPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPos=position;vein=runoff;');
-  shader.fragmentShader=`varying float vein;varying vec3 restPos;uniform float scorch;uniform vec4 damageP[24],amount;uniform float drain[24];uniform float mov;uniform sampler2D fabric;
+  shader.fragmentShader=`varying float vein;varying vec3 restPos;uniform float scorch;uniform vec4 damageP[24],amount;uniform float drain[24];uniform float mov;uniform sampler2D fabric;uniform sampler2D burnMap;
    float scatter(vec2 p){return fract(sin(dot(floor(p),vec2(13.312,31.411)))*3123.27);}\n`+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 q=restPos;
    vec2 st=q.xy+q.z*vec2(.73,.11);
@@ -125,15 +156,29 @@ function fleshMaterial(hero){
    outgoingLight*=vec3(.52,.56,.47)+.56*camo+n*.22;
    `}
    if(scorch>.0){
-    float charred=smoothstep(.05,.44,n+scorch*.09-length((q-vec3(.06,1.07,.03))*vec3(2.,1.65,1.6)));
-    outgoingLight=mix(outgoingLight,vec3(.054,.017,.006)*n,charred*.94);
+    vec3 bTex=texture2D(burnMap,st*3.8).rgb;
+    vec3 bFine=texture2D(burnMap,st*11.5).rgb;
+    float bDist=length((q-vec3(.04,1.05,-.02))*vec3(1.85,1.45,1.55));
+    float bField=scorch*0.26 + bTex.r*0.42 + bFine.r*0.22 - bDist;
+    float sootHalo=smoothstep(-0.22,0.18,bField);
+    float blisterEdge=smoothstep(0.02,0.22,bField)*(1.0-smoothstep(0.24,0.52,bField))*bTex.g;
+    float charCore=smoothstep(0.18,0.56,bField);
+    // Matte soot halo + ragged singed edge
+    outgoingLight=mix(outgoingLight,outgoingLight*0.32+vec3(0.032,0.024,0.020)*bFine.b,sootHalo*0.72);
+    // Raw blistered crimson-pink tissue / melted collar edge
+    vec3 blisterCol=vec3(0.36,0.055,0.042)*(0.7+0.6*bFine.g)+0.28*reflectedLight.directSpecular;
+    outgoingLight=mix(outgoingLight,blisterCol,clamp(blisterEdge*0.92,0.0,0.92));
+    // Cracked black charred crust with ash flecks & seared specular contrast
+    float ashFleck=smoothstep(0.68,0.92,bFine.b);
+    vec3 charCol=mix(vec3(0.018,0.011,0.008),vec3(0.16,0.14,0.13),ashFleck*0.55)+vec3(0.06,0.012,0.004)*bTex.r+(0.12+0.35*(1.0-ashFleck))*reflectedLight.directSpecular;
+    outgoingLight=mix(outgoingLight,charCol,clamp(charCore*0.96,0.0,0.96));
    }
    if(amount.w>.0)for(int j=0;j<24;j++){
     if(damageP[j].y< -1.)continue;
     vec4 mark=damageP[j];vec3 D=(q-mark.xyz)/mark.w;
     float r=length(D)+.18*(n-.38)+.115*scatter(st*400.);
     float bruise=1.-smoothstep(.32,1.13,r-.17*n+.127*sin(6.*D.y+3.*sin(4.*D.x)));
-    vec3 blood=mix(vec3(.065,.0017,.001),vec3(.206,.007,.005),n*.48);
+    vec3 blood=mix(vec3(.18,.006,.005),vec3(.44,.016,.012),n*.55)+.38*reflectedLight.directSpecular;
     outgoingLight=mix(outgoingLight,blood,bruise*.89);
     float slit=r+.06*sin(D.x*9.+n);
     outgoingLight=mix(outgoingLight,vec3(.006,.00003,.00008),1.-smoothstep(.16,.29,slit));
@@ -149,81 +194,107 @@ function fleshMaterial(hero){
     vec3 raised=mix(vec3(.084,.002,.002),vec3(.027,.001,.0006),smoothstep(.45,.97,scarShade.x));
     outgoingLight=mix(outgoingLight,raised*(.76+n*.53)+.33*reflectedLight.directSpecular,stain*.86);
    }
-   if(amount.w>.0&&vein>.08){
-    float line=smoothstep(.30,.73,vein+.24*n-.081*scatter(st*290.));
-    float gloss=.019+.075*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
-    outgoingLight=mix(outgoingLight,vec3(.11+.092*n,.003,.005)+gloss*reflectedLight.directSpecular*5.,line*.94);
+   if(amount.w>.0&&vein>.05){
+    float line=smoothstep(.14,.56,vein+.22*n-.06*scatter(st*290.));
+    float gloss=.035+.11*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.6);
+    vec3 rivCol=vec3(.26+.18*n,.008,.009)+gloss*reflectedLight.directSpecular*6.5;
+    outgoingLight=mix(outgoingLight,rivCol,line*.96);
    }
    #include <opaque_fragment>`)
  };
  return mat
 }
 let _cloneCleanSuitMat=null,_heroCollarProto=null,_heroShoeProto=null;
-const _cloneMudMats=[null,null,null,null];
-const _soldierMudMats=[null,null,null,null];
-
-function _injectNpcMudShader(mat, cacheKey, mudLevel){
+const _cloneMudMats=[null,null,null,null,null];
+const _soldierMudMats=[null,null,null,null,null];
+// Contact-accurate mud tiers (exact real-world Y meters on both Ethan/clones and Fuse soldiers):
+// 0: clean, 1: light boot/ankle splash (<=0.15m), 2: muddy boots/ankles (<=0.22m), 3: crouch/knees (<=0.50m), 4: prone/dead full body (<=1.46m)
+const _npcMudCfg=[
+ [0.00, 0.00],
+ [0.46, 0.15],
+ [0.78, 0.22],
+ [0.84, 0.50],
+ [0.90, 1.46]
+];
+function npcMudTierFor(level){
+ const v=level||0;
+ return v>=0.74?4:v>=0.46?3:v>=0.26?2:v>=0.06?1:0;
+}
+window.npcMudTierFor=npcMudTierFor;
+const _npcMudFragChunk=[
+ 'if(npcMud>0.01){',
+ ' float hFade=1.0-smoothstep(npcMudH-0.065,npcMudH+0.035,npcMudPos.y);',
+ ' float mudD=npcMud*hFade;',
+ ' if(mudD>0.015){',
+ '  vec2 mst=npcMudPos.xy+npcMudPos.z*vec2(.73,.11);',
+ '  vec3 mSoil=texture2D(npcMudTex,mst*.83).rgb;',
+ '  float mn=mSoil.r*2.7;',
+ '  float mBlot=texture2D(npcMudTex,mst*.24+vec2(.3)).r;',
+ '  float mRipple=texture2D(npcMudTex,mst*3.7).g;',
+ '  float mPatch=smoothstep(.025,.40,mudD)*smoothstep(.12,.74,mudD*.78+mn*.43+mBlot*.37+mRipple*.38);',
+ '  vec3 mLoam=vec3(.072,.046,.028)*(.51+1.57*mn+.71*mRipple);',
+ '  float mSheen=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.7);',
+ '  vec3 mWet=(.062*mSheen+.042*pow(clamp(mn+mRipple,.0,1.),4.))*vec3(.74,.87,.99);',
+ '  vec3 mCoat=mLoam+mWet+.83*reflectedLight.directSpecular+.067*outgoingLight;',
+ '  outgoingLight=mix(outgoingLight,mCoat,mPatch);',
+ ' }',
+ '}',
+ '#include <opaque_fragment>'
+].join('\n');
+function _injectNpcMudShader(mat,cacheKey,mudLevel,mudH){
  mat.userData.npcMud={value:mudLevel};
+ mat.userData.npcMudH={value:mudH};
+ mat.userData.npcMudTex={value:tex('Ground048')};
  mat.customProgramCacheKey=()=>cacheKey;
  const prevCompile=mat.onBeforeCompile;
  mat.onBeforeCompile=shader=>{
   if(prevCompile)prevCompile(shader);
   shader.uniforms.npcMud=mat.userData.npcMud;
+  shader.uniforms.npcMudH=mat.userData.npcMudH;
+  shader.uniforms.npcMudTex=mat.userData.npcMudTex;
   if(!shader.vertexShader.includes('varying vec3 npcMudPos;')){
    shader.vertexShader='varying vec3 npcMudPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nnpcMudPos=position;');
   }
-  shader.fragmentShader='varying vec3 npcMudPos;uniform float npcMud;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-   if(npcMud>0.01){
-    float hLim=mix(0.46,1.52,clamp((npcMud-0.3)/0.7,0.0,1.0));
-    float hMask=1.0-smoothstep(hLim-0.28,hLim+0.12,npcMudPos.y);
-    vec2 mc=npcMudPos.xy*9.5+vec2(npcMudPos.z*5.3,npcMudPos.x*2.1);
-    float n1=fract(sin(dot(floor(mc),vec2(127.1,311.7)))*43758.5453);
-    float n2=fract(sin(dot(floor(mc*2.7),vec2(269.5,183.3)))*29143.17);
-    float blob=0.55*n1+0.45*n2;
-    float coatM=smoothstep(0.18,0.68,hMask*npcMud*1.35+blob*0.42-0.22)*hMask;
-    vec3 mudCol=vec3(0.088,0.056,0.032)*(0.55+0.9*blob)+0.35*reflectedLight.directSpecular;
-    outgoingLight=mix(outgoingLight,mudCol,clamp(coatM*0.88,0.0,0.9));
-   }
-   #include <opaque_fragment>`);
+  shader.fragmentShader='varying vec3 npcMudPos;uniform float npcMud;uniform float npcMudH;uniform sampler2D npcMudTex;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',_npcMudFragChunk);
  };
  return mat;
 }
-
 function getCloneMudMat(tier){
- const t=clamp(tier|0,0,3);
+ const t=clamp(tier|0,0,4);
  if(t===0){
   if(!_cloneCleanSuitMat)_cloneCleanSuitMat=fleshMaterial(true);
   return _cloneCleanSuitMat;
  }
  if(!_cloneMudMats[t]){
   const m=fleshMaterial(true);
-  _injectNpcMudShader(m,'clone-mud-v21',[0,0.36,0.70,1.0][t]);
+  const [lvl,hLim]=_npcMudCfg[t];
+  _injectNpcMudShader(m,'clone-mud-v22-t'+t,lvl,hLim);
   _cloneMudMats[t]=m;
  }
  return _cloneMudMats[t];
 }
-
 function getSoldierMudMats(tier){
- const t=clamp(tier|0,0,3);
+ const t=clamp(tier|0,0,4);
  if(!_soldierMudMats[t]){
   const mats=soldierMaterials();
   if(t>0){
-   const lvl=[0,0.36,0.70,1.0][t];
-   const d=soldierRigData;
+   const [lvl,hLim]=_npcMudCfg[t];
+   const gNames=soldierRigData.groups.map(g=>g.name);
    for(let i=0;i<mats.length;i++){
-    const gName=d.groups[i]?.name||('g'+i);
+    const gName=gNames[i];
     if(gName==='Eyewear')continue;
-    _injectNpcMudShader(mats[i],'fuse-mud-v21-'+gName,lvl);
+    // Standing/walking (t<=2, hLim<=0.22) and crouching (t===3, hLim<=0.50) ONLY touch Shoes & Bottom!
+    if(t<=3&&gName!=='Shoes'&&gName!=='Bottom')continue;
+    _injectNpcMudShader(mats[i],'fuse-mud-v22-'+gName+'-t'+t,lvl,hLim);
    }
   }
   _soldierMudMats[t]=mats;
  }
  return _soldierMudMats[t];
 }
-
 function applyNpcMudTier(a,f,tier){
  if(!f||!f.skin)return;
- const t=clamp(tier|0,0,3);
+ const t=clamp(tier|0,0,4);
  if(f._mudTier===t)return;
  f._mudTier=t;
  if(f.isClone)f.skin.material=getCloneMudMat(t);
@@ -316,7 +387,7 @@ function animate(a,f){
  f.bend=mix(f.bend,stand===1?1:0,smooth);
  f.fold=mix(f.fold,stand===2?1:0,smooth);
  let faceYaw=hero?(a.flee?a.autoYaw:(a.facing??a.yaw)):a.yaw;
- const stride=!dead&&!f.isClone&&a.stance!==2&&!(a.vault>0)&&!f.gait?.air&&(hero||a.stance===0)?(f.gait||prepareStep(a,f)):null;
+ const stride=!dead&&(!f.isClone||(typeof p!=='undefined'&&p&&dist(a,p)<20))&&a.stance!==2&&!(a.vault>0)&&!f.gait?.air&&(hero||a.stance===0)?(f.gait||prepareStep(a,f)):null;
  const hurt=a.pain||0,fear=a.fear||0;
  const mood=a===p?expression():0,shrink=mood===4||mood===6,stress=mood===5;
  f.sob=mix(f.sob||0,shrink?1:0,smooth*.49);
@@ -353,9 +424,27 @@ function animate(a,f){
  f.shadow.scale.y=1+flat*.86;
  const fall=hero&&a.dodge>0?a.dodgeDir*sin(a.dodge*PI/.38)*.36:0;
  const sway=(stride?-stride.bank-.34*stride.tilt:0)-flail*.138-(a.injury?.[4]||0)*.118*max(leg,0)-fall+shaking;
- anchor(r[0],V(stride?stride.hip+.031*prep-.024*strike:.023*leg,pelvis,low*.127+.18*flat+(stride ? .053*prep-.082*strike-.123*stride.lean : 0)),rotation(lean*.22-.95*flat,leg*.105+.117*prep-.24*strike,sway*.4+(stride?.tilt||0)));
+ // v0.22: Sideways/strafe walk & run lower-body rotation with upper-body counter-rotation (all actors: Ethan, clones & soldiers)
+ const mvx=stride?(stride.velocity?.x||0):(a.vx||0),mvz=stride?(stride.velocity?.z||0):(a.vz||0);
+ const mSpd=hypot(mvx,mvz);
+ let targetStrafeTwist=0;
+ if(!dead&&flat<0.25&&mSpd>0.25){
+  const moveYaw=atan2(mvx,-mvz);
+  let rel=turn(moveYaw-faceYaw);
+  if(abs(rel)>PI*0.62)rel=turn(rel+PI);
+  targetStrafeTwist=clamp(rel,-0.88,0.88)*clamp((mSpd-0.25)/1.1,0,1);
+ }
+ f._strafeTwist=mix(f._strafeTwist||0,targetStrafeTwist,smooth*0.72);
+ const stTw=f._strafeTwist||0;
+ anchor(r[0],V(stride?stride.hip+.031*prep-.024*strike:.023*leg,pelvis,low*.127+.18*flat+(stride ? .053*prep-.082*strike-.123*stride.lean : 0)),rotation(lean*.22-.95*flat,stTw+leg*.105+.117*prep-.24*strike,sway*.4+(stride?.tilt||0)));
  if(stride)positionHips(f,a,faceYaw);
- const crawlPhase=phase*2.8;
+ // v0.22: True distance-synced alternating cross-body pull-and-push crawl (zero sliding/twitching!)
+ if(flat>.3){
+  const dCrawl=f._lastCrawlPos?hypot(a.x-f._lastCrawlPos.x,a.z-f._lastCrawlPos.z):0;
+  f._lastCrawlPos={x:a.x,z:a.z};
+  f._crawlDist=(f._crawlDist||0)+min(0.45,dCrawl);
+ }else{f._lastCrawlPos={x:a.x,z:a.z};}
+ const crawlPhase=(f._crawlDist||0)*6.2;
  const oneArmCrawl=flat>.3&&goneArms(a)>0&&goneArms(a)<3;
  if(!dead&&hero&&(a.loss||flat>.3)){
   if(flat>.3){
@@ -371,8 +460,8 @@ function animate(a,f){
    lean+=.15*flat+.082*pull*cos(oneArmCrawl?crawlPhase:crawlPhase*2)
   }else if(goneArms(a))lean-=.107*(1-flat)
  }
- follow(r,1,0,rotation(lean*.66-.48*flat,-.042*leg,sway*.84));
- follow(r,2,1,rotation(lean+breathe+windup,.17*(1-flat)-.126*(stride?stride.lag:leg)-.54*strike+.16*prep+(stride?.turn||0)*.021,sway));
+ follow(r,1,0,rotation(lean*.66-.48*flat,-stTw*.38-.042*leg,sway*.84));
+ follow(r,2,1,rotation(lean+breathe+windup,-stTw*.56+.17*(1-flat)-.126*(stride?stride.lag:leg)-.54*strike+.16*prep+(stride?.turn||0)*.021,sway));
  follow(r,3,2,rotation(lean*.53+shaking,.13,sway));
  r[3].position.y+=.016*hitch;
  follow(r,4,3);
@@ -406,7 +495,8 @@ function animate(a,f){
   const loose=(1-load)*(a.aim?.19:1);
   gun.rotation.y+=loose*(-.068*stride.lag-.031*stride.turn+.22*prep);
   gun.rotation.z+=loose*(.35*stride.tilt-.05*stride.lag);
-  gun.position.y+=loose*(stride.impact*.63+.015*stride.load);
+  gun.position.y+=loose*(stride.impact*.72+.028*stride.load+0.022*f.rush*abs(stride.twist));
+  gun.position.x+=loose*(-0.026*stride.lag-0.018*(stride.forearmLag||0));
   gun.position.z+=loose*(.066*prep+.047*stride.lean);
   gun.rotation.x+=loose*(-.09*stride.lean+.27*stride.impact)
  }
@@ -420,7 +510,9 @@ function animate(a,f){
   const crawlLegPush=sin(crawlLegPh)*walk,crawlLegLift=max(0,cos(crawlLegPh))*walk;
   let boot=V(s*(.122+.036*flat-.027*low),.073+heel,-.25*leg*s+.107*s*low);
   // Active crawl push for any intact leg: knee flares outward, foot plants & pushes back, toes aligned naturally
-  boot.lerp(V(s*(.21+.075*crawlLegLift),.078+.052*crawlLegLift,.86-.19*crawlLegPush),flat);
+  // Cross-body push-off: knee draws out laterally during recovery, foot/toes plant firmly above floor & push pelvis forward!
+  const cStance=max(0,-crawlLegPush);
+  boot.lerp(V(s*(.19+.115*crawlLegLift),.092+.068*crawlLegLift,.80-.26*crawlLegPush+.04*cStance),flat);
   boot.x+=s*leg*(a.strafe||0)*.19;
   boot.z=boot.z*(1-flat)*((a.forward??1)+.14*f.rush)+boot.z*flat;
   boot.y+=.045*f.rush*max(0,step);
@@ -454,8 +546,12 @@ function animate(a,f){
     // Proper melee/knife guard: fists forward, elbows tucked, never drooping
     grip.copy(r[2].position).add(V(s*(.155+.04*prep),.04+.03*s+.04*prep-.03*recoilLag,-.24-(s===loneHand(a)?strike*.34-.10*prep:0)));
    }else{
-    // Natural relaxed human unarmed posture at sides/hips with subtle walk swing
-    grip.copy(r[0].position).add(V(s*(.22+.02*walk),-.04+.03*cos(phase)*walk,-.05-.13*s*sin(phase)*walk));
+    // v0.22: Full-skeleton active contralateral arm swing in walk & run (shoulder leads -> forearm lags -> hand follows!)
+    const armSw=stride?(-s*stride.lag):(-s*sin(phase)*walk);
+    const foreSw=stride?(-s*(stride.forearmLag||stride.lag)):armSw;
+    const ampZ=(0.24+0.26*f.rush)*walk;
+    const ampY=(0.055+0.14*f.rush)*walk;
+    grip.copy(r[0].position).add(V(s*(0.225+0.025*walk-0.03*max(0,armSw)*f.rush),-0.03+ampY*max(0,foreSw)+0.06*f.rush,-0.04-ampZ*foreSw));
    }
   }
   if(hero&&!a.aim&&!a.reload&&!a.swing&&s<0){
@@ -480,7 +576,12 @@ function animate(a,f){
   if(!hero&&a.throwPlan&&s<0)grip.copy(r[2].position).add(V(-.2,.01,-.32));
   if(!hero&&p.captive?.id===a.uid&&p.captive.phase==='carry')grip.copy(r[2].position).add(V(s*.296,.34,-.16));
   if(!hero&&a.pause>0&&s<0)grip.lerp(r[4].position.clone().add(V(-.095,-.036,-.02)),clamp(sin(now*.99+a.z)*2));
-  if(flat>.3)grip.lerp(V(.134*s,.15,-.6+.126*leg*s),flat);
+  if(flat>.3){
+   // Opposite forearm/elbow reaches forward, plants on ground & pulls ribcage forward!
+   const armPh=crawlPhase+(s<0?PI:0);
+   const armReach=sin(armPh)*walk,armLift=max(0,cos(armPh))*walk;
+   grip.lerp(V(s*(.20+.055*armLift),.115+.065*armLift,-.48-.22*armReach),flat);
+  }
   if(hero&&!guard&&s>0&&load>0&&workingHand){
    // The view weapon has a longer off-screen reach than the articulated third-person arm.
    workingHand.y=max(-.24,workingHand.y);workingHand.z=min(.193,workingHand.z);
@@ -502,6 +603,8 @@ function animate(a,f){
  }
 
  if(!dead&&typeof applyHealAnimPose==='function')applyHealAnimPose(a,f,r);
+ if(!dead&&typeof applyCombatAnimPose==='function')applyCombatAnimPose(a,f,r);
+ if((!dead||a.agony?.active)&&typeof applyRpAnimPose==='function')applyRpAnimPose(a,f,r);
  if(a.climb&&a.climb.phase==='climb'){
   // v0.20: Upright rung-locked ladder climb with follow() bone hierarchy & natural pelvis weight transfer
   const RUNG=0.295;
@@ -553,8 +656,14 @@ function animate(a,f){
   equipment(f,a);componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
   return;
  }
- if(dead&&f.rag){root.updateMatrixWorld(true);applyRag(a,f)}else if(hero&&f.rise)riseBlend(a,f);
- captivePose(a,f);constrainFrame(r);
+ if(dead&&f.rag&&!a.agony?.active){root.updateMatrixWorld(true);applyRag(a,f)}else if(hero&&f.rise)riseBlend(a,f);
+ captivePose(a,f);constrainFrame(r,f);
+ // v0.22: Strict prone/crawl ground & mesh clearance — knees, shins, ankles, feet, elbows & hands NEVER sink under floor!
+ if(flat>0.25&&!dead){
+  const minClear=[0.135,0.125,0.135,0.12,0.14, 0.11,0.098,0.088, 0.11,0.092,0.082, 0.11,0.098,0.088, 0.11,0.092,0.082];
+  for(let bi=0;bi<r.length;bi++){if(r[bi].position.y<minClear[bi])r[bi].position.y=minClear[bi];}
+  for(const ci of [5,11,8,14]){aimLimb(r,ci,ci+1);aimLimb(r,ci+1,ci+2);}
+ }
  if(hero){
   const holding=r[loneHand(a)>0?16:10];
   if(!f.blade)f.blade=makeBlade(holding);

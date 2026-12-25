@@ -214,15 +214,58 @@ function captiveTick(){
   return
  }
  c.jerk=max(0,c.jerk-dt);p.flinch=max(0,p.flinch-dt);
- if(c.t>=c.next-.5&&c.hits<3&&!c.wind){c.wind=true;a.swing=a.duration=.79;a.attack='fist'}
- if(c.t>=c.next&&c.hits<3){
-  c.wind=false;c.hits++;c.next=c.t+4.35;bruise(c.hits%2?1:-1);
-  p.flinch=.42;p.pain=min(100,p.pain+10);p.stress=min(100,p.stress+12);
-  voice(2,true);sound('hit'+(c.hits%3),.64);saveGame()
+ // v0.22: Unlimited dynamic interrogation/torture AI (no 3-hit cap!):
+ // Cycles freely among fists/kicks/rifle-butt/knife/fire-fuel/firearm, can walk away & leave Ethan, or hand off to another soldier!
+ const methods=['fist','kick','rifle_butt','knife','fire','firearm'];
+ if(!c.method)c.method=methods[Math.floor(rand()*methods.length)];
+ if(c.t>=c.next-.52&&!c.wind){
+  c.wind=true;
+  const tProf=typeof pickTortureAnim==='function'?pickTortureAnim(c.method):null;
+  c.curProf=tProf;
+  a.swing=a.duration=tProf?.dur||.79;
+  a.attack=(c.method==='kick'||c.method==='stomp')?'kick':c.method;
  }
- if(pulling){
-  c.progress+=dt*(c.next-c.t<.85&&c.hits<3?.08:.235);c.jerk=.17+.1*sin(now*21);
-  if(c.progress>=1)escapePrison()
+ if(c.t>=c.next){
+  c.wind=false;c.hits=(c.hits||0)+1;
+  const tProf=c.curProf||(typeof pickTortureAnim==='function'?pickTortureAnim(c.method):{method:c.method,dmg:10,burns:0,bleed:0.1});
+  c.next=c.t+ran(2.4,4.2);
+  // Apply realistic damage/wounds/textured burns/screams matching chosen torture method
+  if(tProf.method==='fire'){
+   p.burns=min(6,(p.burns||0)+(tProf.burns||1.15));
+   p.pain=min(100,(p.pain||0)+18);p.stress=min(100,(p.stress||0)+16);
+   sound('blast',0.42,a,1.35);if(typeof playEthanVocal==='function')playEthanVocal('agony',p,true);
+  }else if(tProf.method==='firearm'){
+   sound('auto',0.65,a,0.98);wound(p,pick([1,2,3,4]),true);
+   p.bleed=min(3.5,(p.bleed||0)+0.35);p.pain=min(100,(p.pain||0)+20);
+   if(typeof playEthanVocal==='function')playEthanVocal('agony',p,true);
+  }else if(tProf.method==='knife'){
+   sound('hit0',0.58,a,1.12);wound(p,pick([1,2,3]),true);
+   p.bleed=min(3.5,(p.bleed||0)+0.28);p.pain=min(100,(p.pain||0)+15);
+   if(typeof playEthanVocal==='function')playEthanVocal('agony',p,true);
+  }else{
+   bruise(c.hits%2?1:-1);sound('hit1',0.56,a,0.9);
+   p.pain=min(100,(p.pain||0)+11);if(typeof playEthanVocal==='function')playEthanVocal('hit',p,true);
+  }
+  p.flinch=.44;p.stress=min(100,(p.stress||0)+12);
+  p.hp=max(1,p.hp-(tProf.dmg||9));
+  // Dynamic AI decision: keep torturing (switch method), hand off to another soldier, or walk away & leave prisoner!
+  const roll=rand();
+  if(c.hits>=3&&roll<0.16){
+   // Soldier decides to leave Ethan alone (walk away)
+   escapePrison();return;
+  }else if(c.hits>=2&&roll<0.38){
+   // Hand off interrogation to another nearby soldier who switches to a different method!
+   const other=enemy.find(b=>b&&!b.dead&&b.hp>0&&b.uid!==a.uid&&dist(b,p)<22);
+   if(other){
+    endDuty(a);c.id=other.uid;other.x=a.x;other.z=a.z;other.yaw=a.yaw;other.role='guard';other.close=true;
+    const alt=methods.filter(m=>m!==c.method);
+    c.method=alt[Math.floor(rand()*alt.length)]||'fist';
+    c.handoffs=(c.handoffs||0)+1;
+   }
+  }else if(roll<0.68){
+   // Same soldier switches freely to another tool/method!
+   c.method=methods[Math.floor(rand()*methods.length)];
+  }
  }
 }
 function captivePose(a,f){

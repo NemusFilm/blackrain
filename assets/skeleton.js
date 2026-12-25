@@ -353,3 +353,101 @@ function updateInternalSkeleton(a,f,showAll=false){
   if(fractures[key])fractures[key].visible=vis&&broken.has(key)
  }
 }
+
+// v0.22: Detailed Internal 3D Skull Bones + 10-Fragment Ballistic Head Destruction
+const HEAD_FRAGMENTS = [
+ { id:'frontal',    label:'Лобная кость',       pos:[0, 0.068, -0.068], scale:[0.056, 0.036, 0.028] },
+ { id:'parietalL',  label:'Левая теменная',     pos:[-0.062, 0.072, 0.012], scale:[0.032, 0.048, 0.052] },
+ { id:'parietalR',  label:'Правая теменная',    pos:[0.062, 0.072, 0.012],  scale:[0.032, 0.048, 0.052] },
+ { id:'occipital',  label:'Затылочная кость',   pos:[0, 0.035, 0.072],  scale:[0.058, 0.048, 0.028] },
+ { id:'cheekL',     label:'Левая скула',        pos:[-0.054, -0.018, -0.058], scale:[0.024, 0.026, 0.026] },
+ { id:'cheekR',     label:'Правая скула',       pos:[0.054, -0.018, -0.058],  scale:[0.024, 0.026, 0.026] },
+ { id:'jaw',        label:'Нижняя челюсть',     pos:[0, -0.076, -0.046], scale:[0.046, 0.024, 0.038] },
+ { id:'noseBrow',   label:'Переносица и бровь', pos:[0, 0.028, -0.084], scale:[0.028, 0.028, 0.020] },
+ { id:'crownScalp', label:'Свод черепа',        pos:[0, 0.106, 0.004],  scale:[0.056, 0.022, 0.062] },
+ { id:'temple',     label:'Височная кость',     pos:[-0.072, 0.018, -0.012], scale:[0.020, 0.034, 0.036] }
+];
+window.HEAD_FRAGMENTS = HEAD_FRAGMENTS;
+
+function buildInternalSkull(head) {
+ if (!head || head.userData.skullGroup) return head?.userData?.skullGroup;
+ const res = initSkelRes();
+ const sg = new T.Group();
+ sg.name = 'internalSkull';
+ sg.visible = false; // Revealed beneath deep head wounds or head destruction; ALWAYS hidden in 1P!
+ // Cranium dome, frontal brow, orbital sockets, nasal bridge, zygomatic cheeks, maxilla, mandible
+ const frags = {};
+ for (const fd of HEAD_FRAGMENTS) {
+  const m = skelMesh(sg, res.sph, res.boneMat, fd.pos[0], fd.pos[1], fd.pos[2], fd.scale[0], fd.scale[1], fd.scale[2]);
+  m.name = 'skull_' + fd.id;
+  frags[fd.id] = m;
+ }
+ // Deep dark orbital sockets & inner cranial cavity
+ skelMesh(sg, res.sph, res.marrowMat, 0, 0.024, 0.004, 0.064, 0.072, 0.066);
+ for (const s of [-1, 1]) skelMesh(sg, res.sph, res.marrowMat, s * 0.031, 0.014, -0.076, 0.016, 0.014, 0.014);
+ head.add(sg);
+ head.userData.skullGroup = sg;
+ head.userData.skullFrags = frags;
+ return sg;
+}
+window.buildInternalSkull = buildInternalSkull;
+
+const _flyingHeadFrags = [];
+function shatterHeadFragments(a, f, count = 10, impulseDir = null) {
+ if (!a || !f || !f.head) return 0;
+ const res = initSkelRes();
+ const sg = f.head.userData.skullGroup || buildInternalSkull(f.head);
+ if (sg) sg.visible = true;
+ a._shatteredHeadFrags = a._shatteredHeadFrags || new Set();
+ f.head.updateWorldMatrix(true, false);
+ const headW = f.head.getWorldPosition(V());
+ const u = a.under || 0;
+ const parent = u ? cellar : city;
+ let spawned = 0;
+ for (const fd of HEAD_FRAGMENTS) {
+  if (spawned >= count) break;
+  if (a._shatteredHeadFrags.has(fd.id)) continue;
+  a._shatteredHeadFrags.add(fd.id);
+  const innerM = f.head.userData.skullFrags?.[fd.id];
+  if (innerM) innerM.visible = false;
+  const fm = new T.Mesh(res.sph, spawned % 2 === 0 ? res.bloodyBoneMat : res.fractureMat);
+  fm.position.copy(headW).add(V(fd.pos[0], fd.pos[1], fd.pos[2]));
+  fm.scale.set(fd.scale[0] * 0.92, fd.scale[1] * 0.92, fd.scale[2] * 0.92);
+  fm.userData.borrowed = true;
+  parent.add(fm);
+  const vel = V(fd.pos[0] * 26 + ran(-1.6, 1.6), ran(1.4, 3.8), fd.pos[2] * 26 + ran(-1.6, 1.6));
+  if (impulseDir) vel.addScaledVector(impulseDir, 2.8);
+  _flyingHeadFrags.push({ mesh: fm, vel, spin: V(ran(-11,11), ran(-11,11), ran(-11,11)), u, age: 0, settled: false });
+  if (_flyingHeadFrags.length > 48) {
+   const old = _flyingHeadFrags.shift();
+   if (old?.mesh?.parent) old.mesh.parent.remove(old.mesh);
+  }
+  spawned++;
+ }
+ if (typeof bloodStreamBurst === 'function') bloodStreamBurst(headW, u, 24, true);
+ return spawned;
+}
+window.shatterHeadFragments = shatterHeadFragments;
+
+function tickHeadFragments() {
+ for (let i = _flyingHeadFrags.length - 1; i >= 0; i--) {
+  const o = _flyingHeadFrags[i];
+  if (o.settled) continue;
+  o.age += dt;
+  o.vel.y -= 9.81 * dt;
+  o.mesh.position.addScaledVector(o.vel, dt);
+  o.mesh.rotation.x += o.spin.x * dt;
+  o.mesh.rotation.y += o.spin.y * dt;
+  o.mesh.rotation.z += o.spin.z * dt;
+  const gy = levelAt(o.mesh.position.x, o.mesh.position.z, o.mesh.position.y, o.u) + 0.02;
+  if (o.mesh.position.y <= gy) {
+   o.mesh.position.y = gy;
+   o.vel.y = -o.vel.y * 0.28;
+   o.vel.x *= 0.55; o.vel.z *= 0.55;
+   o.spin.multiplyScalar(0.45);
+   if (abs(o.vel.y) < 0.25 && hypot(o.vel.x, o.vel.z) < 0.18) o.settled = true;
+  }
+  if (o.age > 6) o.settled = true;
+ }
+}
+window.tickHeadFragments = tickHeadFragments;

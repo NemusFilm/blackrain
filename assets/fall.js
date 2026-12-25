@@ -46,6 +46,9 @@ function startRag(a,f){
   constrain(i+2,4,.34,true);constrain(i+2,1,.49,true)
  }
  constrain(6,12,.66,true);
+ // v0.22: Extra anti-self-intersection minimum clearances for ragdoll limbs
+ constrain(7,13,.52,true);constrain(9,15,.58,true);constrain(10,16,.38,true);
+ constrain(9,0,.62,true);constrain(15,0,.62,true);constrain(10,2,.55,true);constrain(16,2,.55,true);
  f.rag={n,prev,edges,age:0,sum:0,thump:false};
  updateRagMask(f);contactsNear(f.rag,a.under);
  f.gun.visible=false
@@ -170,6 +173,7 @@ function applyRag(a,f){
   aimLimb(r,i+1,i+2);
   r[i+2].quaternion.copy(r[i+1].quaternion)
  }
+ if(typeof enforceAnatomicalLimits==='function')enforceAnatomicalLimits(r,f,true);
  f.gun.visible=false;f.shadow.position.x=r[0].position.x;f.shadow.position.z=r[0].position.z;
 }
 

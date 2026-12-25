@@ -152,7 +152,7 @@ function cameraTick(){
  hand.visible=false;
  injuredFirstPerson();
  for(let a of enemy){
-  a.model.root.visible=!p.under&&dist(a,p)<72;
+  a.model.root.visible=(!!a.under===!!p.under||!!a.climb)&&dist(a,p)<72;
   if(a.model.root.visible){
    const settled=a.dead&&a.model.rag&&a.model.rag.age>4;
    if(!settled||!a.model._frozenPose){

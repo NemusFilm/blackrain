@@ -57,8 +57,97 @@ function limitLocal(r,i,j,limits){
  const e=new T.Euler().setFromQuaternion(parent.clone().invert().multiply(child),'YXZ');
  child.copy(parent).multiply(rotation(clamp(e.x,...limits[0]),clamp(e.y,...limits[1]),clamp(e.z,...limits[2])))
 }
-function constrainFrame(r){
- for(let k of [1,2])limitLocal(r,k,k-1,jointLimits.trunk);
- limitLocal(r,3,2,jointLimits.neck);limitLocal(r,4,2,jointLimits.neck);
- for(let k of chains)limitLocal(r,k+2,k+1,legChain(k)?jointLimits.ankle:jointLimits.wrist)
+function constrainFrame(r,f=null){
+ enforceAnatomicalLimits(r,f,false);
 }
+
+// v0.22: Unified anatomical joint limits & zero self-intersection pass (live animations AND ragdoll)
+function _pushOutSphere(pt, center, minR){
+ const dx=pt.x-center.x,dy=pt.y-center.y,dz=pt.z-center.z;
+ const d2=dx*dx+dy*dy+dz*dz;
+ if(d2<minR*minR){
+  const d=sqrt(d2);
+  if(d<1e-5){pt.x=center.x+minR;return true;}
+  const s=minR/d;
+  pt.x=center.x+dx*s;pt.y=center.y+dy*s;pt.z=center.z+dz*s;
+  return true;
+ }
+ return false;
+}
+function _separatePair(a, b, minD){
+ const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+ const d2=dx*dx+dy*dy+dz*dz;
+ if(d2<minD*minD){
+  const d=sqrt(d2);
+  const nx=d>1e-5?dx/d:1,ny=d>1e-5?dy/d:0,nz=d>1e-5?dz/d:0;
+  const push=(minD-d)*0.5;
+  a.x-=nx*push;a.y-=ny*push;a.z-=nz*push;
+  b.x+=nx*push;b.y+=ny*push;b.z+=nz*push;
+  return true;
+ }
+ return false;
+}
+function enforceAnatomicalLimits(r, f=null, isRagdoll=false){
+ if(!r||r.length<17)return;
+ // 1. Spine, neck, head, ankle, wrist local Euler joint limits
+ for(const k of [1,2])limitLocal(r,k,k-1,jointLimits.trunk);
+ limitLocal(r,3,2,jointLimits.neck);
+ limitLocal(r,4,3,jointLimits.neck);
+ // 2. Self-collision push-out: keep elbows, hands, knees, feet clear of trunk & head
+ const trunkSpheres=[[0,0.128],[1,0.118],[2,0.136],[4,0.106]];
+ const omit=f?.rag?.omit;
+ for(const i of chains){
+  if(omit&&omit.has(i+2))continue;
+  const leg=legChain(i);
+  const mid=r[i+1].position,end=r[i+2].position,base=r[i].position;
+  let pushed=false;
+  // Push mid (elbow/knee) & end (hand/foot) out of trunk/head spheres
+  for(const [ti,rad] of trunkSpheres){
+   if(leg&&ti===0)continue;
+   const c=r[ti].position;
+   const mRad=rad+(leg?0.052:0.044);
+   const eRad=rad+(leg?0.048:0.036);
+   if(_pushOutSphere(mid,c,mRad))pushed=true;
+   if(!(!isRagdoll&&f?.treat>0.05&&!leg)){
+    if(_pushOutSphere(end,c,eRad))pushed=true;
+   }
+  }
+  // Enforce strict hinge angle & non-hyperextension on elbows & knees
+  const u1=delta(mid,base),u2=delta(end,mid);
+  const l1=u1.length(),l2=u2.length();
+  if(l1>1e-4&&l2>1e-4){
+   const cosA=clamp(u1.dot(u2)/(l1*l2),-1,1);
+   const bendAngle=Math.acos(cosA); // 0=straight, PI=folded back
+   const [lo,hi]=leg?jointLimits.knee:jointLimits.elbow;
+   const frame=r[leg?0:2].quaternion;
+   const pole=hingePole(i,frame);
+   // Check if joint bent on the forbidden (hyperextended) side of the anatomical plane
+   const toMid=u1.clone().normalize(),toEnd=delta(end,base).normalize();
+   const chordNormal=toMid.clone().addScaledVector(toEnd,-toMid.dot(toEnd));
+   const wrongSide=chordNormal.lengthSq()>1e-5&&chordNormal.dot(pole)<-0.02;
+   if(pushed||wrongSide||bendAngle<lo||bendAngle>hi){
+    projectLimb(i,base,end,pole,frame,mid,end);
+    aimLimb(r,i,i+1);aimLimb(r,i+1,i+2);
+   }
+  }
+ }
+ // 3. Prevent left/right limbs from passing through each other
+ if(!omit||(!omit.has(6)&&!omit.has(12))){
+  if(_separatePair(r[6].position,r[12].position,0.115)){
+   aimLimb(r,5,6);aimLimb(r,6,7);aimLimb(r,11,12);aimLimb(r,12,13);
+  }
+ }
+ if(!omit||(!omit.has(7)&&!omit.has(13))){
+  if(_separatePair(r[7].position,r[13].position,0.095)){
+   aimLimb(r,6,7);aimLimb(r,12,13);
+  }
+ }
+ if(!omit||(!omit.has(9)&&!omit.has(15))){
+  if(_separatePair(r[9].position,r[15].position,0.155)){
+   aimLimb(r,8,9);aimLimb(r,9,10);aimLimb(r,14,15);aimLimb(r,15,16);
+  }
+ }
+ // 4. Final ankle & wrist Euler limits
+ for(const k of chains)limitLocal(r,k+2,k+1,legChain(k)?jointLimits.ankle:jointLimits.wrist);
+}
+window.enforceAnatomicalLimits=enforceAnatomicalLimits;

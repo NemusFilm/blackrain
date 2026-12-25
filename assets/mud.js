@@ -158,14 +158,15 @@ function dirtTick(a){
  if(!a)return;
  const f=a===p?player:a.model;
  const outdoors=!a.under&&(a.y||0)<.2&&!insideRoom(a.x,a.z);
- // v0.21: Dead NPCs lying in mud also get covered in mud!
+ // v0.22: Contact-accurate NPC mud (dead lying in wet mud gradually get muddy on contact)
  if(a.hp<=0||a.dead){
   a.sole=0;a.stepX=a.x;a.stepZ=a.z;
   if(a!==p&&outdoors&&f){
-   const k=atGround(a.x,a.z),wet=max(soil[k],soil[k+1])/255;
-   if(wet>.04){
-    a.mudLevel=clamp((a.mudLevel||0)+dt*0.55*wet,0,1);
-    const tier=a.mudLevel>0.72?3:a.mudLevel>0.38?2:a.mudLevel>0.12?1:0;
+   const k=atGround(a.x,a.z),wet=max(soil[k],soil[k+1])/255,soft=soil[k+3]/255;
+   if(wet>.05&&soft>.05){
+    a.mudLevel=clamp((a.mudLevel||0)+dt*0.32*(0.4+wet*0.7+soft*0.4),0,1);
+    a.dirt=a.mudLevel;
+    const tier=typeof npcMudTierFor==='function'?npcMudTierFor(a.mudLevel):0;
     if(typeof applyNpcMudTier==='function')applyNpcMudTier(a,f,tier);
    }
   }
@@ -175,16 +176,16 @@ function dirtTick(a){
   const k=atGround(a.x,a.z);
   const wet=max(soil[k],soil[k+1])/255,soft=soil[k+3]/255;
   a.sole=mix(a.sole||0,soil[k]*scaleY*(.58-.47*soft),min(1,dt*12));
-  // v0.21: All NPCs (Fuse soldiers & Ethan clones) visibly get dirty in mud!
-  if(a!==p&&f&&wet>.035){
-   const moving=(a.striding||0)>0.06||hypot(a.vx||0,a.vz||0)>0.15;
-   const rate=a.stance===2?0.34:a.stance===1?0.18:(moving?0.095:0.015);
-   const cap=a.stance===2?1.0:a.stance===1?0.74:0.42;
-   if((a.mudLevel||0)<cap){
-    a.mudLevel=min(cap,(a.mudLevel||0)+dt*rate*(0.4+wet*0.9+soft*0.4));
+  // v0.22: Strict contact-only mud for NPCs (0 accumulation when standing still!)
+  if(a!==p&&f&&wet>.05&&soft>.055){
+   const moving=(a.striding||0)>0.06||hypot(a.vx||0,a.vz||0)>0.18;
+   const rate=a.stance===2?(moving?0.28:0.09):a.stance===1?(moving?0.15:0.035):(moving?0.075:0);
+   const cap=a.stance===2?1.0:a.stance===1?0.68:0.40;
+   if(rate>0&&(a.mudLevel||0)<cap){
+    a.mudLevel=min(cap,(a.mudLevel||0)+dt*rate*(0.35+wet*0.75+soft*0.45));
     a.dirt=a.mudLevel;
    }
-   const tier=a.mudLevel>0.72?3:a.mudLevel>0.38?2:a.mudLevel>0.12?1:0;
+   const tier=typeof npcMudTierFor==='function'?npcMudTierFor(a.mudLevel):0;
    if(typeof applyNpcMudTier==='function')applyNpcMudTier(a,f,tier);
   }
  }else{
