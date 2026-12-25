@@ -63,17 +63,27 @@ function cameraTick(){
  let E=eye();
  const E_local=E.clone();
  E.y+=_wOff;
- let third=(p.third&&!p.aim)||!!p.climb,amp=(.0018+p.cold*.000036+p.panic*.000061+p.injury[3]*.004+p.pain*.000042);
+ let third=(p.third&&!p.aim),amp=(.0018+p.cold*.000036+p.panic*.000061+p.injury[3]*.004+p.pain*.000042);
  if(p.aim||!third||p.striding>.1||p.flee||p.out||p.climb)closeOrbit=false;
  zooming=mix(zooming,+closeOrbit,1-Math.exp(-max(dt,.004)*14));
  camera.rotation.set(p.pitch+p.kick*.049+sin(now*2.1)*amp,-p.yaw+cos(now*1.4)*amp,p.flinch*.164,'YXZ');
  camera.position.copy(E);
  let fov=p.aim?36:third?61-23*zooming:68;
  if(p.climb){
-  third=true;
-  const mid=V(p.x,p.climb.worldY+1.18,p.z);
-  const camPos=V(p.x+0.32,p.climb.worldY+1.55,p.z+1.42);
-  camera.position.copy(camPos);camera.lookAt(mid);
+  if(p.third){
+   third=true;
+   // Clean 3/4 rear-side framing showing Ethan's full upright body climbing rung-by-rung
+   const mid=V(p.x,p.climb.worldY+1.06,p.z-0.16);
+   const camY=min(p.climb.worldY+1.42,p.under?SEWER_Y+2.38:p.climb.worldY+1.42);
+   const camPos=V(p.x+0.78,camY,p.z+1.78);
+   camera.position.copy(camPos);camera.lookAt(mid);
+  }else{
+   third=false;
+   player.root.updateMatrixWorld(true);
+   const hd=player.r[4].getWorldPosition(V());
+   camera.position.set(hd.x,hd.y+0.05,hd.z-0.06);
+   camera.lookAt(V(p.x,p.climb.worldY+(p.climb.dir>0?1.72:0.75),p.z-0.36));
+  }
  }else if(p.captive){
   third=true;const c=p.captive;
   const mid=V(p.x,c.phase==='carry'?1.22:1.12,p.z);
@@ -96,19 +106,26 @@ function cameraTick(){
   camera.position.copy(E).lerp(q,u<1?max(0,u-.068):1);
   if(camera.position.distanceTo(E)<.34){third=false;camera.position.copy(eye());camera.position.y+=_wOff}
  }else{
-  // 1st-person & ADS: keep camera slightly forward of the neck so Ethan's real 3D torso/arms/legs are visible!
-  camera.position.addScaledVector(V(sin(p.yaw),0,-cos(p.yaw)),0.085);
+  // v0.20: Anchor 1st-person & ADS camera directly to Ethan's animated head bone, cleanly forward of chest/collar!
+  player.root.updateMatrixWorld(true);
+  const hd=player.r[4].getWorldPosition(V());
+  camera.position.set(hd.x+sin(p.yaw)*0.155,hd.y+0.045,hd.z-cos(p.yaw)*0.155);
  }
- if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+ const wantNear=third?0.08:0.055;
+ if(camera.fov!==fov||camera.near!==wantNear){camera.fov=fov;camera.near=wantNear;camera.updateProjectionMatrix()}
  camera.updateMatrixWorld();
- // v0.19: ALWAYS keep Ethan's 3D body visible in 1st-person & aiming mode; hide ONLY head/collar/head-wounds when !third!
+ // v0.20: In 1st-person (!third), show exterior torso/waist/legs/feet when looking down, while hiding head,
+ // collar, 3rd-person arms (no 4 hands!), internal white skeleton bones, and interior organ meshes!
  player.root.visible=true;
  const showHead=third&&!(p.loss&1);
  if(player.head)player.head.visible=showHead;
  if(player.collar)player.collar.visible=third;
- if(player.interior){for(let m of player.interior)if(m.userData?.isHeadWound)m.visible=showHead;}
- if(player.gun)player.gun.visible=third&&!p.lostGun&&!p.climb;
- hand.visible=!third;
+ if(player.skel?.parts){for(const k in player.skel.parts){if(!third)player.skel.parts[k].visible=false;}}
+ if(player.interior){for(let m of player.interior)m.visible=third?(m.userData?.isHeadWound?showHead:true):false;}
+ const armScale=(third||p.climb)?1:0.0001;
+ for(const bi of [8,9,10,14,15,16])if(player.r[bi])player.r[bi].scale.setScalar(armScale);
+ if(player.gun)player.gun.visible=third&&!p.lostGun;
+ hand.visible=!third&&!p.climb;
  hand.userData.fists.visible=p.hands;
  injuredFirstPerson();
  for(let a of enemy){
@@ -119,6 +136,23 @@ function cameraTick(){
     animate(a,a.model);
     if(settled)a.model._frozenPose=true;
    }
+   // v0.20: Subtle realistic sniper optic glint (brief pinpoint specular flash before firing, non-neon)
+   if(a.kind==='sniper'&&!a.dead&&a.glint>0.08&&a.model.gun?.userData?.muzzle){
+    if(!a.model._glintMesh){
+     a.model._glintMesh=new T.Sprite(new T.SpriteMaterial({color:0xf6f0dc,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
+     city.add(a.model._glintMesh);
+    }
+    a.model.root.updateMatrixWorld(true);
+    const gp=a.model.gun.userData.muzzle.getWorldPosition(V());
+    a.model._glintMesh.position.copy(gp).add(V(0,0.06,0));
+    a.model._glintMesh.scale.setScalar(0.16+0.14*a.glint);
+    a.model._glintMesh.material.opacity=a.glint*0.62;
+    a.model._glintMesh.visible=true;
+   }else if(a.model._glintMesh){
+    a.model._glintMesh.visible=false;
+   }
+  }else if(a.model._glintMesh){
+   a.model._glintMesh.visible=false;
   }
  }
  if(typeof clones!=='undefined')for(let c of clones){
@@ -493,7 +527,7 @@ function panel(tab){
   let n=p.beacons.filter(Boolean).length;
   c.innerHTML=`<canvas id="chart" width="760" height="420"></canvas><div><h3>СЕВЕРНЫЙ РАЙОН &nbsp; / &nbsp; 07</h3>
   <p><b>${n===3?'Связь восстановлена':'Включите аварийные маяки'} · ${n} из 3</b><br>${p.finished?'Эвакуация завершена. Город открыт для исследования.':n===3?'Ю · Южные ворота на проспекте Мира. Подойдите к зелёным огням и выберите «Эвакуироваться».':'Подойдите к антенне с оранжевым огнём. Третий маяк откроет путь к южным воротам.'}</p>
-  <p><span>1</span> &nbsp; Переулок (Старт) &nbsp; / &nbsp; <span>2</span> &nbsp; Вокзальная &nbsp; / &nbsp; <span>3</span> &nbsp; Сектор 2</p>
+  <p><span>1</span> &nbsp; Заводская &nbsp; / &nbsp; <span>2</span> &nbsp; Вокзальная &nbsp; / &nbsp; <span>3</span> &nbsp; Сектор 2</p>
   <p><b>▲</b> &nbsp; Итан &nbsp; &nbsp; <b style="color:#3ae4ff">▲</b> &nbsp; Союзники &nbsp; &nbsp; <b style="color:#7a9bb0">✕</b> &nbsp; Павшие &nbsp; &nbsp; <span>★</span> &nbsp; Убежище &nbsp; &nbsp; ⌂ &nbsp; Дом &nbsp; &nbsp; <b style="color:#70e8d9">○ ┄</b> &nbsp; Люки</p>
   ${p.lostGun?'<p><span>◩</span> &nbsp; Винтовка · '+(p.lostGun.u?'коллектор':p.lostGun.y>2?'второй этаж':streetName(p.lostGun.x))+' · '+Math.ceil(dist(p,p.lostGun))+' м</p>':''}<p class="faint">${Math.floor(p.time/60)} мин в городе &nbsp; · &nbsp; Падений — ${p.comeback}<br>${saved?'Прогресс сохранён на устройстве.':'Сохранение сброшено.'}</p></div>`;
   mapDraw()

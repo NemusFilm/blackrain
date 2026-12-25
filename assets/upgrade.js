@@ -106,13 +106,30 @@ function apartments(X,Z,id){
   }
   spikes.push({x:bx+.18,y,z:bz+.13})
  }
- if([0,2,5,7].includes(id)){
+ // v0.20: Fortified MG nests & sniper nests inside Sector 1 & Sector 2 buildings!
+ const mgIds=[1,2,6,7,8,11,14,17];
+ const sniperIds=[0,3,4,5,9,10,12,13,15,16,18,19];
+ if(mgIds.includes(id)||sniperIds.includes(id)){
+  const isMG=mgIds.includes(id);
   const side=X<0?1:-1;
-  // East/west firing slots face the central road.
-  const x=X+side*5.22,z=Z-5.60;
-  nests.push({kind:id===0||id===5?'sniper':'mg',x,y:slabTop,z,bearing:side*PI/2});
-  for(let i=0;i<4;i++)for(let j=-1;j<=1;j++)scenery('grit',ball,x+side*.455,slabTop+.13+i*.216,z+j*.57,.22,.132,.34,0x8a8065,0,.04,.06);
-  solid(x+side*.455,z,.31,1.9,slabTop+.90,slabTop,'nest')
+  // Alternate between 2nd-floor firing windows and ground-floor fortified MG rooms overlooking streets & Sector 1->2 passage
+  const ny=isMG&&(id===2||id===6||id===8||id===14)?0:slabTop;
+  const x=X+side*5.18,z=Z-(isMG&&ny===0?4.6:5.55);
+  nests.push({kind:isMG?'mg':'sniper',x,y:ny,z,bearing:side*PI/2,inBuilding:true});
+  // Sandbag parapet shielding the nest window
+  for(let i=0;i<4;i++)for(let j=-1;j<=1;j++){
+   scenery('grit',ball,x+side*.46,ny+.13+i*.216,z+j*.58,.24,.136,.36,0x8a8065,0,.04,.06);
+  }
+  solid(x+side*.46,z,.34,1.96,ny+.92,ny,'nest');
+  if(isMG){
+   // 3D mounted heavy machine gun on steel tripod/bipod over the sandbag parapet
+   const gx=x+side*.46,gy=ny+1.06;
+   pole('rust',gx-side*.12,ny+.54,z,.042,1.02,0x252a2c);
+   for(let legS of [-1,1])line(V(gx-side*.12,ny+.88,z),V(gx-side*.42,ny+.04,z+legS*.32),.028,0x252a2c,'rust');
+   box('rust',gx,gy,z,.68,.16,.18,0x1f2426); // Heavy MG receiver
+   pole('dry',gx+side*.58,gy+.02,z,.032,.78,0x1a1e20,0,0,PI/2); // Heavy barrel pointing out window
+   box('rust',gx-side*.06,gy-.04,z+.19,.20,.16,.14,0x494d3b); // Ammo box
+  }
  }
  seed=prev
 }

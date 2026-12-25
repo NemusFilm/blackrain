@@ -265,7 +265,9 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 #hud #cloneBtn.full{opacity:.42;border-color:#8899a644;color:#a0b0ba;pointer-events:none}
 #hud.quiet #cloneBtn{opacity:.52}
 
-/* v0.19: Horizontal pause map & clean top-left first-aid layout (no minimap) */
+/* v0.20: Horizontal pause map & strictly non-overlapping top-left HUD stack */
 #chart{width:min(100%,640px)!important;height:auto!important;aspect-ratio:760 / 420;max-height:56vh;border-radius:6px;display:block}
-#aid{top:58px!important;left:16px!important}
-#bandageBtn{top:102px!important;left:16px!important}
+#hud #cloneBtn{top:12px!important;left:16px!important;min-height:36px!important;padding:0 14px!important}
+#hud #aid{top:56px!important;left:16px!important;min-height:36px!important;padding:0 14px!important}
+#hud #bandageBtn{top:100px!important;left:16px!important;min-height:36px!important;padding:0 14px!important}
+#hud #regrow{top:144px!important;left:16px!important;min-height:36px!important;padding:0 14px!important}

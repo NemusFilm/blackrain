@@ -323,7 +323,7 @@ function _makeTrackTex() {
  if (_impactTex.track) return _impactTex.track;
  _impactTex.track = canvasTex(64, 128, c => {
   c.clearRect(0, 0, 64, 128);
-  // Boot sole silhouette with tread bars
+  // Combat boot sole silhouette with tread bars (soldiers ONLY)
   c.fillStyle = 'rgba(255,255,255,0.85)';
   c.beginPath();
   c.ellipse(32, 38, 19, 30, 0, 0, TAU);
@@ -336,6 +336,60 @@ function _makeTrackTex() {
   c.globalCompositeOperation = 'source-over';
  });
  return _impactTex.track;
+}
+function _makeBarefootTex(isRight) {
+ const key = isRight ? 'bareR' : 'bareL';
+ if (_impactTex[key]) return _impactTex[key];
+ _impactTex[key] = canvasTex(64, 128, c => {
+  c.clearRect(0, 0, 64, 128);
+  c.save();
+  if (isRight) { c.translate(64, 0); c.scale(-1, 1); }
+  c.fillStyle = 'rgba(255,255,255,0.86)';
+  // Heel
+  c.beginPath(); c.ellipse(33, 98, 12.5, 16, 0.06, 0, TAU); c.fill();
+  // Lateral arch connecting heel to ball
+  c.beginPath();
+  c.moveTo(21, 94); c.quadraticCurveTo(17, 70, 19, 48);
+  c.lineTo(35, 52); c.quadraticCurveTo(33, 74, 41, 92);
+  c.closePath(); c.fill();
+  // Forefoot / ball of foot
+  c.beginPath(); c.ellipse(31, 48, 16.5, 14, -0.14, 0, TAU); c.fill();
+  // 5 distinct toes (big toe on medial/right side for left foot, mirrored for right foot)
+  const toes = [
+   [43, 21, 6.2, 8.2, -0.12],
+   [33, 19, 4.1, 6.0, -0.05],
+   [25, 22, 3.6, 5.4, 0.04],
+   [18, 27, 3.2, 4.8, 0.12],
+   [12, 34, 2.8, 4.1, 0.22]
+  ];
+  for (const [tx, ty, rx, ry, rot] of toes) {
+   c.beginPath(); c.ellipse(tx, ty, rx, ry, rot, 0, TAU); c.fill();
+  }
+  c.restore();
+ });
+ return _impactTex[key];
+}
+const _barePools = [[null, null], [null, null]];
+function _getBarePool(u, isRight) {
+ const floor = u ? 1 : 0, side = isRight ? 1 : 0;
+ if (!_barePools[floor][side]) {
+  const mat = new T.MeshBasicMaterial({
+   map: _makeBarefootTex(isRight),
+   color: 0x261d17,
+   transparent: true,
+   opacity: 0.56,
+   depthWrite: false,
+   polygonOffset: true,
+   polygonOffsetFactor: -1
+  });
+  const mesh = new T.InstancedMesh(quad, mat, PERSISTENT_CAPS.track);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  (u ? cellar : city).add(mesh);
+  _barePools[floor][side] = { mesh, count: 0 };
+ }
+ return _barePools[floor][side];
 }
 
 const HOLE_VARIANTS = 3;
@@ -526,12 +580,12 @@ function _getTrackPool(u) {
  return _trackPools[floor];
 }
 
-function addPersistentFootprint(x, y, z, angle, wide = false, u = 0) {
- const pool = _getTrackPool(u);
+function addPersistentFootprint(x, y, z, angle, wide = false, u = 0, barefoot = false, isRight = false) {
+ const pool = (barefoot && !wide) ? _getBarePool(u, isRight) : _getTrackPool(u);
  if (pool.count >= PERSISTENT_CAPS.track) return;
  _impPos.set(x, y + 0.011, z);
  _impQuat.setFromEuler(new T.Euler(-PI / 2, 0, -angle, 'YXZ'));
- _impScale.set(wide ? 0.34 : 0.145, wide ? 0.48 : 0.31, 1);
+ _impScale.set(wide ? 0.34 : (barefoot ? 0.125 : 0.145), wide ? 0.48 : (barefoot ? 0.275 : 0.31), 1);
  _impMat4.compose(_impPos, _impQuat, _impScale);
  pool.mesh.setMatrixAt(pool.count, _impMat4);
  pool.count++;

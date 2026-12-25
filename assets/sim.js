@@ -117,7 +117,12 @@ function startSim(save){
   for(let v of save.stains||[])stain(...v)
  }else{
   for(let n of nests)spawn(n.kind,n.x,n.z,n.y,{bearing:n.bearing??PI,yaw:n.bearing??PI});
-  for(let [x,z] of [[.2,12],[-21,7],[-13,-10],[22,-1],[10,10],[-12,30],[.2,-28],[12,-31],[.5,-66],[-21,-88],[21,-102],[-10,-124],[12,-142],[0,-162]])spawn('soldier',x,z,0)
+  // v0.20: Scaled-up patrol force across Sector 1, central passage, and expanded Sector 2 (28 patrol soldiers + 24 MG/sniper nests!)
+  for(let [x,z] of [
+   [.2,14],[-21,16],[-21,-6],[-13,-10],[22,12],[22,-4],[10,10],[-12,30],[.2,-26],[12,-31],[-21,-32],[21,-30],
+   [0,-52],[-1.5,-62],[1.5,-72],[-21,-68],[21,-70],[-12,-84],[12,-88],[-21,-98],[21,-104],
+   [0,-112],[-10,-124],[12,-128],[-21,-138],[21,-144],[0,-156],[-12,-168]
+  ])spawn('soldier',x,z,0)
  }
  // Saves from 0.3 have no loading stage. Keep the chamber empty if the old
  // reload was unfinished, and never manufacture a round on opening a save.
@@ -279,11 +284,11 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  a.lastRegion=i;a.flinch=.42;
  if(bloody&&(me||dist(p,a)<2.22))p.blood=clamp((p.blood||0)+(me?.0065:.003)*dmg);
  if(bloody){
-  if(mark&&(power>=31||(!me&&!isCl&&i===2&&power>=26))){
+  if(mark&&(power>=20||i===1||i===2)){
    const az=typeof anatomicalZoneAt==='function'?anatomicalZoneAt(mark):null;
-   const ev=az?.evisc&&(power>=31||i===1||i===2)?az.evisc:(i===2&&power>=30?'abdomen_mid':null);
-   const isHeavy=power>=38||(!me&&!isCl&&power>=31);
-   mark={...mark,deep:isHeavy||!!ev,open:!!ev||(i===2&&mark.z<0&&power>=31),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=31}
+   const ev=az?.evisc&&(power>=24||i===1||i===2)?az.evisc:(i===2&&power>=22?'abdomen_mid':(i===1&&power>=26?'chest_l':null));
+   const isHeavy=power>=24||i===1||i===2;
+   mark={...mark,deep:isHeavy||!!ev,open:!!ev||((i===1||i===2)&&power>=24),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=28}
   }
   if(!mark&&!me&&i===1&&p.knife&&power>=40&&dist(p,a)<2.1)
    mark={x:.05,y:1.012,z:-.105,bone:1,deep:true,open:true};
@@ -438,8 +443,8 @@ function grenades(){
 function hostileFire(a,d,tgt=p){
  const mg=a.kind==='mg',sn=a.kind==='sniper';
  const tf=tgt===p?player:tgt.model;
- if(!a.burst)a.burst=sn?1:mg?9:3;
- a.burst--;a.fire=a.burst>0?(mg?.108:.175):ran(1.8,3)+(sn?1.25:0);
+ if(!a.burst)a.burst=sn?1:mg?12:3;
+ a.burst--;a.fire=a.burst>0?(mg?.092:.175):ran(1.6,2.8)+(sn?1.55:mg?1.15:0);
  let chance=clamp((sn?.82:mg?.46:.58)-d*(sn?.006:.011)-(tgt.striding||0)*.12-(tgt.stance||0)*.085,.12,.93);
  // v0.15: Full-body aim distribution (head/face, chest, abdomen, pelvis/groin/buttocks, arms, thighs/knees/shins)
  const roll=rand();
@@ -477,15 +482,15 @@ function fight(a,d,tgt=p){
 }
 function reinforcement(){
  let living=enemy.filter(e=>e.hp>0);
- if(living.length>=12)return;
+ if(living.length>=26)return;
  const empty=nests.find(n=>!living.some(e=>e.kind===n.kind&&dist(n,e)<1)&&dist(n,p)>24);
- if(empty&&rand()<.36){spawn(empty.kind,empty.x,empty.z,empty.y);return}
- let edges=[{x:-25.5,z:20},{x:25.5,z:0},{x:-25,z:-20},{x:25,z:-40},{x:25,z:40},{x:-25,z:0}];
+ if(empty&&rand()<.42){spawn(empty.kind,empty.x,empty.z,empty.y,{bearing:empty.bearing??PI,yaw:empty.bearing??PI});return}
+ let edges=[{x:-24.5,z:20},{x:24.5,z:0},{x:-24,z:-20},{x:24,z:-36},{x:-24,z:-76},{x:24,z:-96},{x:-24,z:-126},{x:24,z:-154}];
  let opts=edges.filter(o=>dist(p,o)>24&&!collides(o.x,o.z,0,1.8)&&(!safe(p,{...o,y:0})||dist(p,o)>37));
  if(opts.length){let a=pick(opts);spawn('soldier',a.x,a.z,0)}
 }
 function nearby(){
- if(p.out)return null;const item=pickup();if(item)return item;
+ if(p.out||p.climb)return null;const item=pickup();if(item)return item;
  let best=2.48,place=null;
  for(let a of places){
   if(a.floor!==p.under||p.y>1.4||a.kind==='beacon'&&p.beacons[a.id]||a.kind==='loot'&&p.looted[a.id])continue;
@@ -655,34 +660,35 @@ function tickLadderClimb(){
  const cl=p.climb;if(!cl)return false;
  cl.t+=dt;
  p.vx=p.vz=0;p.striding=0;p.aim=false;
- const rungX=cl.ventX,rungZ=cl.ventZ+0.02;
+ const rungX=cl.ventX,rungZ=cl.ventZ-0.06;
  if(cl.phase==='approach'){
-  const u=clamp(cl.t/0.35);
+  const u=clamp(cl.t/0.38);
   const s=u*u*(3-2*u);
   p.x=mix(cl.startX,rungX,s);
   p.z=mix(cl.startZ,rungZ,s);
   p.yaw=turn(cl.startYaw+turn(0-cl.startYaw)*s);
   p.facing=p.yaw;
-  p.striding=0.55*(1-u);
+  p.striding=0.52*(1-u);
   p.step+=dt*5;
   if(u>=1){cl.phase='climb';cl.t=0;}
  }else if(cl.phase==='climb'){
-  const dur=2.05;
+  const dur=2.25;
   const u=clamp(cl.t/dur);
   const fromY=cl.dir>0?SEWER_Y:0;
   const toY=cl.dir>0?0:SEWER_Y;
-  // Subtle rung-by-rung rhythmic speed modulation (weight pull & step up)
-  const rungWave=0.015*sin(u*8*TAU);
-  cl.worldY=clamp(mix(fromY,toY,u)+rungWave,SEWER_Y,0);
-  cl.rungPhase=u*8;
+  const baseY=mix(fromY,toY,u);
+  const rawRung=(baseY-SEWER_Y)/0.295;
+  // Subtle weight-pull modulation synced to real 0.295m rung spacing
+  cl.worldY=clamp(baseY+0.011*sin(rawRung*TAU),SEWER_Y,0);
+  cl.rungPhase=(cl.worldY-SEWER_Y)/0.295;
   p.x=rungX;p.z=rungZ;p.yaw=0;p.facing=0;
   p.under=cl.worldY<-1.55?1:0;
   p.y=0;
   if(u>=1){cl.phase='exit';cl.t=0;cl.exitStartX=p.x;cl.exitStartZ=p.z;}
  }else{
-  const u=clamp(cl.t/0.36);
+  const u=clamp(cl.t/0.40);
   const s=u*u*(3-2*u);
-  const endZ=cl.ventZ+0.92;
+  const endZ=cl.ventZ+0.86;
   p.x=mix(cl.exitStartX,cl.ventX,s);
   p.z=mix(cl.exitStartZ,endZ,s);
   p.under=cl.dir>0?0:1;

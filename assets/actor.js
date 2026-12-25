@@ -245,7 +245,7 @@ function animate(a,f){
  f.bend=mix(f.bend,stand===1?1:0,smooth);
  f.fold=mix(f.fold,stand===2?1:0,smooth);
  let faceYaw=hero?(a.flee?a.autoYaw:(a.facing??a.yaw)):a.yaw;
- const stride=!dead&&a.stance!==2&&!(a.vault>0)&&!f.gait?.air?(f.gait||prepareStep(a,f)):null;
+ const stride=!dead&&!f.isClone&&a.stance!==2&&!(a.vault>0)&&!f.gait?.air&&(hero||a.stance===0)?(f.gait||prepareStep(a,f)):null;
  const hurt=a.pain||0,fear=a.fear||0;
  const mood=a===p?expression():0,shrink=mood===4||mood===6,stress=mood===5;
  f.sob=mix(f.sob||0,shrink?1:0,smooth*.49);
@@ -416,30 +416,49 @@ function animate(a,f){
  }
 
  if(a.climb&&a.climb.phase==='climb'){
-  const ph=a.climb.rungPhase*PI;
+  // v0.20: Upright rung-locked ladder climb with follow() bone hierarchy & natural pelvis weight transfer
+  const RUNG=0.295;
+  const climbRung=a.climb.rungPhase; // world-locked rung coordinate: (worldY - SEWER_Y) / 0.295
+  const ph=climbRung*PI;
   const sw=sin(ph),cw=cos(ph);
-  // Natural upright climbing spine: pelvis leads with subtle lateral weight shift & vertical rhythm
-  const pelY=0.88+0.035*abs(cw);
-  anchor(r[0],V(sw*0.045,pelY,0.02),rotation(-0.08,sw*0.06,-sw*0.05));
-  anchor(r[1],V(0,0.135,0.008),rotation(0.05,-sw*0.03,0),r[0]);
-  anchor(r[2],V(0,0.21,0.005),rotation(0.06,sw*0.04,0),r[1]);
-  anchor(r[3],V(0,0.22,-0.005),rotation(a.climb.dir>0?-0.22:0.24,0,0),r[2]);
-  anchor(r[4],V(0,0.095,-0.005),rotation(a.climb.dir>0?-0.18:0.22,0,0),r[3]);
-  // Shoulders & hips positioned at standard anatomical offsets from chest (r[2]) and pelvis (r[0])
+  // Pelvis leads: subtle lateral weight shift toward supporting foot + slight 7-deg forward lean toward rungs (-Z)
+  const pelY=0.865+0.022*cos(ph*2);
+  anchor(r[0],V(sw*0.042,pelY,0.015),rotation(-0.11,sw*0.055,-sw*0.042));
+  follow(r,1,0,rotation(-0.13,-sw*0.025,-sw*0.02));
+  follow(r,2,1,rotation(-0.10,sw*0.048,sw*0.025));
+  follow(r,3,2,rotation(a.climb.dir>0?0.08:-0.18,sw*0.03,0));
+  follow(r,4,3,rotation(a.climb.dir>0?0.24:-0.28,sw*0.05,0));
+  if(hero)emote(a,f);
+  // Helper: lock limb to real 3D rung during stance/grip [0..1) and arc smoothly up 2 rungs during reach [1..2)
+  const rungLimb=(uRaw,baseLocalY,zGrip,zArc)=>{
+   const m=((uRaw%2)+2)%2;
+   if(m<1){
+    // Locked to physical rung: as worldY rises by m*RUNG, localY descends by m*RUNG -> zero sliding!
+    return {y:baseLocalY-m*RUNG,z:zGrip,grip:1};
+   }else{
+    const t=m-1;
+    const s3=t*t*(3-2*t);
+    const arc=sin(t*PI);
+    // Arcs off rung (+zArc toward body), lifts 2 rungs up, then plants cleanly onto rung N+2
+    return {y:baseLocalY-RUNG+s3*(2*RUNG),z:zGrip+zArc*arc,grip:0};
+   }
+  };
   for(const s of [-1,1]){
    const arm=s<0?8:14,leg=s<0?5:11;
-   anchor(r[arm],V(s*0.175,0.165,0),rotation(0,0,0),r[2]);
-   anchor(r[leg],V(s*0.095,-0.035,0),rotation(0,0,0),r[0]);
-   const aPh=s<0?ph:ph+PI;
-   const lPh=s<0?ph+PI:ph;
-   // Alternating hands gripping ladder rungs in front (-z) and above shoulders
-   const hY=pelY+0.48+0.26*max(0,sin(aPh));
-   const hZ=-0.34+0.04*max(0,cos(aPh));
-   bend(r,arm,V(s*0.24,hY,hZ),V(s*0.7,-0.4,0.35));
-   // Alternating feet stepping rung-by-rung below pelvis with knees pointing forward (-z) toward ladder
-   const fY=0.14+0.28*max(0,sin(lPh));
-   const fZ=-0.22+0.04*max(0,cos(lPh));
-   bend(r,leg,V(s*0.14,fY,fZ),V(s*0.15,0.1,-1));
+   follow(r,arm,2);
+   follow(r,leg,0);
+   // Contralateral coordination: left hand grips while right foot pushes, right hand reaches while left foot steps
+   const handSample=rungLimb(climbRung+(s<0?0:1),1.58,-0.32,0.075);
+   const footSample=rungLimb(climbRung+(s<0?1:0),0.40,-0.28,0.085);
+   // Hands grip rungs at ±0.23m width; elbows point slightly outward and down
+   const hTarget=V(s*0.23,clamp(handSample.y,1.16,1.78),handSample.z);
+   bend(r,arm,hTarget,V(s*0.65,-0.35,0.45));
+   const hDir=delta(hTarget,r[arm+1].position).normalize().lerp(V(0,0.35,-0.92),0.55);
+   r[arm+2].quaternion.copy(poseDir(V(0.43*s,-0.68,-0.81),hDir));
+   // Feet step on rungs at ±0.145m width; knees point forward toward ladder (-Z)
+   const fTarget=V(s*0.145,clamp(footSample.y,0.08,0.68),footSample.z);
+   bend(r,leg,fTarget,V(s*0.16,0.14,-1));
+   r[leg+2].quaternion.copy(rotation(-0.08+0.12*(1-footSample.grip),-s*0.05,0));
   }
   gun.visible=false;
   if(f.blade)f.blade.visible=false;

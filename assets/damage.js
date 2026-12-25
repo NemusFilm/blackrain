@@ -496,10 +496,10 @@ function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=fals
   const sMesh=new T.Mesh(quad,_getSharedStreakMat());
   sMesh.userData.borrowedGeo=true;
   sMesh.userData.borrowedMat=true;
-  const sLen=sz*(isBody?2.7:2.2);
-  sMesh.position.copy(pos).addScaledVector(nrm,lift-0.0018).add(V(0,-sLen*0.44,0));
+  const sLen=sz*(isBody?3.1:3.8);
+  sMesh.position.copy(pos).addScaledVector(nrm,lift-0.0014).add(V(0,-sLen*0.46,0));
   sMesh.quaternion.copy(uq);
-  sMesh.scale.set(sz*0.58,sLen,1);
+  sMesh.scale.set(sz*(isBody?0.62:0.74),sLen,1);
   sMesh.renderOrder=3;
   if(!isBody)sMesh.userData.isHeadWound=true;
   parent.add(sMesh);
@@ -529,12 +529,16 @@ function updateDamage(a,f){
   f.lastMark=first;f.trailKey=key;f.interior??=[];
   if(!prefs.less&&marks.length){
    const bodyMarks=marks.filter(h=>!h.edge&&!h.headHit&&!h.uv&&!h.face&&h.bone!==4);
-   // v0.18: Only run heavy CPU woundMesh() on Ethan (non-clone) when there is a deep/open/evisc body wound.
-   // Normal bullet hits on Ethan use fleshMaterial shader + 3D decals (0 geometry rebuilds, 0 frame stall!).
-   // Clones NEVER rebuild geometry (100% shared mainSuit + crisp 3D decals).
+   // v0.20: Restore full deep carved wounds, heavy blood runoff & evisceration on Ethan's body AND face!
+   // (v0.18 freeze was caused by addMark(), NOT woundMesh — shared cached materials keep this fast & stall-free.)
    if(!f.isFuse&&!f.isClone){
-    const deepBody=bodyMarks.filter(h=>h.deep||h.open||h.evisc||h.r>.092);
-    if(deepBody.length)woundMesh(f,f.baseGeo||(f.hero?mainSuit:skinGeo),f.skin,deepBody,false);
+    if(bodyMarks.length)woundMesh(f,f.baseGeo||(f.hero?mainSuit:skinGeo),f.skin,bodyMarks,false);
+    if(f.hero&&f.head?.userData?.face?.mesh){
+     const face=f.head.userData.face.mesh;
+     f.faceBase??=face.geometry;
+     const faceWounds=marks.filter(h=>h.uv);
+     if(faceWounds.length)woundMesh(f,f.faceBase,face,faceWounds,true);
+    }
    }
    // Crisp 3D head & face wounds + blood streaks (up to 16) on Ethan, clones, AND Fuse soldiers
    const headMarks=marks.filter(h=>!h.edge&&(h.headHit||h.uv||h.face||h.bone===4)).slice(0,16);

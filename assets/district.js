@@ -321,12 +321,12 @@ function buildDistrict(){
  // Straight leg: x in [-4.5, +4.5], z in [+44, +58]; Bent leg: x in [-15.5, -4.5], z in [+50, +58]
  box('grit',0,.01,51.0,9.4,.06,14.2,0x585e62);
  box('grit',-10.0,.01,54.0,11.4,.06,8.2,0x585e62);
- // Alley boundary walls (brick/concrete 2-3 story urban walls framing the L-shape)
- block('red',4.75,51.0,.5,14.5,7.2,0x74665c); // Bottom/east wall of alley
- block('wall',-4.75,47.0,.5,6.2,7.2,0x757a7e); // Inner corner wall (north-west of entry leg)
- block('wall',-10.0,49.75,11.0,.5,7.2,0x757a7e); // Inner wall of bent leg
- block('red',-5.2,58.25,20.4,.5,7.5,0x6e6058); // Far-left back wall of L-alley
- block('wall',-15.75,54.0,.5,9.0,7.5,0x6b7074); // Top cap wall of bent leg (near evacuation)
+ // Alley boundary walls (tall brick/concrete urban walls framing the L-shape with zero void gaps)
+ block('red',4.75,51.0,.5,14.8,12.5,0x74665c); // Bottom/east wall of alley
+ block('wall',-4.75,47.0,.5,6.4,12.5,0x757a7e); // Inner corner wall (north-west of entry leg)
+ block('wall',-10.0,49.75,11.4,.5,12.5,0x757a7e); // Inner wall of bent leg
+ block('red',-5.2,58.25,21.4,.6,13.5,0x6e6058); // Far-left back wall of L-alley
+ block('wall',-15.75,54.0,.6,9.4,13.5,0x6b7074); // Top cap wall of bent leg (near evacuation)
  // Cover props inside L-alley (sandbags/crates)
  scatter(-2.8,51.5,1.8,8,.45);
  scatter(-12.5,56.2,1.6,8,.45);
@@ -357,6 +357,34 @@ function buildDistrict(){
  for(let i=-2;i<=2;i++){
   edgeRoom(i*13,-183.0,12.2,10.0,'S',farFloors[i+2],_erId++);
  }
+ // === v0.20: SEAL ALL PERIMETER BOUNDARY GAPS, SLITS & CORNERS (zero void visible anywhere!) ===
+ for(let s of [-1,1]){
+  // Inter-building masonry filler piers along West & East Sector 1 perimeter (between cz = -36,-18,0,18,36)
+  for(let zm of [-27,-9,9,27])block('red',s*32.1,zm,9.4,1.9,15.4,0x626669);
+  // Inter-building masonry filler piers along West & East Sector 2 perimeter (between cz = -64..-172)
+  for(let zm of [-73,-91,-109,-127,-145,-163])block('wall',s*32.1,zm,9.4,1.9,15.4,0x616568);
+  // Seal gap between Sector 1 (z=-44.4) and Sector 2 (z=-55.6) along West & East perimeter
+  block('wall',s*32.1,-50.0,9.6,12.4,15.4,0x64686b);
+  // Seal all 4 outer corners (SW, SE, NW, NE) solid
+  block('red',s*32.1,49.5,10.2,11.0,15.4,0x606467);
+  block('wall',s*32.1,-183.0,10.2,11.0,15.4,0x606467);
+  // Continuous full-height solid outer backing wall along entire West & East map edge
+  block('wall',s*37.0,-66.5,.7,244.0,16.5,0x55595c);
+  // Inter-building slits along South (z=+49.5) and Divider (z=-49.0)
+  block('wall',s*19.5,49.6,1.8,9.4,15.4,0x626669);
+  block('wall',s*19.5,-49.0,1.8,9.4,15.4,0x626669);
+  // Seal gaps between Divider buildings (x=±6.9) and central passage walls (x=±4.75)
+  block('wall',s*5.85,-49.0,2.7,9.8,15.4,0x666a6d);
+ }
+ // Seal gaps between South perimeter buildings (x=±6.9) and L-alley walls (x=±4.75)
+ block('red',5.85,49.6,2.7,9.6,15.4,0x67635e);
+ block('wall',-5.85,47.1,2.7,5.8,15.4,0x696d70);
+ // Inter-building slits along North (far-right) Sector 2 perimeter (z=-183)
+ for(let xm of [-19.5,-6.5,6.5,19.5])block('red',xm,-183.1,1.8,9.4,15.4,0x626669);
+ // Continuous full-height solid North & South outer backing walls
+ block('wall',0,-188.1,74.8,.7,16.5,0x55595c);
+ block('wall',21.0,54.6,33.0,.7,16.5,0x55595c);
+ block('wall',-26.4,54.6,22.0,.7,16.5,0x55595c);
  // Ground asphalt slab underneath Sector 2 (so Sector 2 streets are solid wet dark asphalt even beyond mudGrid)
  for(let [za,zb] of [[-54,-79.3],[-80.7,-119.3],[-120.7,-159.3],[-160.7,-184]])box('grit',0,-.03,(za+zb)*.5,56,.08,abs(zb-za),0x495056);
 
@@ -411,8 +439,8 @@ function buildDistrict(){
   for(let s of [-1,1])block('wall',x+s*3,z,.8,1.25,.79,0x625b52);
  }
  nest(-.1,-17);nest(22,17);nest(.2,-108);nest(-21,-148);
- // Beacon 1 right where Ethan starts in the L-shaped alley (0, 51.1)!
- beacon(0,51.1,0);beacon(22,-18,1);beacon(.1,-128,2);
+ // v0.20: Beacon 1 moved OUT of the starting L-alley onto Заводская street in Sector 1 (-21, 8)!
+ beacon(-21,8,0);beacon(22,-18,1);beacon(.1,-128,2);
  bonfire(-3.35,34.2,0);for(let x of [-18.5,3.7,17.5])bonfire(x,-29,0);
  bonfire(-2.5,-74,0);bonfire(18.5,-132,0);
  for(let i=0;i<50;i++)scatter(ran(-25,25),ran(-170,41),1.65,12,.38);

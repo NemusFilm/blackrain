@@ -114,7 +114,7 @@ function footprint(a,angle,point=null){
  const track=[x,z,angle,belly?1:0,belly?.72:1,Math.floor(now),hero?1:0];
  const nearHero=hero||dist(a,p)<=8;
  if(!belly&&(!a.isClone||nearHero)){pressSoil(track);steps.push(track);if(steps.length>10000)steps.shift();_treadsDirty=true}
- if(typeof addPersistentFootprint==='function')addPersistentFootprint(x,levelAt(x,z,a.y||0,a.under||0),z,angle,belly,a.under||0);
+ if(typeof addPersistentFootprint==='function')addPersistentFootprint(x,levelAt(x,z,a.y||0,a.under||0),z,angle,belly,a.under||0,hero||!!a.isClone,!a.leftFoot);
  if(hero){
   p.dirt=clamp((p.dirt||0)+soft*wetness*(belly?.47:.105));
   if(belly)p.smeared=clamp((p.smeared||0)+.14+soft*.18);

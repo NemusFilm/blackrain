@@ -231,6 +231,8 @@ function npc(a){
  if(a.hp<=0){kill(a);return}
  const tgt=_pickEnemyTarget(a);
  let d=dist(tgt,a),mg=a.kind==='mg',sn=a.kind==='sniper',gunner=sn||mg;
+ // Distance throttle for distant unalerted enemies so 50+ hostiles keep smooth FPS
+ if(!a.alert&&d>66&&dist(a,p)>66){a.striding=0;a.glint=0;return}
  a.striding=0;a.throwTime=max(0,(a.throwTime||0)-dt);a.fire-=dt;a.grenade-=dt;a.swing=max(0,a.swing-dt);a.flinch=max(0,a.flinch-dt);a.check-=dt;
  a.close=false;
  if(tgt===p&&downDuty(a,d))return;
@@ -248,6 +250,9 @@ function npc(a){
    }
   }
   a.wind=0;
+  // Subtle realistic sniper lens glint right before shot (non-neon) + duck behind parapet between shots
+  a.glint=(sn&&a.see&&a.fire>0.08&&a.fire<0.95&&rel<0.28)?clamp(1-abs(a.fire-0.48)*2.2,0,1):0;
+  if(sn){a.stance=(a.fire>1.05&&a.fire<2.25)?1:0;}
   if(tgt===p&&sn&&a.fire<1.1)warn='БЛИК ПРИЦЕЛА';
   if(!gunner&&a.grenade<=0&&a.notice>1.45&&d>=9.5&&d<=24&&a.stock&&now>=(p.nextThrow||0)){
    a.grenade=2.6;
@@ -257,7 +262,7 @@ function npc(a){
    if(lineSafe(a,a.model.gun.userData.muzzle.getWorldPosition(V()),_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
   }
- }else a.wind=0;
+ }else{a.wind=0;a.glint=0;if(sn&&a.fire>1.1)a.stance=1;else if(sn)a.stance=0;}
  if(gunner||a.throwTime>0)return;
  if(a.see&&d<6.9){
   const dir=atan2(a.x-tgt.x,a.z-tgt.z),x=sin(dir)*dt*2.35,z=cos(dir)*dt*2.35;

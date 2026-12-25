@@ -14,9 +14,9 @@ function startRag(a,f){
  let n=f.r.map(b=>b.getWorldPosition(V()));
  const impulse=V(a.impulseX??ran(-.72,.72),0,a.impulseZ??ran(.67,1.58));
  let prev=n.map((x,i)=>{
-
-  let v=V(ran(-.49,.49),ran(-.5,.4),ran(-.61,.61)).addScaledVector(impulse,i<=4?(.85+.45*i):i===7||i===13?-.41:.45);
-
+  // v0.20: Never impart upward velocity on death — collapse naturally downward under gravity with real weight
+  let v=V(ran(-.28,.28),ran(-.42,-.06),ran(-.34,.34)).addScaledVector(impulse,i<=4?(.62+.28*i):i===7||i===13?-.22:.32);
+  v.y=min(0,v.y);
   return x.clone().addScaledVector(v,-fixedStep)
  });
  let edges=[];
@@ -101,9 +101,9 @@ function ragStep(a,f){
    for(let i=0;i<n.length;i++){
     if(rag.omit.has(i))continue;
     const q=n[i],r=radii[i],last=prev[i];
-    const base=(rag.preview?0:groundAt(q.x,q.z,a.under))+r;
+    const base=(a.under&&!rag.preview?SEWER_Y:0)+(rag.preview?0:groundAt(q.x,q.z,a.under))+r;
     before.copy(q);
-    q.x=clamp(q.x,-26.22+r,26.22-r);q.z=clamp(q.z,-43.72+r,43.72-r);
+    q.x=clamp(q.x,-36.6+r,36.6-r);q.z=clamp(q.z,-187.5+r,57.8-r);
     for(const b of walls)displace(q,b,r,last);
     q.y=max(base,q.y);
     if(q.x!==before.x)last.x=q.x;
@@ -111,6 +111,7 @@ function ragStep(a,f){
     if(q.y!==before.y){
      last.y=q.y;
      if(q.y>before.y){
+      last.x=mix(last.x,q.x,.36);last.z=mix(last.z,q.z,.36);
       touch[i]=1;
       if(!rag.preview&&!rag.thump&&i<3){
        sound('hit1',.48/max(1,dist(a,p)*.33),a,.67);rag.thump=true;
