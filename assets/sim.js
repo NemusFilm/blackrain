@@ -105,9 +105,12 @@ function breatheTick(){
 }
 function startSim(save){
  hush();exhaleAt=vocalUntil=voiceTimer=0;voiceCue=-1;
- p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:38.1,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,stamina:100,injury:[0,0,0,0,0],bandage:1,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
+ p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:38.1,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,stamina:100,injury:[0,0,0,0,0],bandage:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
  if(save){
   Object.assign(p,save.p);p.press=0;p.striding=0;p.dodge=0;
+  if(p.bleedMinor==null&&p.bleedSerious==null){p.bleedMinor=p.bleed||0;p.bleedSerious=0}
+  syncBleed(p);
+  if(goneLegs(p))p.stance=2;
   for(let a of save.enemies)spawn(a.kind,a.x,a.z,a.y,a);
   for(let v of save.stains||[])stain(...v)
  }else{
@@ -185,7 +188,21 @@ function route(a,B){
  for(let i=best;i!==start;i=paths[i])arr.push(point(i));
  return arr.reverse()
 }
-function eye(){return V(p.x,p.y+(p.sole||0)+[1.48,1.066,.39][p.stance],p.z)}
+function syncBleed(a){
+ a.bleedMinor=clamp(a.bleedMinor||0,0,1.5);
+ a.bleedSerious=clamp(a.bleedSerious||0,0,5.0);
+ a.bleed=a.bleedMinor+a.bleedSerious;
+ return a.bleed
+}
+function addBleed(a,minor,serious){
+ a.bleedMinor=clamp((a.bleedMinor||0)+(minor||0),0,1.5);
+ a.bleedSerious=clamp((a.bleedSerious||0)+(serious||0),0,5.0);
+ return syncBleed(a)
+}
+function eye(){
+ const h=p.stance===2&&(p.loss&bodyBits)?.32:[1.48,1.066,.39][p.stance];
+ return V(p.x,p.y+(p.sole||0)+h,p.z)
+}
 function moverHeight(){return [1.64,1.23,.65][p.stance]}
 function facePoint(a,y=1.54){return V(a.x,a.y+(a.sole||0)+y,a.z)}
 function safe(a,b,y=1){return trace(facePoint(a,y),facePoint(b,y),a.under||0)>.996}
@@ -229,16 +246,27 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null){
    mark={x:.05,y:1.012,z:-.105,bone:1,deep:true,open:true};
   wound(a,i,dmg>37,mark)
  }
- if(localTrauma(a,mark,bullet,bloody,power))a.hp=0;
+ const severed=localTrauma(a,mark,bullet,bloody,power);
+ if(severed){
+  if(!me||vital(p))a.hp=0;
+  else{p.hp=max(20,p.hp);if(goneLegs(p)){p.stance=2;p.aim=false;buttons()}}
+ }
+ const newestHole=a.holes?.[0];
+ const seriousHit=severed||!!(newestHole&&(newestHole.deep||newestHole.open||newestHole.evisc||newestHole.fractured||newestHole.edge))||power>=36;
  if(me){
   p.pain=clamp(p.pain+dmg*1.12,0,100);p.fear=min(100,p.fear+26);p.stress=min(100,p.stress+16);
-  p.bleed=min(3.5,p.bleed+(bullet?.123:bloody?.36+power*.013:0));
+  if(bloody){
+   if(seriousHit)addBleed(p,0,bullet?.62+power*.012:.85+power*.018);
+   else addBleed(p,bullet?.18:.24+power*.005,0)
+  }
   p.press=0;p.sinceHit=3.6;p.aim=false;
-  say('Ранение · '+woundsRU[i]+(p.bleed>.3?'  /  кровь':''));
+  say('Ранение · '+woundsRU[i]+(p.bleedSerious>0?'  /  СЕРЬЁЗНАЯ КРОВЬ · БИНТ':p.bleedMinor>0?'  /  мелкая кровь':''));
   voice(2);p.alert=.52;
   if(p.hp<=0)knockOut();
  }else{
-  a.watch=1;contact(a,p,8,true);a.replan=0;a.bleed+=bloody?.65:.04;
+  a.watch=1;contact(a,p,8,true);a.replan=0;
+  if(bloody)addBleed(a,seriousHit?0:.35,seriousHit?1.15:0);
+  else addBleed(a,.04,0);
   hitMark=.16;if(!a.hp)kill(a)
  }
 }
@@ -259,8 +287,8 @@ function awake(){
  if(hip&&abs(hip.y-p.y)<.94&&!collides(hip.x,hip.z,p.y,1.23,.28,p.under)){p.x=hip.x;p.z=hip.z}
  if(p.duty)endDuty(enemy.find(a=>a.uid===p.duty.id));rejoin();rememberRise(player);clearRag(player);p.shots=0;p.out=0;p.hp=100;p.panic=min(52,p.panic);
  p.alert=p.sinceHit=p.flinch=p.v=0;p.cooldown=12;p.guard=3;p.stance=collides(p.x,p.z,p.y,1.23,.27,p.under)?2:1;
- if(goneLegs(p)===12||goneLegs(p)&&collides(p.x,p.z,p.y,1.64,.27,p.under))p.stance=2;
- else if(goneLegs(p))p.stance=0;
+ // v0.12: any leg loss forces crawling — never hop on one leg
+ if(goneLegs(p))p.stance=2;
  p.impulseX=p.impulseZ=0;player.gait=null;prepareStep(p,player);buttons();
  voice(6,true);say(p.lostGun?'Винтовка на земле · отметка на карте':p.loss?lossName(p):p.bleed?'Зажмите рану или используйте бинт':'Итан поднялся',2);saveGame()
 }
@@ -410,17 +438,29 @@ function doUse(){
  }
  updateItems();saveGame()
 }
-function useBag(key){
- if(!p||p.out||p.flee||!p[key])return;
- if(key==='bandage'){if(p.hp>=100&&!p.bleed)return;p.bleed=0;p.hp=min(100,p.hp+18);p.pain*=.55}
+function useBag(key,stayInGame=false){
+ if(!p||p.out||p.flee)return false;
+ if(key==='bandage'){
+  if(goneArms(p)===3){say('Нет рук для перевязки',1.8);return false}
+  if(!p.bandage){say('Нет бинтов · найдите припасы',2);return false}
+  if(p.hp>=100&&!p.bleed&&!p.bleedSerious&&!p.bleedMinor)return false;
+  const hadSerious=p.bleedSerious>0;
+  p.bleedSerious=0;p.bleedMinor=0;syncBleed(p);p.press=0;
+  p.hp=min(100,p.hp+24);p.pain*=.5;
+  p.bandage--;fx(1100,.51,.23);
+  say(hadSerious?'Серьёзная рана перевязана · кровь остановлена':'Рана перевязана',2.2);
+  saveGame();if(!stayInGame&&controlMode==='panel')panel('health');return true
+ }
+ if(!p[key])return false;
  if(key==='food')p.hunger=max(0,p.hunger-53);
  if(key==='water')p.thirst=max(0,p.thirst-55);
- p[key]--;fx(1100,.51,.23);saveGame();panel('health')
+ p[key]--;fx(1100,.51,.23);saveGame();if(!stayInGame&&controlMode==='panel')panel('health');return true
 }
+function quickBandage(){return useBag('bandage',true)}
 function stance(){
  if(!playing||p.out)return;
- if(goneLegs(p)===12){say('Можно только ползти');return}
- let n=goneLegs(p)?(p.stance===2?0:2):(p.stance+1)%3;
+ if(goneLegs(p)){p.stance=2;p.aim=false;buttons();say('Без ноги можно только ползти');return}
+ let n=(p.stance+1)%3;
  if(collides(p.x,p.z,p.y,[1.64,1.23,.65][n],.27,p.under)){say('Низкий потолок');return}
  p.stance=n;p.aim=false;buttons()
 }
@@ -437,7 +477,17 @@ function vault(){
  interruptReload();faceForward();p.v=sqrt(21*(obj.top+.27));p.y=.05;p.stamina-=18;p.aim=false;p.vault=.63;fx(320,.38,.5)
 }
 function pressWound(){
- if(!p.out&&p.bleed>0&&!p.press&&goneArms(p)!==3){interruptReload();p.press=4.5;p.aim=false;say('Не двигайтесь · зажимаю рану',1.4)}
+ if(p.out||p.press||goneArms(p)===3)return;
+ syncBleed(p);
+ if(p.bleed<=0)return;
+ interruptReload();p.aim=false;
+ if(p.bleedMinor>0){
+  p.press=2.6;
+  say(p.bleedSerious>0?'Зажимаю мелкую рану · для серьёзной нужен бинт':'Не двигайтесь · зажимаю мелкую рану',1.8)
+ }else{
+  p.press=2.0;
+  say('Серьёзная рана — рукой не остановить, нужен бинт',2.4)
+ }
 }
 function physiological(){
  const cover=insideRoom(p.x,p.z)&&!p.under,shelter=p.home>=0&&cover&&dist(p,rooms[p.home])<5.75;
@@ -458,23 +508,38 @@ function physiological(){
  else if(p.thirst>72&&p.voice<=0){voice(5);p.voice=65}
  else if(p.panic>46&&p.voice<=0){voice(3);p.voice=33}
  if(p.y===0&&p.panic>=61&&!p.cooldown&&!p.out)panicStart();
+ syncBleed(p);
  if(p.bleed>0){
-  C('hp',-p.bleed*(p.press?.14:1));
-  p.bleed=max(0,p.bleed-dt*.006);
+  const drain=p.bleedMinor*(p.press?.15:.65)+p.bleedSerious*(p.press?.55:1.35);
+  C('hp',-drain);
+  // Minor wounds clot & stop naturally on their own; serious wounds NEVER clot passively!
+  if(p.bleedMinor>0){
+   const prevMinor=p.bleedMinor;
+   p.bleedMinor=max(0,p.bleedMinor-dt*(p.sinceHit>0?.018:.048));
+   syncBleed(p);
+   if(prevMinor>0&&p.bleedMinor===0&&p.bleedSerious===0)say('Мелкое кровотечение остановилось само',1.8)
+  }
   p.lastDrop=p.time;
   if(p.hp<=0){knockOut();return}
  }else if(safezone||seen===0&&p.time-p.lastDrop>28){
   C('hp',safezone?1.85:p.hunger>80||p.thirst>80?.018:.147);
-
  }
  if(p.press>0){
   p.press=max(0,p.press-dt);
-  if(!p.press){p.bleed=0;say('Кровотечение остановлено')}
+  if(!p.press){
+   if(p.bleedMinor>0){
+    p.bleedMinor=0;syncBleed(p);
+    say(p.bleedSerious>0?'Мелкая рана закрыта · для серьёзной нужен бинт':'Мелкое кровотечение остановлено',2.2)
+   }else if(p.bleedSerious>0){
+    say('Серьёзная рана не остановилась — нужен бинт',2.4)
+   }
+  }
  }
  if(p.hp<38||p.panic>32){if(beat<=0){beat=.7;fx(77,.29,.45,true);fx(62,.23,.31,true,.21)}}
 }
 function tickPlayer(){
  p.sinceHit=max(0,p.sinceHit-dt);p.cooldown=max(0,p.cooldown-dt);p.aid=max(0,p.aid-dt);
+ if(goneLegs(p)&&p.stance!==2){p.stance=2;p.aim=false;buttons()}
  if(p.flee>0){
   p.vx=p.vz=0;flee();p.running=!goneLegs(p);p.strafe=0;p.forward=1;
   p.flinch=max(0,p.flinch-dt);p.alert=max(0,p.alert-dt);p.kick=max(0,p.kick-dt*5);
@@ -490,7 +555,7 @@ function tickPlayer(){
  else if(amount>.11||p.swing||p.dodge||p.vault)p.facing=turn(p.facing+turn(p.yaw-p.facing)*min(1,dt*12));
  p.running=!!run;p.strafe=amount>.05?dx/min(1,amount):0;p.forward=amount>.05?dz/min(1,amount):1;
  let speed=mudDrag(p)*[run?3.91:2.41,1.48,.82][p.stance]*(1-p.injury[4]*.49)*(1-p.cold*.0024-p.pain*.0016-p.hunger*.001)*(p.aim?.62:1);
- if(goneLegs(p))speed*=p.stance===2?(goneArms(p)===3?.43:goneArms(p)?.69:.95):.81;
+ if(goneLegs(p))speed*=(goneArms(p)===3?.45:goneArms(p)?.72:.95);
  if(p.dodge>0){dx=p.dodgeDir*.75;dz=-.52;speed=4.2}
  if(p.vault>0)dz=1;
  let x=(dx*cos(p.yaw)+dz*sin(p.yaw))*speed*dt,z=(dx*sin(p.yaw)-dz*cos(p.yaw))*speed*dt;

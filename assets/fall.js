@@ -205,7 +205,7 @@ function feedPool(x,z,u,amount,y=0){
  const n=poolN;
  let g=pools.find(t=>t.u===u&&abs(t.y-y)<1&&hypot(t.x-x,t.z-z)<.56);
  if(!g){
-  if(pools.length>=10){
+  if(pools.length>=18){
    let old=pools.shift();
    if(old)old.sleep=true
   }
@@ -282,10 +282,17 @@ function wallTrace(drop,pos){
   let m=runs.shift();m.spot.removeFromParent();m.spot.material.dispose();m.streak.material.dispose()
  }
 }
-function dropAt(pos,u,hard,drip=false){
- if(droplets.length>=140)return;
- let v=drip?V(ran(-.1,.1),-.56,ran(-.1,.1)):V(ran(-2.2,2.2),ran(-.58,2.25),ran(-2.2,2.2)).multiplyScalar(hard?1.32:.78);
- droplets.push({u,pos:pos.clone(),velocity:v,scale:drip?.0095:ran(.004,.016),drip,t:1.55})
+function dropAt(pos,u,hard,drip=false,arterial=false){
+ if(droplets.length>=320)return;
+ let v=arterial?V(ran(-3.1,3.1),ran(.45,3.25),ran(-3.1,3.1)).multiplyScalar(hard?1.38:.96)
+  :drip?V(ran(-.14,.14),-.58,ran(-.14,.14))
+  :V(ran(-2.2,2.2),ran(-.58,2.25),ran(-2.2,2.2)).multiplyScalar(hard?1.35:.78);
+ const sc=arterial?ran(.011,.025):drip?.0105:ran(.005,.017);
+ droplets.push({u,pos:pos.clone(),velocity:v,scale:sc,drip,arterial,t:arterial?1.95:1.55})
+}
+function bloodBurst(pos,u,count=36,arterial=true){
+ if(prefs.less||!pos)return;
+ for(let j=0;j<count;j++)dropAt(pos,u,true,false,arterial)
 }
 function wound(a,i,hard,exact=null){
  let f=a===p?player:a.model;
@@ -314,7 +321,10 @@ function wound(a,i,hard,exact=null){
  f.root.updateMatrixWorld(true);
  let center=bleedPos(a,f);
  if(!center||center.distanceTo(facePoint(a))>2)center=facePoint(a,.92);
- for(let j=0;j<(hard?28:13);j++)dropAt(center,a.under||0,hard);
+ const h0=a.holes?.[0],isSer=!!(h0&&(h0.deep||h0.open||h0.evisc||h0.fractured||h0.edge));
+ const burstN=isSer?(h0.open||h0.edge?52:38):(hard?24:11);
+ for(let j=0;j<burstN;j++)dropAt(center,a.under||0,hard||isSer,false,isSer);
+ if(isSer)feedPool(a.x,a.z,a.under||0,h0.open||h0.edge?.55:.28,a.y);
  f.drip=0
 }
 function bleedPos(a,f){
@@ -344,12 +354,35 @@ function physicsTick(){
    if(!f.rag)startRag(a,f);
    ragStep(a,f);syncBodyPosition(a,f.rag)
   }
-  if(a.captive||prefs.less||!a.holes?.length||!(a.bleed>0))continue;
+  const ser=a.bleedSerious||0,minB=a.bleedMinor||0,totB=a.bleed||0;
+  if(a.captive||prefs.less||!a.holes?.length||!(totB>0))continue;
+  // Heavy continuous dark-crimson blood drag trail when crawling with serious wounds or bisected
+  const crawlingBleed=(a.stance===2||!!(a.loss&bodyBits))&&(ser>0||!!(a.loss&bodyBits));
+  if(crawlingBleed&&a.hp>0&&dist(a,p)<26){
+   const lx=f.lastTrailX,lz=f.lastTrailZ;
+   if(lx==null||hypot(a.x-lx,a.z-lz)>=.18){
+    f.lastTrailX=a.x;f.lastTrailZ=a.z;
+    const trSize=ran(.34,.62)*(a.loss&bodyBits?1.25:1);
+    stain(a.x+ran(-.06,.06),a.z+ran(-.06,.06),trSize,a.under||0,false,a.y);
+    feedPool(a.x,a.z,a.under||0,(a.loss&bodyBits)?.36:.24,a.y)
+   }
+  }
   f.drip=(f.drip||0)-dt;
-  if(f.drip<=0&&dist(a,p)<19){
-   f.drip=a.hp>0?clamp(.24-a.bleed*.24,.08,.28):.113;
-   f.root.updateMatrixWorld(true);const o=bloodFlow(a,f);
-   if(o)dropAt(o,a.under||0,false,true)
+  if(f.drip<=0&&dist(a,p)<22){
+   f.root.updateMatrixWorld(true);const o=bloodFlow(a,f)||bleedPos(a,f);
+   if(ser>0){
+    // Pulsing arterial spurts for serious wounds
+    const pulse=.5+.5*sin(now*(7.6+ser*1.3));
+    f.drip=a.hp>0?clamp(.115-ser*.019,.036,.115):.08;
+    if(o){
+     const jets=pulse>.62?Math.min(6,2+Math.floor(ser*1.2)):Math.min(3,1+Math.floor(ser*.6));
+     for(let j=0;j<jets;j++)dropAt(o,a.under||0,pulse>.62,j===0&&pulse<=.62,pulse>.52||j>0);
+     if(pulse>.74)feedPool(o.x,o.z,a.under||0,.14+.06*ser,a.y)
+    }
+   }else{
+    f.drip=a.hp>0?clamp(.34-minB*.16,.13,.36):.14;
+    if(o)dropAt(o,a.under||0,false,true,false)
+   }
   }
  }
  const counts=[0,0];
@@ -362,18 +395,21 @@ function physicsTick(){
    if(!prefs.less){
     let contact=pos.lerp(next,t);
     if(t<1&&contact.y>base+.022)wallTrace(d,contact);
-    else if(d.drip)feedPool(contact.x,contact.z,u,.077,base);
-    else stain(contact.x,contact.z,scale*ran(6,19),u,false,base)
+    else if(d.arterial){
+     stain(contact.x,contact.z,scale*ran(14,32),u,false,base);
+     feedPool(contact.x,contact.z,u,.16,base)
+    }else if(d.drip)feedPool(contact.x,contact.z,u,.085,base);
+    else stain(contact.x,contact.z,scale*ran(7,20),u,false,base)
    }
    droplets.splice(i,1);continue
   }
   pos.copy(next);
   if(!dropsMesh[u]){
-   let m=new T.InstancedMesh(ball,new T.MeshPhongMaterial({color:0x870916,shininess:68,specular:0x5d2528}),140);
+   let m=new T.InstancedMesh(ball,new T.MeshPhongMaterial({color:0x74060f,shininess:72,specular:0x581f22}),320);
    m.frustumCulled=false;(u?cellar:city).add(m);dropsMesh[u]=m
   }
   mat4.compose(pos,poseDir(ey,v),V(scale,scale*clamp(v.length()*.86,1,6),scale));
-  if(counts[u]<140)dropsMesh[u].setMatrixAt(counts[u]++,mat4)
+  if(counts[u]<320)dropsMesh[u].setMatrixAt(counts[u]++,mat4)
  }
  dropsMesh.forEach((m,u)=>{m.count=counts[u];m.instanceMatrix.needsUpdate=true});
  for(let o of runs){

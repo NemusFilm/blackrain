@@ -48,12 +48,12 @@ function advanceGait(a,f,d){
  const hurt=a.injury?.[4]||0;
  g.effort=mix(g.effort,clamp(run+(a.fear||0)*.007+(a.pain||0)*.005),1-Math.exp(-d*(run?2.3:.56)));
  g.breath+=d*(1.9+g.effort*3.1);
- if(a.stance===2||a.vault>0||a.v>0||a.y>.08&&a.v<0){
+ // v0.12: no one-legged hopping — any leg loss uses prone crawling
+ if(a.stance===2||goneLegs(a)||a.vault>0||a.v>0||a.y>.08&&a.v<0){
   g.air=true;g.asleep=true;g.active=0;
   for(let foot of g.feet)foot.planted=false;
   return
  }
- if(goneLegs(a)){supportStep(a,f,d,yaw,vx,vz);return}
  if(g.air){
   const before=g;g=prepareStep(a,f);g.impactV=before.speed*.18+.78;
   g.breath=before.breath;g.effort=before.effort;

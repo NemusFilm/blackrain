@@ -105,7 +105,14 @@ function ui(){
  $('ammo').style.setProperty('--progress',p.reload?((1-p.reload)*100).toFixed(1)+'%':'0%');
  if($('ammo').dataset.a!==ammo){$('ammo').innerHTML=ammo;$('ammo').dataset.a=ammo}
  $('ammo').classList.toggle('empty',!p.round&&!p.hands);
- $('aid').hidden=!!p.out||!p.bleed&&!p.press;text('aid',p.press?'ПРИЖАТИЕ · '+Math.ceil(p.press):'ПРИЖАТЬ РАНУ');
+ syncBleed(p);
+ const canUseHand=goneArms(p)!==3;
+ $('aid').hidden=!!p.out||!canUseHand||(!p.bleed&&!p.press);
+ text('aid',p.press?'ПРИЖАТИЕ · '+Math.ceil(p.press):p.bleedMinor>0?'ПРИЖАТЬ РАНУ':'ПРИЖАТЬ (НУЖЕН БИНТ)');
+ const showBandage=!p.out&&canUseHand&&(p.bleedSerious>0||(p.bleed>0&&p.bandage>0));
+ $('bandageBtn').hidden=!showBandage;
+ $('bandageBtn').classList.toggle('empty',!p.bandage);
+ text('bandageBtn',p.bandage?'ПЕРЕВЯЗАТЬ · БИНТ ('+p.bandage+')':'НУЖЕН БИНТ (0)');
  let a=nearby();
  text('use',a?{gun:'ПОДНЯТЬ ВИНТОВКУ',evac:'ЭВАКУИРОВАТЬСЯ',home:a.id===p.home?'СОГРЕТЬСЯ':'ОБОСНОВАТЬСЯ',beacon:'ВКЛЮЧИТЬ МАЯК',shaft:'В КОЛЛЕКТОР',ladder:'НА УЛИЦУ',loot:'ВЗЯТЬ ПРИПАСЫ',drop:'ВЗЯТЬ БИНТ'}[a.kind]:'');
  $('blackout').hidden=!readyToRise()&&!p.captive;
@@ -118,11 +125,11 @@ function ui(){
  $('aim').hidden=$('ammo').hidden=!!(p.lostGun||goneArms(p));
  $('jump').hidden=!!p.loss;$('dodge').hidden=!!goneLegs(p);
  $('hands').hidden=goneArms(p)===3;
- $('stance').hidden=goneLegs(p)===12;
- if(goneArms(p)===3)$('aid').hidden=true;
+ $('stance').hidden=!!goneLegs(p);
+ if(goneArms(p)===3){$('aid').hidden=true;$('bandageBtn').hidden=true}
  if(p.out){
   text('injuryText',p.captive?p.captive.phase==='carry'?'В плену · Итан обезоружен':'Удерживайте кнопку или нажимайте несколько раз':vital(p)?lossName(p)+' · раны сохранятся':p.duty?.id?p.duty.kind==='take'?'Патруль приближается':'Опасность · стрелок рядом':p.lostGun?'Винтовка выпала · отметка на карте':p.loss?lossName(p):'Тяжёлое ранение');
-  text('skip',vital(p)?'СРАСТИСЬ':goneLegs(p)===12?'ПОЛЗТИ':'ВСТАТЬ')
+  text('skip',vital(p)?'СРАСТИСЬ':goneLegs(p)?'ПОЛЗТИ':'ВСТАТЬ')
  }
 }
 $('breakFree').onpointerdown=e=>{
@@ -211,7 +218,7 @@ for(let ev of ['pointercancel','pointerup'])window.addEventListener(ev,e=>{
  }
  touches.delete(e.pointerId)
 });
-const actions={fire,aim:toggleAim,punch:melee,dodge,stance,view:toggleView,hands:toggleHands,aid:pressWound,jump:vault,use:doUse,skip:awake,restore:recoverBody,regrow:recoverBody};
+const actions={fire,aim:toggleAim,punch:melee,dodge,stance,view:toggleView,hands:toggleHands,aid:pressWound,bandageBtn:quickBandage,jump:vault,use:doUse,skip:awake,restore:recoverBody,regrow:recoverBody};
 for(let k in actions)$(k).onpointerdown=e=>{e.preventDefault();if(playing&&(!p.flee||k==='view'))actions[k]()};
 $('ammo').onpointerdown=e=>{
  e.preventDefault();
@@ -330,7 +337,7 @@ window.onkeydown=e=>{
  if(!playing)return;
  if(p.out&&['Space','KeyE'].includes(e.code)){if(p.captive){pulling=true;struggle()}else awake();return}
  if(p.flee&&!['KeyV','KeyM','KeyI'].includes(e.code))return;keys[e.code]=true;
- let f={KeyG:recoverBody,KeyZ:zoomFace,KeyV:toggleView,KeyC:stance,KeyQ:dodge,KeyE:doUse,KeyB:pressWound,KeyR:reload,KeyF:melee,KeyH:toggleHands,KeyM:pauseGame,KeyI:()=>panel('health'),Space:vault,KeyX:toggleAim,Enter:fire}[e.code];
+ let f={KeyG:recoverBody,KeyZ:zoomFace,KeyV:toggleView,KeyC:stance,KeyQ:dodge,KeyE:doUse,KeyB:pressWound,KeyT:quickBandage,KeyR:reload,KeyF:melee,KeyH:toggleHands,KeyM:pauseGame,KeyI:()=>panel('health'),Space:vault,KeyX:toggleAim,Enter:fire}[e.code];
  if(f)f()
 };
 window.onkeyup=e=>{delete keys[e.code];if(['KeyE','Space'].includes(e.code))pulling=false};

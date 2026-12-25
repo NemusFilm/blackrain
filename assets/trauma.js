@@ -60,7 +60,7 @@ function recoverBody(){
  if(p.out)awake();
  p.loss=p.lastLoss=p.trauma=p.burns=p.burn=p.heat=p.pierced=p.shots=0;
  p.brush=[0,0,0];p.injury=[0,0,0,0,0];if(typeof resetAnatomyState==='function')resetAnatomyState(p);else p.limbHits={};p.holes=[];if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}
- p.bleed=p.blood=p.pain=p.flinch=p.sinceHit=p.alert=p.press=p.panic=p.flee=0;
+ p.bleed=p.bleedMinor=p.bleedSerious=p.blood=p.pain=p.flinch=p.sinceHit=p.alert=p.press=p.panic=p.flee=0;
  p.hp=100;p.guard=max(p.guard,2);p.cooldown=max(8,p.cooldown);
  if(p.returnRifle&&!p.lostGun){p.hands=false;p.knife=false}
  p.returnRifle=false;p.attack='';p.swing=p.dodge=0;player.drip=0;
@@ -129,15 +129,17 @@ function shockWave(origin){
     const e3=q.x<0?'flank_l':'flank_r';
     wound(a,2,true,{x:q.x<0?-.115:.115,y:1.01,z:-.02,bone:1,deep:true,open:true,evisc:e3,fractured:true});
    }
-   a.bleed=min(3.5,(a.bleed||0)+.34)
+   if(typeof addBleed==='function')addBleed(a,0,1.25);else a.bleed=min(5,(a.bleed||0)+1.25)
   }
   if(!before&&a.hp>0){
-   // Strong concussive hits knock the body down even when an earlier
-   // get-up still protects against ordinary gunfire.
    if(force>=.38&&a===p)p.guard=0;
    hit(a,2,force*122);
    if(force>=.38&&a.hp>0){
-    if(a===p)knockOut();else kill(a)
+    if(a===p){
+     if(vital(p))knockOut();
+     else if(goneLegs(p)){p.stance=2;p.aim=false;buttons()}
+     else knockOut()
+    }else kill(a)
    }
   }
   if(f.rag){
@@ -216,12 +218,21 @@ function supportStep(a,f,d,yaw,vx,vz){
 }
 function injuryGrip(a,s,r,grip,walk,flat,strike){
  const missing=goneArms(a)&(s<0?1:2),leg=goneLegs(a),hurt=goneArms(a);
- if(flat>.25&&leg){
-  const phase=a.step*3.5+(s<0?PI:0);
-  const reach=sin(phase)*walk,up=max(0,cos(phase))*walk;
-  grip.lerp(V(s*(.195+.041*up),.082+.10*up,-.53-.167*reach),flat);
- }else if(leg&&!hurt&&!a.aim&&!a.reload&&!strike&&a.hands){
-  grip.lerp(r[2].position.clone().add(V(.36*s,-.19+.13*walk*sin(a.step*2),-.18)),.83)
+ const oneArm=hurt>0&&hurt<3;
+ const cPhase=a.step*2.8+(oneArm?0:(s<0?PI:0));
+ if(flat>.25){
+  if(missing){
+   // Arm stump rocks forward & pushes against ground in anti-phase to help propel crawl
+   const stumpPh=a.step*2.8+(s<0?PI:0);
+   const reach=sin(stumpPh)*walk,up=max(0,cos(stumpPh))*walk;
+   grip.lerp(V(s*(.20+.05*up),.055+.07*up,-.34-.13*reach),flat);
+   return
+  }
+  const reach=sin(cPhase)*walk,up=max(0,cos(cPhase))*walk;
+  const reachZ=oneArm?(-.48-.22*reach):(-.48-.18*reach);
+  const handX=oneArm?(s*(.155+.055*up)):(s*(.21+.05*up));
+  grip.lerp(V(handX,.062+.095*up,reachZ),flat);
+  return
  }
  if(missing){
   grip.copy(r[1].position).add(V(s*.134,.018+.03*sin(now*2.4),-.20-.04*walk))

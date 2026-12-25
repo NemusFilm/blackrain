@@ -25,7 +25,9 @@ const byFlag=Object.fromEntries(regions.map(z=>[z.flag,z]));
 const limbs=[1,2,4,8].map(n=>byFlag[n]),headBits=12288,bodyBits=245760;
 const goneArms=a=>((a.loss||0)|a.loss>>4|a.loss>>8)&3;
 const goneLegs=a=>a.loss&bodyBits?12:((a.loss||0)|a.loss>>4|a.loss>>8)&12;
-const vital=a=>!!(a.loss&(headBits|bodyBits));
+// v0.12 play-on rule: bisection is playable! Forced reattachment ONLY if head/neck is severed,
+// OR if all limbs are gone (both arms AND both legs/lower body).
+const vital=a=>!!(a.loss&headBits)||(goneArms(a)===3&&goneLegs(a)===12);
 const limbChain=(a,b)=>a.group===b.group&&a.side===b.side;
 const missing=(a,z)=>!!(z.group==='leg'&&a.loss&bodyBits)||regions.some(b=>a.loss&b.flag&&limbChain(z,b)&&b.rank>=z.rank);
 const lossName=a=>regions.filter(z=>a.loss&z.flag&&!(z.group==='leg'&&a.loss&bodyBits)&&!regions.some(b=>a.loss&b.flag&&limbChain(z,b)&&b.rank>z.rank)).map(z=>z.label).join(' · ');
@@ -319,9 +321,18 @@ function loseLimb(a,l,origin){
  if(f.rag)updateRagMask(f);
  for(const z of ANATOMY_ZONES)if(z.regFlag===l.flag){const st=getZoneState(a,z);st.severed=true;st.fractured=true;st.hp=0}
  const j=l.core?(l.group==='head'?0:l.rank>=3?1:2):l.arm?3:4;
- a.injury[j]=1;a.bleed=min(3.5,(a.bleed||0)+.66);
+ a.injury[j]=1;
+ const seriousAdd=l.core?1.85:l.rank>=2?1.25:.85;
+ if(typeof addBleed==='function')addBleed(a,0,seriousAdd);
+ else a.bleed=min(5,(a.bleed||0)+seriousAdd);
  const cut=rest[l.at];
- wound(a,j,true,{bone:l.at,x:cut.x,y:l.level||cut.y,z:cut.z,edge:l.flag});
+ wound(a,j,true,{bone:l.at,x:cut.x,y:l.level||cut.y,z:cut.z,edge:l.flag,deep:true});
+ if(!prefs.less&&typeof bloodBurst==='function'){
+  f.root.updateMatrixWorld(true);
+  const bp=bleedPos(a,f)||facePoint(a,.92);
+  bloodBurst(bp,u,l.core?60:38,true);
+  feedPool(a.x,a.z,u,l.core?1.15:.62,a.y)
+ }
  if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(a,f);
  if(a===p){
   if(l.arm){
@@ -330,6 +341,7 @@ function loseLimb(a,l,origin){
    if(goneArms(p)===3)p.knife=false
   }
   if(l.core){p.duty=null;loseWeapon(true)}
+  if(goneLegs(p)){p.stance=2;p.aim=false}
   p.pain=max(80,p.pain);p.panic=max(38,p.panic);
   p.dodge=p.vault=p.press=p.swing=0;p.v=0;
   p.lastLoss=l.flag;buttons()
@@ -373,7 +385,10 @@ function localTrauma(a,mark,bullet,bloody,power){
     if(st)st.eviscerated=true
    }
    h.r=max(h.r,h.open?.095:l.core?.072:.048);
-   if(fresh)fragmentTissue(a,f,h)
+   if(fresh){
+    fragmentTissue(a,f,h);
+    if(typeof addBleed==='function')addBleed(a,0,h.open?.95:h.fractured?.65:.45)
+   }
   }
  }
  if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(a,f);
@@ -408,12 +423,20 @@ function blastZones(a,nodes,origin,visible,force){
 // For a core injury the player decides whether to rejoin the body with wounds or fully heal.
 function rejoin(){
  if(!vital(p))return;
- p.loss&=~(headBits|bodyBits);
- for(const l of regions)if(l.core&&p.limbHits)delete p.limbHits[l.flag];
- if(p.zoneState)for(const z of ANATOMY_ZONES)if(z.region.core)delete p.zoneState[z.code];
- for(const h of p.holes||[])if(h.edge&(headBits|bodyBits)){
-  const z=byFlag[h.edge];
-  h.y=z.level-.006;h.z=z.group==='head'?-.066:-.092;h.x=0;h.r=.061;h.rejoined=z.flag;h.edge=0
+ const noLimbs=goneArms(p)===3&&goneLegs(p)===12;
+ if(noLimbs){
+  p.loss=0;
+  if(p.limbHits)p.limbHits={};
+  if(p.zoneState)p.zoneState={};
+  for(const h of p.holes||[])if(h.edge){h.rejoined=h.edge;h.edge=0;h.r=.055}
+ }else{
+  p.loss&=~(headBits|bodyBits);
+  for(const l of regions)if(l.core&&p.limbHits)delete p.limbHits[l.flag];
+  if(p.zoneState)for(const z of ANATOMY_ZONES)if(z.region.core)delete p.zoneState[z.code];
+  for(const h of p.holes||[])if(h.edge&(headBits|bodyBits)){
+   const z=byFlag[h.edge];
+   h.y=z.level-.006;h.z=z.group==='head'?-.066:-.092;h.x=0;h.r=.061;h.rejoined=z.flag;h.edge=0
+  }
  }
  applyLoss(player,p.loss);p.duty=null
 }

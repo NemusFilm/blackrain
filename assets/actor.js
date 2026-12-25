@@ -168,7 +168,8 @@ function animate(a,f){
  const flail=impact*clamp((a.impulseX||0)*cos(faceYaw)+(a.impulseZ||0)*sin(faceYaw),-1,1);
  let shudder=a.flinch||0;
  const footStrike=a.attack==='kick'&&guard?strike:0,grapple=pairPose(a);
- let pelvis=.858-.075*footStrike-.11*grapple-.045*vaulting-.083*f.treat-.098*impact*(a.lastRegion===4?1:0)-.028*f.sob-.283*low-.686*flat+.31*breathe+(stride?stride.bob:-.039*abs(leg));
+ const bisected=!!(a.loss&bodyBits);
+ let pelvis=.858-.075*footStrike-.11*grapple-.045*vaulting-.083*f.treat-.098*impact*(a.lastRegion===4?1:0)-.028*f.sob-.283*low-(bisected?.715:.686)*flat+.31*breathe+(stride?stride.bob:-.039*abs(leg));
  let lean=-.102+.46*footStrike+(hero?-.09:-.39)*grapple+pull-.31*vaulting-.145*f.rush-.3*f.treat-.115*f.sob-.042*hitch-.48*low-1.42*flat-.079*walk+.26*shudder-.17*strike-.0017*hurt-.0014*fear;
  // Coiling precedes an attack. Weight moves forward on impact and settles
  // after the hands recover. A second, delayed wave travels up the back.
@@ -186,13 +187,20 @@ function animate(a,f){
  const sway=(stride?-stride.bank-.34*stride.tilt:0)-flail*.138-(a.injury?.[4]||0)*.118*max(leg,0)-fall+shaking;
  anchor(r[0],V(stride?stride.hip+.031*prep-.024*strike:.023*leg,pelvis,low*.127+.18*flat+(stride ? .053*prep-.082*strike-.123*stride.lean : 0)),rotation(lean*.22-.95*flat,leg*.105+.117*prep-.24*strike,sway*.4+(stride?.tilt||0)));
  if(stride)positionHips(f,a,faceYaw);
- if(!dead&&hero&&a.loss){
-  if(goneLegs(a)&&flat>.3){
+ const crawlPhase=phase*2.8;
+ const oneArmCrawl=flat>.3&&goneArms(a)>0&&goneArms(a)<3;
+ if(!dead&&hero&&(a.loss||flat>.3)){
+  if(flat>.3){
    const pull=walk*flat;
-   r[0].position.y+=pull*.027*sin(7*phase);
-   r[0].position.z+=pull*.071*cos(7*phase);
-   r[0].rotateY(pull*.118*sin(3.5*phase));
-   lean+=.14*flat+.078*pull*cos(7*phase)
+   const surge=oneArmCrawl?sin(crawlPhase):sin(crawlPhase*2);
+   const sideShift=oneArmCrawl?loneHand(a)*(.042*cos(crawlPhase)):(.036*sin(crawlPhase));
+   r[0].position.x+=pull*sideShift;
+   r[0].position.y+=pull*(.024+.012*oneArmCrawl)*max(0,surge);
+   r[0].position.z+=pull*(.074+.028*oneArmCrawl)*cos(oneArmCrawl?crawlPhase:crawlPhase*2);
+   r[0].rotateY(pull*(oneArmCrawl?.17*loneHand(a)*sin(crawlPhase):.135*sin(crawlPhase)));
+   r[0].rotateZ(pull*(.075*sin(crawlPhase)));
+   if(bisected)r[0].position.y=max(.145,r[0].position.y-.018*flat);
+   lean+=.15*flat+.082*pull*cos(oneArmCrawl?crawlPhase:crawlPhase*2)
   }else if(goneArms(a))lean-=.107*(1-flat)
  }
  follow(r,1,0,rotation(lean*.66-.48*flat,-.042*leg,sway*.84));
@@ -204,7 +212,8 @@ function animate(a,f){
  let scan=hero?(stress?.43*sin(now*5.2):abs(look)<1.9?-look*.48*clamp((1.9-abs(look))*2.2):0):a.pause>0?.66*sin(now*1.42):0;
  let jitter=fear*.0013*sin(now*3.1)+shaking;
  let nod=hero?(a.pitch*.28-.0021*hurt+.04*shudder+.62*pull-.15*f.treat):0;
- r[4].quaternion.copy(rotation(nod-.07*flat+.06*sin(now*1.6)*walk+breathe,scan+jitter-(stride?.turn||0)*.042,sway*.52+.039*sin(now*1.23)));
+ const crawlLook=flat>.3?(.21+.06*walk)*flat:0;
+ r[4].quaternion.copy(rotation(nod+crawlLook-.05*flat+.05*sin(now*1.6)*walk+breathe,scan+jitter-(stride?.turn||0)*.042,sway*.52+.039*sin(now*1.23)));
  if(hero)emote(a,f);
  if(hero&&!dead&&goneArms(a)&&!a.aim){
   const s=goneArms(a)===1?-1:1;
@@ -239,8 +248,11 @@ function animate(a,f){
   const s=side?1:-1,i=side?11:5,h=i+3,step=s*cos(phase)*walk;
   follow(r,i,0);
   let heel=max(0,step)*(.118-.04*low)+.008;
+  const crawlLegPh=crawlPhase+(s<0?0:PI);
+  const crawlLegPush=sin(crawlLegPh)*walk,crawlLegLift=max(0,cos(crawlLegPh))*walk;
   let boot=V(s*(.122+.036*flat-.027*low),.073+heel,-.25*leg*s+.107*s*low);
-  boot.lerp(V(.19*s,.127+.07*max(0,step),.919+.09*leg*s),flat);
+  // Active crawl push for any intact leg: knee flares outward, foot plants & pushes back, toes aligned naturally
+  boot.lerp(V(s*(.21+.075*crawlLegLift),.078+.052*crawlLegLift,.86-.19*crawlLegPush),flat);
   boot.x+=s*leg*(a.strafe||0)*.19;
   boot.z=boot.z*(1-flat)*((a.forward??1)+.14*f.rush)+boot.z*flat;
   boot.y+=.045*f.rush*max(0,step);
@@ -256,8 +268,11 @@ function animate(a,f){
    r[i+2].quaternion.copy(rotation(-.53*max(0,step)-.68*flat,-s*.091,0))
   }
   if(hero&&!dead&&(goneLegs(a)&(4<<side))){
+   // Leg stump actively rocks forward & pushes against the ground during crawl
+   const stumpPh=crawlPhase+(s<0?0:PI);
+   const stumpPush=sin(stumpPh)*walk,stumpLift=max(0,cos(stumpPh))*walk;
    const knee=V(s*.127,-.32,-.214-.087*walk*sin(phase*2));
-   knee.lerp(V(s*.14,-.074,.373),flat);
+   knee.lerp(V(s*(.17+.065*stumpLift),-.095-.055*max(0,-stumpPush)+.048*stumpLift,.35-.14*stumpPush),flat);
    r[i+1].position.copy(r[i].position).addScaledVector(knee.normalize(),boneScale(i,i+1));
    aimLimb(r,i,i+1);r[i+1].quaternion.copy(r[i].quaternion);follow(r,i+2,i+1)
   }
