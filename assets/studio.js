@@ -31,6 +31,7 @@ function prepareReview(){
 }
 function drawReviewRig(){
  jointLines.visible=jointDots.visible=rigView;
+ if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(poseSample,standIn,rigView);
  if(!rigView)return;
  const b=standIn.arm.bones,L=jointLines.geometry.attributes.position,P=jointDots.geometry.attributes.position;
  const v=V(),w=V();
@@ -97,7 +98,8 @@ function reviewUI(){
   const h=examMarks[examIndex],l=h&&(byFlag[h.edge||h.rejoined]||zoneAt(h));
   $('faceTitle').textContent='ИТАН   /   ОСМОТР';
   $('moodView').dataset.mood='';
-  $('moodView').textContent=h?l.label.toUpperCase()+(h.edge?' · ПОТЕРЯ':h.rejoined?' · ШРАМ':h.deep?' · ГЛУБОКАЯ РАНА':''):examMarks.length===1?'НЕТ РАН':'ОБЩИЙ ВИД';
+  const zName=h?.zoneLabel||l?.label||'';
+  $('moodView').textContent=h?zName.toUpperCase()+(h.edge?' · ПОТЕРЯ':h.evisc?' · ПОТРОШЕНИЕ':h.fractured?' · ПЕРЕЛОМ':h.rejoined?' · ШРАМ':h.deep?' · ГЛУБОКАЯ РАНА':''):examMarks.length===1?'НЕТ РАН':'ОБЩИЙ ВИД';
   $('moodN').textContent=String(examIndex+1).padStart(2,'0')+' / '+String(examMarks.length).padStart(2,'0')
  }else if(movementView){
   $('moodView').textContent=moves[moveIndex];$('moodView').dataset.mood='';

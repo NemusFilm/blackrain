@@ -1,0 +1,349 @@
+'use strict';
+// Internal 3D anatomical skeleton, fractured/shattered bone stumps, and flying bone splinters.
+// Shared geometries & materials keep GPU overhead minimal (60 FPS target on mobile WebView).
+let skelRes=null;
+function initSkelRes(){
+ if(skelRes)return skelRes;
+ const boneMat=new T.MeshPhongMaterial({color:0xd8ccb4,specular:0x554c3e,shininess:38});
+ const bloodyBoneMat=new T.MeshPhongMaterial({color:0xb89682,specular:0x663632,shininess:46});
+ const fractureMat=new T.MeshPhongMaterial({color:0xe8dec8,specular:0x775e50,shininess:52});
+ const marrowMat=new T.MeshPhongMaterial({color:0x4a0b0b,specular:0x7a2a2a,shininess:64});
+ const cyl=new T.CylinderGeometry(1,1,1,8,1);
+ const cyl6=new T.CylinderGeometry(.75,1.15,1,6,1);
+ const cone=new T.ConeGeometry(1,1,5,1);
+ const sph=new T.SphereGeometry(1,8,6);
+ const box=new T.BoxGeometry(1,1,1);
+ const shardGeo=new T.ConeGeometry(.0055,.034,4,1);
+ shardGeo.scale(1,1,.45);
+ skelRes={boneMat,bloodyBoneMat,fractureMat,marrowMat,cyl,cyl6,cone,sph,box,shardGeo};
+ return skelRes
+}
+function skelMesh(parent,geo,mat,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){
+ const m=new T.Mesh(geo,mat);
+ m.position.set(x,y,z);m.scale.set(sx,sy,sz);
+ if(rx||ry||rz)m.rotation.set(rx,ry,rz);
+ m.userData.borrowed=true;
+ parent.add(m);
+ return m
+}
+// Build a curved anatomical rib arc from spine (+Z) around flank (±X) to sternum (-Z).
+function addRibArc(parent,mat,side,y,rx,rzFront,rzBack,thick,broken=false){
+ const segs=broken?4:6;
+ let prev=null;
+ for(let s=0;s<=segs;s++){
+  const t=s/segs;
+  const ang=t*PI*(broken?.68:.92);
+  const px=side*sin(ang)*rx;
+  const pz=cos(ang)*(cos(ang)>0?rzBack:rzFront);
+  const py=y-sin(ang)*.016-(broken&&s===segs?.012:0);
+  const cur=V(px,py,pz);
+  if(prev){
+   const dir=delta(cur,prev),len=dir.length();
+   const mid=prev.clone().lerp(cur,.5);
+   const m=new T.Mesh(skelRes.cyl,mat);
+   m.position.copy(mid);
+   m.scale.set(thick,len*1.08,thick*.72);
+   m.quaternion.setFromUnitVectors(ey,dir.normalize());
+   m.userData.borrowed=true;
+   parent.add(m)
+  }
+  prev=cur
+ }
+ if(broken&&prev){
+  const tip=new T.Mesh(skelRes.cone,skelRes.fractureMat);
+  tip.position.copy(prev).add(V(side*.008,-.004,-.014));
+  tip.scale.set(thick*1.3,.024,thick*.9);
+  tip.rotation.set(-1.1,0,-side*.45);
+  tip.userData.borrowed=true;
+  parent.add(tip)
+ }
+}
+// Build a long bone aligned along local vector dir with proximal/distal condyles.
+function addLongBone(parent,mat,from,to,radius,twin=false,offsetVec=null){
+ const dir=delta(to,from),len=dir.length();
+ if(len<.005)return;
+ const mid=from.clone().lerp(to,.5);
+ const q=new T.Quaternion().setFromUnitVectors(ey,dir.clone().normalize());
+ const makeShaft=(off,rad)=>{
+  const s=new T.Mesh(skelRes.cyl,mat);
+  s.position.copy(mid).add(off);
+  s.quaternion.copy(q);
+  s.scale.set(rad,len*.92,rad);
+  s.userData.borrowed=true;
+  parent.add(s);
+  for(const end of [from,to]){
+   const c=new T.Mesh(skelRes.sph,mat);
+   c.position.copy(end).add(off);
+   c.scale.set(rad*1.55,rad*1.35,rad*1.55);
+   c.userData.borrowed=true;
+   parent.add(c)
+  }
+ };
+ if(twin){
+  const o=offsetVec||V(radius*.95,0,0);
+  makeShaft(o,radius*.78);
+  makeShaft(o.clone().negate(),radius*.62)
+ }else{
+  makeShaft(V(),radius)
+ }
+}
+// Add jagged shattered splinters inside a bone group (shown when that bone is fractured).
+function addFractureSplinters(parent,center,axis,radius){
+ const g=new T.Group();
+ g.position.copy(center);
+ if(axis&&axis.lengthSq()>.001)g.quaternion.setFromUnitVectors(ey,axis.clone().normalize());
+ skelMesh(g,skelRes.sph,skelRes.marrowMat,0,0,0,radius*1.3,radius*.9,radius*1.3);
+ for(let i=0;i<5;i++){
+  const ang=i*TAU/5+.25;
+  const tilt=.32+(i%2)*.26;
+  const len=.022+(i%3)*.009;
+  const sp=new T.Mesh(skelRes.cone,skelRes.fractureMat);
+  sp.position.set(cos(ang)*radius*.65,(i%2?1:-1)*.008,sin(ang)*radius*.65);
+  sp.scale.set(radius*.48,len,radius*.34);
+  sp.rotation.set(sin(ang)*tilt,ang,-cos(ang)*tilt);
+  sp.userData.borrowed=true;
+  g.add(sp)
+ }
+ g.visible=false;
+ parent.add(g);
+ return g
+}
+// Build the complete internal 3D skeleton attached to f.r[0..16] (follows both animation & ragdoll).
+function buildInternalSkeleton(f){
+ const R=initSkelRes();
+ const parts={},fractures={},boneRegion={};
+ const makePart=(key,parentBone,regFlag)=>{
+  const g=new T.Group();
+  g.visible=false;
+  g.userData.skelKey=key;
+  parentBone.add(g);
+  parts[key]=g;
+  boneRegion[key]=regFlag||0;
+  return g
+ };
+
+ // 1. SKULL & JAW on r[4]
+ const skull=makePart('skull',f.r[4],4096);
+ skelMesh(skull,R.sph,R.boneMat,0,.042,.004,.064,.076,.074);
+ skelMesh(skull,R.box,R.boneMat,0,.008,-.046,.082,.024,.032);
+ skelMesh(skull,R.sph,R.marrowMat,-.022,.015,-.056,.016,.014,.014);
+ skelMesh(skull,R.sph,R.marrowMat,.022,.015,-.056,.016,.014,.014);
+ skelMesh(skull,R.box,R.boneMat,0,-.016,-.052,.048,.024,.028);
+ fractures.skull=addFractureSplinters(skull,V(0,.03,-.045),V(0,0,-1),.018);
+
+ const jaw=makePart('jaw',f.r[4],4096);
+ skelMesh(jaw,R.box,R.boneMat,0,-.046,-.042,.054,.022,.034);
+ skelMesh(jaw,R.cyl,R.boneMat,-.036,-.026,-.022,.01,.048,.012,.35,0,-.18);
+ skelMesh(jaw,R.cyl,R.boneMat,.036,-.026,-.022,.01,.048,.012,.35,0,.18);
+ fractures.jaw=addFractureSplinters(jaw,V(0,-.045,-.048),V(1,0,0),.013);
+
+ // 2. CERVICAL SPINE on r[3]
+ const spineC=makePart('spine_cervical',f.r[3],8192);
+ for(let i=0;i<5;i++){
+  const y=-.015+i*.026;
+  skelMesh(spineC,R.cyl,R.boneMat,0,y,.014,.018,.019,.018);
+  skelMesh(spineC,R.box,R.boneMat,0,y,.030,.008,.012,.018)
+ }
+ fractures.spine_cervical=addFractureSplinters(spineC,V(0,.04,.012),ey,.015);
+
+ // 3. THORACIC SPINE, STERNUM, RIBCAGE (L & R), CLAVICLES on r[2]
+ const spineT=makePart('spine_thoracic',f.r[2],131072);
+ for(let i=0;i<7;i++){
+  const y=-.09+i*.038;
+  skelMesh(spineT,R.cyl,R.boneMat,0,y,.052,.021,.028,.020);
+  skelMesh(spineT,R.box,R.boneMat,0,y,.072,.010,.018,.022,-.35,0,0)
+ }
+ fractures.spine_thoracic=addFractureSplinters(spineT,V(0,.02,.054),ey,.019);
+
+ const sternum=makePart('sternum',f.r[2],131072);
+ skelMesh(sternum,R.box,R.boneMat,0,.055,-.086,.038,.048,.014,.12,0,0);
+ skelMesh(sternum,R.box,R.boneMat,0,-.018,-.090,.030,.098,.013,-.04,0,0);
+ skelMesh(sternum,R.cone,R.boneMat,0,-.082,-.086,.015,.028,.010,PI,0,0);
+ fractures.sternum=addFractureSplinters(sternum,V(0,-.005,-.094),V(0,0,-1),.020);
+
+ for(let s of [-1,1]){
+  const tag=s<0?'l':'r';
+  const ribs=makePart('ribcage_'+tag,f.r[2],65536);
+  const ys=[.118,.084,.048,.012,-.024,-.060,-.094];
+  const rxs=[.096,.112,.122,.124,.118,.108,.096];
+  const rzf=[.074,.086,.094,.094,.088,.080,.070];
+  for(let k=0;k<ys.length;k++){
+   addRibArc(ribs,R.boneMat,s,ys[k],rxs[k],rzf[k],.064,.0068,false)
+  }
+  const fracG=new T.Group();
+  fracG.visible=false;
+  addRibArc(fracG,R.fractureMat,s,.048,.126,.098,.064,.0085,true);
+  addRibArc(fracG,R.fractureMat,s,.012,.128,.098,.064,.0085,true);
+  addRibArc(fracG,R.fractureMat,s,-.024,.122,.094,.064,.0085,true);
+  ribs.add(fracG);
+  fractures['ribcage_'+tag]=fracG;
+
+  const clav=makePart('clavicle_'+tag,f.r[2],131072);
+  addLongBone(clav,R.boneMat,V(s*.022,.148,-.058),V(s*.148,.138,-.018),.0095);
+  fractures['clavicle_'+tag]=addFractureSplinters(clav,V(s*.085,.143,-.038),V(s,0,0),.011)
+ }
+
+ // 4. LUMBAR SPINE on r[1]
+ const spineL=makePart('spine_lumbar',f.r[1],32768);
+ for(let i=0;i<5;i++){
+  const y=-.075+i*.038;
+  skelMesh(spineL,R.cyl,R.boneMat,0,y,.038,.024,.028,.022);
+  skelMesh(spineL,R.box,R.boneMat,0,y,.058,.012,.018,.022);
+  skelMesh(spineL,R.box,R.boneMat,0,y,.038,.064,.009,.010)
+ }
+ fractures.spine_lumbar=addFractureSplinters(spineL,V(0,0,.040),ey,.020);
+
+ // 5. PELVIS / ILIUM / SACRUM on r[0]
+ const pelvis=makePart('pelvis',f.r[0],16384);
+ skelMesh(pelvis,R.box,R.boneMat,0,.01,.040,.064,.078,.026,.18,0,0);
+ skelMesh(pelvis,R.box,R.boneMat,0,-.048,-.046,.056,.024,.020);
+ for(let s of [-1,1]){
+  skelMesh(pelvis,R.sph,R.boneMat,s*.086,.024,.004,.042,.064,.054,0,0,-s*.25);
+  skelMesh(pelvis,R.cyl,R.boneMat,s*.068,-.036,-.024,.014,.076,.014,.4,0,s*.85)
+ }
+ fractures.pelvis=addFractureSplinters(pelvis,V(0,-.02,-.042),V(1,0,0),.020);
+
+ // 6. ARMS & LEGS on r[5..16]
+ for(let i=0;i<2;i++){
+  const s=i?1:-1,tag=i?'r':'l',B=i*6;
+  const humEnd=delta(rest[9+B],rest[8+B]);
+  const hum=makePart('humerus_'+tag,f.r[8+B],256<<i);
+  addLongBone(hum,R.boneMat,V(),humEnd,.0145,false);
+  fractures['humerus_'+tag]=addFractureSplinters(hum,humEnd.clone().multiplyScalar(.5),humEnd,.015);
+
+  const faEnd=delta(rest[10+B],rest[9+B]);
+  const fa=makePart('forearm_'+tag,f.r[9+B],1<<i);
+  addLongBone(fa,R.boneMat,V(),faEnd,.0115,true,V(0,0,.0085));
+  fractures['forearm_'+tag]=addFractureSplinters(fa,faEnd.clone().multiplyScalar(.5),faEnd,.013);
+
+  const hand=makePart('hand_'+tag,f.r[10+B],16<<i);
+  const hDir=faEnd.clone().normalize();
+  for(let fi=-2;fi<=2;fi++){
+   const p0=V(s*.006,fi*.011,-.008);
+   const p1=p0.clone().addScaledVector(hDir,.068-(abs(fi)*.008));
+   addLongBone(hand,R.boneMat,p0,p1,.0042,false)
+  }
+  fractures['hand_'+tag]=addFractureSplinters(hand,hDir.clone().multiplyScalar(.03),hDir,.009);
+
+  const femEnd=delta(rest[6+B],rest[5+B]);
+  const fem=makePart('femur_'+tag,f.r[5+B],1024<<i);
+  addLongBone(fem,R.boneMat,V(),femEnd,.0195,false);
+  skelMesh(fem,R.sph,R.boneMat,femEnd.x,femEnd.y,femEnd.z-.028,.020,.022,.012);
+  fractures['femur_'+tag]=addFractureSplinters(fem,femEnd.clone().multiplyScalar(.5),femEnd,.020);
+
+  const shinEnd=delta(rest[7+B],rest[6+B]);
+  const shin=makePart('tibia_'+tag,f.r[6+B],4<<i);
+  addLongBone(shin,R.boneMat,V(),shinEnd,.0155,true,V(s*.011,0,.004));
+  fractures['tibia_'+tag]=addFractureSplinters(shin,shinEnd.clone().multiplyScalar(.5),shinEnd,.016);
+
+  const foot=makePart('foot_'+tag,f.r[7+B],64<<i);
+  skelMesh(foot,R.sph,R.boneMat,0,-.028,.012,.024,.020,.028);
+  for(let ti=-1;ti<=1;ti++){
+   addLongBone(foot,R.boneMat,V(ti*.014,-.034,-.012),V(ti*.016,-.042,-.108),.0055,false)
+  }
+  fractures['foot_'+tag]=addFractureSplinters(foot,V(0,-.034,-.05),V(0,0,-1),.012)
+ }
+
+ f.skel={parts,fractures,boneRegion,exposed:new Set(),broken:new Set()};
+ return f.skel
+}
+
+// Create a jagged splintered bone stump attached to a cut cap (either on body stump or detached limb).
+function makeBoneStump(parent,radius=.016,length=.058){
+ const R=initSkelRes();
+ const g=new T.Group();
+ skelMesh(g,R.cyl,R.marrowMat,0,length*.18,0,radius*.68,length*.42,radius*.68);
+ skelMesh(g,R.cyl6,R.bloodyBoneMat,0,length*.36,0,radius*.85,length*.72,radius*.85);
+ for(let i=0;i<4;i++){
+  const a=i*TAU/4+.3;
+  const sp=new T.Mesh(R.cone,R.fractureMat);
+  sp.position.set(cos(a)*radius*.48,length*(.62+(i%2)*.18),sin(a)*radius*.48);
+  sp.scale.set(radius*.38,length*(.52+(i%2)*.24),radius*.28);
+  sp.rotation.set(sin(a)*.22,a,-cos(a)*.22);
+  sp.userData.borrowed=true;
+  g.add(sp)
+ }
+ parent.add(g);
+ return g
+}
+
+// Orient a bone stump group cleanly at a cut cap center pointing along outward normal.
+function fitBoneStump(stump,center,normal){
+ stump.position.copy(center);
+ if(normal&&normal.lengthSq()>1e-6){
+  stump.quaternion.setFromUnitVectors(ey,normal.clone().normalize())
+ }
+}
+
+// Spawn flying jagged ivory bone splinters/shards on bone fracture or limb dismemberment.
+function spawnBoneShards(pos,under=0,count=7,impulse=1){
+ if(prefs.less||!pos)return;
+ const R=initSkelRes();
+ const parent=under?cellar:city;
+ const n=prefs.low?min(3,count):count;
+ for(let i=0;i<n;i++){
+  const root=group(parent);
+  root.position.copy(pos).add(V(ran(-.03,.03),ran(-.03,.03),ran(-.03,.03)));
+  const m=new T.Mesh(R.shardGeo,i%3===0?R.bloodyBoneMat:R.fractureMat);
+  m.scale.setScalar(ran(.7,1.45));
+  m.userData.borrowed=true;
+  root.add(m);
+  looseParts.push({
+   root,u:under||0,
+   velocity:V(ran(-2.6,2.6)*impulse,ran(1.1,3.6)*impulse,ran(-2.6,2.6)*impulse),
+   spin:V(ran(-18,18),ran(-18,18),ran(-18,18)),
+   samples:[V()],age:0,life:18,contact:false,small:true,boneShard:true
+  });
+  if(looseParts.length>36)removePart(looseParts.shift())
+ }
+}
+
+// Update internal 3D skeleton visibility & fractured states for actor a / rig f.
+function updateInternalSkeleton(a,f,showAll=false){
+ if(!f?.skel)return;
+ const {parts,fractures,boneRegion,exposed,broken}=f.skel;
+ exposed.clear();broken.clear();
+
+ if(!prefs.less){
+  if(a?.zoneState){
+   for(const [code,st] of Object.entries(a.zoneState)){
+    const z=typeof zonesByCode!=='undefined'?zonesByCode[code]:null;
+    if(!z||!z.boneKey)continue;
+    if(st.fractured||st.eviscerated||st.severed||st.hp<z.maxHp*.55){
+     exposed.add(z.boneKey);
+     if(st.fractured||st.severed||st.hp<z.maxHp*.35)broken.add(z.boneKey)
+    }
+   }
+  }
+  for(const h of a?.holes||[]){
+   if(h.deep||h.open||h.evisc||h.fractured){
+    if(h.boneKey){
+     exposed.add(h.boneKey);
+     if(h.fractured||h.open)broken.add(h.boneKey)
+    }
+    if(h.evisc==='chest_center'){exposed.add('sternum');broken.add('sternum');exposed.add('ribcage_l');exposed.add('ribcage_r')}
+    else if(h.evisc==='chest_l'){exposed.add('ribcage_l');broken.add('ribcage_l')}
+    else if(h.evisc==='chest_r'){exposed.add('ribcage_r');broken.add('ribcage_r')}
+    else if(h.evisc==='flank_l'){exposed.add('ribcage_l');broken.add('ribcage_l')}
+    else if(h.evisc==='flank_r'){exposed.add('ribcage_r');broken.add('ribcage_r')}
+    else if(h.evisc==='upper_back'){exposed.add('spine_thoracic');broken.add('spine_thoracic')}
+    else if(h.evisc==='lower_back'){exposed.add('spine_lumbar');broken.add('spine_lumbar')}
+    else if(h.evisc==='pelvis'){exposed.add('pelvis');broken.add('pelvis')}
+    else if(h.evisc==='throat'){exposed.add('spine_cervical');broken.add('spine_cervical')}
+    else if(h.evisc==='abdomen_upper'||h.evisc==='abdomen_mid'||h.evisc==='abdomen_lower'){exposed.add('spine_lumbar')}
+   }
+  }
+ }
+
+ const bits=f.loss||0;
+ for(const [key,grp] of Object.entries(parts)){
+  const regFlag=boneRegion[key];
+  let isGone=false;
+  if(regFlag&&typeof byFlag!=='undefined'&&byFlag[regFlag]){
+   isGone=missing({loss:bits},byFlag[regFlag])
+  }
+  const vis=!isGone&&(showAll||exposed.has(key));
+  grp.visible=vis;
+  if(fractures[key])fractures[key].visible=vis&&broken.has(key)
+ }
+}

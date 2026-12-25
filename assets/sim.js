@@ -220,7 +220,11 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null){
  a.lastRegion=i;a.flinch=.42;
  if(bloody&&(me||dist(p,a)<2.22))p.blood=clamp((p.blood||0)+(me?.0065:.003)*dmg);
  if(bloody){
-  if(mark&&power>=40)mark={...mark,deep:true,open:i===2&&mark.z<0&&power>=45};
+  if(mark&&power>=38){
+   const az=typeof anatomicalZoneAt==='function'?anatomicalZoneAt(mark):null;
+   const ev=az?.evisc&&(power>=42||i===1||i===2)?az.evisc:null;
+   mark={...mark,deep:true,open:!!ev||(i===2&&mark.z<0&&power>=45),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=44}
+  }
   if(!mark&&!me&&i===1&&p.knife&&power>=40&&dist(p,a)<2.1)
    mark={x:.05,y:1.012,z:-.105,bone:1,deep:true,open:true};
   wound(a,i,dmg>37,mark)

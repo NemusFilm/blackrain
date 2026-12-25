@@ -8,7 +8,10 @@ function surfaceShader(shader){
  shader.fragmentShader='varying vec2 scarShade;\n'+shader.fragmentShader
 }
 function releaseWounds(f){
- for(const m of f.interior||[]){m.removeFromParent();m.geometry.dispose();m.material.dispose()}
+ for(const m of f.interior||[]){
+  m.removeFromParent();
+  m.traverse(c=>{if(c.isMesh&&!c.userData.borrowed){c.geometry.dispose();c.material.dispose()}})
+ }
  f.interior=[];f.trailKey=null;
  const base=f.hero?mainSuit:skinGeo;
  if(f.skin.geometry!==base)f.skin.geometry.dispose();
@@ -25,15 +28,39 @@ function applyLoss(f,flags=0){
  f.loss=flags;f.covered=!!prefs.less;
  releaseWounds(f);
  for(const c of f.caps||[]){c.removeFromParent();c.material.dispose();c.geometry.dispose()}
- f.caps=[];componentVisibility(f);
- if(!flags)return;
+ for(const b of f.capBones||[]){b.removeFromParent()}
+ f.caps=[];f.capBones=[];componentVisibility(f);
+ if(!flags){if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(null,f);return}
  const base=f.hero?mainSuit:skinGeo;
  const {inside,rim}=partition(base,f.hero,flags,false);
  const geo=base.clone();geo.setIndex(inside);f.skin.geometry=geo;
  if(base.attributes.clay)geo.setAttribute('clay',base.attributes.clay);
+ const ctr=V(),nrm=V(),p0=V(),p1=V(),a0=V(),b0=V();
  for(const [flag,edge] of Object.entries(rim)){
-  const cap=makeCap(f.root,edge);cap.userData.region=Number(flag);
-  cap.userData.refresh=()=>cap.userData.fit((i,v)=>f.skin.getVertexPosition(i,v));
+  const regFlag=Number(flag);
+  const reg=byFlag[regFlag];
+  const cap=makeCap(f.root,edge);cap.userData.region=regFlag;
+  let stump=null;
+  if(!prefs.less&&typeof makeBoneStump==='function'&&edge.length>=4){
+   const rad=reg?.core?.024:reg?.group==='leg'?.019:.014;
+   const len=reg?.core?.068:reg?.group==='leg'?.060:.046;
+   stump=makeBoneStump(f.root,rad,len);
+   f.capBones.push(stump)
+  }
+  cap.userData.refresh=()=>{
+   cap.userData.fit((i,v)=>f.skin.getVertexPosition(i,v));
+   if(stump){
+    ctr.set(0,0,0);nrm.set(0,0,0);
+    for(let k=0;k<edge.length;k++){f.skin.getVertexPosition(edge[k],p0);ctr.add(p0)}
+    ctr.multiplyScalar(1/edge.length);
+    for(let k=0;k+1<edge.length;k+=2){
+     f.skin.getVertexPosition(edge[k],p0);f.skin.getVertexPosition(edge[k+1],p1);
+     a0.subVectors(p0,ctr);b0.subVectors(p1,ctr);nrm.add(a0.cross(b0))
+    }
+    if(nrm.lengthSq()<1e-6)nrm.set(0,-1,0);else nrm.normalize();
+    fitBoneStump(stump,ctr,nrm)
+   }
+  };
   f.caps.push(cap)
  }
 }
@@ -64,7 +91,7 @@ function cavity(f,skin,pairs,radius){
   center.multiplyScalar(1/N);
   for(let i=0;i<N;i+=2)normal.add(a.subVectors(points[i],center).cross(b.subVectors(points[i+1],center)));
   normal.normalize().negate();
-  const depth=min(.031,radius*.49);
+  const depth=min(.042,radius*.54);
   for(let i=0;i<N;i++){
    const n=randomDetail(pairs[i])*.78;
    position.setXYZ(i,points[i].x,points[i].y,points[i].z);
@@ -89,19 +116,39 @@ function tissueSurface(){
    float rim=1.-abs(dot(normal,normalize(vViewPosition)));
    outgoingLight*=.86+.102*wave+.084*mottling;
    outgoingLight+=vec3(.083,.047,.037)*pow(rim,3.)*(.8+.20*mottling);
-   #include <opaque_fragment>`)
- };
+   #include <opaque_fragment>`)};
  return mat
 }
-// Dynamic soft loops, anchored at both ends in the animated abdominal wall.
-function exposeAbdomen(f,id){
- for(let layer=0;layer<3;layer++){
-  const n=14,rings=n*3,m=10,geo=new T.BufferGeometry(),idx=[];
+
+// ============================================================================
+// MULTI-ZONE DISEMBOWELMENT / EVISCERATION (12 INDEPENDENT ZONES, v0.11)
+// ============================================================================
+const EVISC_ZONES={
+ abdomen_upper:{bone:1,out:[0,0,-1],side:[1,0,0],loops:2,loopLen:.22,rad:.013,hang:.075,organ:'stomach_liver',tint:[.22,.024,.022]},
+ abdomen_mid:  {bone:1,out:[0,0,-1],side:[1,0,0],loops:3,loopLen:.29,rad:.0135,hang:.105,organ:'mesentery',tint:[.25,.028,.024]},
+ abdomen_lower:{bone:0,out:[0,0,-1],side:[1,0,0],loops:3,loopLen:.26,rad:.0128,hang:.115,organ:'bowel_lower',tint:[.23,.024,.022]},
+ flank_l:      {bone:1,out:[-.85,0,-.52],side:[0,1,0],loops:2,loopLen:.24,rad:.0122,hang:.09,organ:'flank_l',tint:[.21,.022,.022]},
+ flank_r:      {bone:1,out:[.85,0,-.52],side:[0,1,0],loops:2,loopLen:.24,rad:.0122,hang:.09,organ:'flank_r',tint:[.19,.018,.018]},
+ chest_center: {bone:2,out:[0,0,-1],side:[1,0,0],loops:0,loopLen:0,rad:0,hang:0,organ:'heart',tint:[.26,.02,.02]},
+ chest_l:      {bone:2,out:[-.35,0,-.94],side:[1,0,0],loops:0,loopLen:0,rad:0,hang:0,organ:'lung_l',tint:[.20,.022,.024]},
+ chest_r:      {bone:2,out:[.35,0,-.94],side:[1,0,0],loops:0,loopLen:0,rad:0,hang:0,organ:'lung_r',tint:[.20,.022,.024]},
+ upper_back:   {bone:2,out:[0,0,1],side:[1,0,0],loops:0,loopLen:0,rad:0,hang:0,organ:'spine_thoracic',tint:[.18,.016,.016]},
+ lower_back:   {bone:1,out:[0,0,1],side:[1,0,0],loops:1,loopLen:.18,rad:.011,hang:.06,organ:'spine_lumbar',tint:[.20,.018,.018]},
+ pelvis:       {bone:0,out:[0,-.25,-.96],side:[1,0,0],loops:2,loopLen:.22,rad:.012,hang:.10,organ:'pelvis_viscera',tint:[.22,.022,.022]},
+ throat:       {bone:3,out:[0,0,-1],side:[1,0,0],loops:0,loopLen:0,rad:0,hang:0,organ:'trachea',tint:[.24,.025,.025]}
+};
+
+// Dynamic Verlet-simulated soft visceral/intestinal loops anchored at any body cavity vertex.
+function exposeVisceraLoops(f,id,cfg){
+ const layers=prefs.low?min(1,cfg.loops):cfg.loops;
+ for(let layer=0;layer<layers;layer++){
+  const n=12,rings=n*3,m=9,geo=new T.BufferGeometry(),idx=[];
   const position=new T.BufferAttribute(new Float32Array((rings+1)*m*3),3).setUsage(T.DynamicDrawUsage);
   const colors=new T.BufferAttribute(new Float32Array((rings+1)*m*3),3);
+  const [cr,cg,cb]=cfg.tint;
   for(let j=0;j<=rings;j++)for(let k=0;k<m;k++){
    let i=j*m+k,t=.73+.18*cos(j*.84+k*.6)+.13*randomDetail(i*4+layer);
-   colors.setXYZ(i,t*(.245-.028*layer),t*.027,t*.023);
+   colors.setXYZ(i,t*(cr-.024*layer),t*cg,t*cb);
    const next=j*m+(k+1)%m;
    if(j)idx.push(i-m,next-m,i,next-m,next,i)
   }
@@ -109,21 +156,22 @@ function exposeAbdomen(f,id){
   const obj=new T.Mesh(geo,tissueSurface());obj.frustumCulled=false;f.root.add(obj);f.interior.push(obj);
   const pts=Array.from({length:n+1},()=>V()),prev=pts.map(()=>V()),A=V(),B=V(),q=V(),v=V(),tangent=V(),u=V(),w=V();
   const rail=new T.CatmullRomCurve3(pts),smooth=Array.from({length:rings+1},()=>V());
-  const len=(.284+layer*.103)/n,side=V(),out=V(),mid=V(),inv=new T.Matrix4();
+  const len=(cfg.loopLen+layer*.085)/n,side=V(),out=V(),mid=V(),inv=new T.Matrix4();
+  const outLocal=V(...cfg.out).normalize(),sideLocal=V(...cfg.side).normalize();
   let last=-1;
   obj.userData.fit=()=>{
-   const bone=f.r[1];
+   const bone=f.r[cfg.bone];
    mid.copy(f.skin.getVertexPosition(id,q)).applyMatrix4(f.root.matrixWorld);
-   side.set(1,0,0).transformDirection(bone.matrixWorld);
-   out.set(0,0,-1).transformDirection(bone.matrixWorld);
-   A.copy(mid).addScaledVector(side,-.036+layer*.012).addScaledVector(out,-.014);
-   B.copy(mid).addScaledVector(side,.011+layer*.014).addScaledVector(out,-.01);
+   side.copy(sideLocal).transformDirection(bone.matrixWorld);
+   out.copy(outLocal).transformDirection(bone.matrixWorld);
+   A.copy(mid).addScaledVector(side,-.034+layer*.011).addScaledVector(out,-.012);
+   B.copy(mid).addScaledVector(side,.012+layer*.013).addScaledVector(out,-.009);
    const start=last<0||last>now||A.distanceTo(pts[0])>.53;
    if(start){
     for(let j=0;j<=n;j++){
      const k=j/n;
-     pts[j].lerpVectors(A,B,k).addScaledVector(side,-.038*sin(k*TAU)+.01*layer*sin(k*PI)).addScaledVector(out,(.064+.017*layer)*sin(PI*k));
-     pts[j].y-=sin(PI*k)*(.098+.052*layer);
+     pts[j].lerpVectors(A,B,k).addScaledVector(side,-.036*sin(k*TAU)+.01*layer*sin(k*PI)).addScaledVector(out,(.056+.016*layer)*sin(PI*k));
+     pts[j].y-=sin(PI*k)*(cfg.hang+.046*layer);
      prev[j].copy(pts[j])
     }
    }
@@ -134,7 +182,7 @@ function exposeAbdomen(f,id){
    }
    const base=f.root.position.y+.016;
    pts[0].copy(A);pts[n].copy(B);
-   for(let k=0;k<9;k++){
+   for(let k=0;k<7;k++){
     for(let i=0;i<n;i++){
      const j=k%2?n-1-i:i;
      v.subVectors(pts[j+1],pts[j]);
@@ -144,12 +192,12 @@ function exposeAbdomen(f,id){
     for(let j=1;j<n;j++){
      const h=j/n,s=sin(PI*h);
      const q0=pts[j];
-     const reach=.061+.014*layer;
+     const reach=.054+.014*layer;
      const depth=v.subVectors(q0,mid).dot(out);
      const arc=reach*min(1,s*1.86);
      if(depth<arc)q0.addScaledVector(out,(arc-depth)*.79);
      const separation=v.subVectors(q0,mid).dot(side);
-     const curl=-.038*sin(h*TAU)+.032*(layer-1)*s+.012*sin(h*PI*3+layer)*s;
+     const curl=-.036*sin(h*TAU)+.030*(layer-1)*s+.012*sin(h*PI*3+layer)*s;
      q0.addScaledVector(side,(curl-separation)*.044);
      q0.lerp(v.lerpVectors(pts[j-1],pts[j+1],.5),.082);
      q0.y=max(q0.y,base)
@@ -163,7 +211,7 @@ function exposeAbdomen(f,id){
     u.addScaledVector(tangent,-u.dot(tangent));
     if(u.lengthSq()<1e-5)u.crossVectors(tangent,abs(tangent.z)>.89?ex:ez);
     u.normalize();w.crossVectors(tangent,u).normalize();
-    const rad=(.0131+.0009*cos(j*1.18+layer)+.0013*sin(j*.37+layer))*(.7+.3*min(1,j/4,(rings-j)/4));
+    const rad=(cfg.rad+.0009*cos(j*1.18+layer)+.0013*sin(j*.37+layer))*(.7+.3*min(1,j/4,(rings-j)/4));
     for(let k=0;k<m;k++){
      q.copy(smooth[j]).addScaledVector(u,rad*cos(TAU*k/m)).addScaledVector(w,rad*sin(TAU*k/m)).applyMatrix4(inv);
      position.setXYZ(j*m+k,q.x,q.y,q.z)
@@ -173,13 +221,87 @@ function exposeAbdomen(f,id){
   }
  }
 }
+
+// Sculpted wet specular internal organs anchored to each evisceration cavity.
+function exposeOrganMass(f,id,cfg){
+ const R=typeof initSkelRes==='function'?initSkelRes():null;
+ const g=new T.Group();
+ g.frustumCulled=false;
+ f.root.add(g);f.interior.push(g);
+ const organMat=new T.MeshPhongMaterial({color:0x4b0b0c,specular:0xa85552,shininess:82});
+ const darkOrganMat=new T.MeshPhongMaterial({color:0x2e0809,specular:0x884240,shininess:72});
+ const vesselMat=new T.MeshPhongMaterial({color:0x660e11,specular:0xbb605c,shininess:90});
+ const addBlob=(mat,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0)=>{
+  const m=new T.Mesh(R?R.sph:new T.SphereGeometry(1,8,6),mat);
+  m.position.set(x,y,z);m.scale.set(sx,sy,sz);
+  if(rx||ry||rz)m.rotation.set(rx,ry,rz);
+  if(R)m.userData.borrowed=true;
+  g.add(m);return m
+ };
+ let pulseTarget=null;
+ if(cfg.organ==='heart'){
+  // Pulsing heart + aorta & torn thoracic rim
+  pulseTarget=addBlob(vesselMat,-.006,.004,-.006,.030,.038,.026,.15,0,.22);
+  addBlob(darkOrganMat,.016,.024,-.002,.010,.028,.010,0,0,-.25);
+  addBlob(organMat,-.022,-.012,.004,.024,.022,.018);
+ }else if(cfg.organ==='lung_l'||cfg.organ==='lung_r'){
+  const s=cfg.organ==='lung_l'?-1:1;
+  addBlob(darkOrganMat,s*.006,.008,-.004,.034,.048,.026,0,0,s*.15);
+  addBlob(organMat,s*-.010,-.016,-.008,.024,.028,.020);
+ }else if(cfg.organ==='stomach_liver'){
+  addBlob(darkOrganMat,.022,.012,-.008,.038,.028,.024,0,0,-.22); // liver lobe
+  addBlob(organMat,-.020,-.006,-.010,.030,.026,.022,0,0,.3);   // stomach bulge
+ }else if(cfg.organ==='flank_l'||cfg.organ==='flank_r'){
+  const s=cfg.organ==='flank_l'?-1:1;
+  addBlob(darkOrganMat,0,.008,-.004,.028,.034,.024);
+  addBlob(organMat,s*.008,-.014,-.006,.022,.024,.020);
+ }else if(cfg.organ==='trachea'){
+  const cartMat=new T.MeshPhongMaterial({color:0xb89e92,specular:0x775550,shininess:52});
+  for(let k=0;k<4;k++){
+   const ring=new T.Mesh(R?R.cyl:new T.CylinderGeometry(1,1,1,8,1),cartMat);
+   ring.position.set(0,-.015+k*.010,-.004);
+   ring.scale.set(.014,.006,.013);
+   if(R)ring.userData.borrowed=true;
+   g.add(ring)
+  }
+  addBlob(vesselMat,-.015,0,-.002,.007,.026,.007);
+  addBlob(vesselMat,.015,0,-.002,.007,.026,.007);
+ }else if(cfg.organ==='spine_thoracic'||cfg.organ==='spine_lumbar'){
+  addBlob(darkOrganMat,-.020,0,-.004,.020,.038,.014);
+  addBlob(darkOrganMat,.020,0,-.004,.020,.038,.014);
+ }else{
+  addBlob(organMat,0,-.006,-.008,.032,.026,.022);
+  addBlob(darkOrganMat,.016,.008,-.004,.022,.020,.018);
+ }
+ const vPos=V(),outLocal=V(...cfg.out).normalize(),q=new T.Quaternion();
+ g.userData.fit=()=>{
+  f.skin.getVertexPosition(id,vPos);
+  const inset=(cfg.organ==='heart'||cfg.organ==='lung_l'||cfg.organ==='lung_r')?-.026:-.008;
+  g.position.copy(vPos).addScaledVector(outLocal,inset);
+  q.copy(f.r[cfg.bone].quaternion);
+  g.quaternion.copy(q);
+  if(pulseTarget){
+   const beat=1+.08*Math.pow(max(0,sin(now*7.2)),4);
+   pulseTarget.scale.set(.030*beat,.038*beat,.026*beat)
+  }
+ }
+}
+
+function exposeEviscZone(f,zoneKey,vertexId){
+ const cfg=EVISC_ZONES[zoneKey]||EVISC_ZONES.abdomen_mid;
+ if(cfg.organ)exposeOrganMass(f,vertexId,cfg);
+ if(cfg.loops>0)exposeVisceraLoops(f,vertexId,cfg)
+}
+// Keep legacy exposeAbdomen name as alias for backwards compatibility
+function exposeAbdomen(f,id){exposeEviscZone(f,'abdomen_mid',id)}
+
 function woundMesh(f,base,skin,history,face){
  if(!history.length)return;
  const src=base.attributes,geo=base.clone(),g=geo.attributes;
  if(src.clay)geo.setAttribute('clay',src.clay);
  const mask=face?null:cutRegions(base,f.hero);
  const cuts=new Int32Array(src.position.count),pits=[];
- let belly=-1;
+ const eviscHits=new Map();
  const p0=V(),pt=V(),normal=V(),deformed=V();
  for(const h of history){
   if(face){
@@ -188,9 +310,9 @@ function woundMesh(f,base,skin,history,face){
     for(let k=0;k<3;k++)p0.addScaledVector(pt.fromBufferAttribute(src.position,h.ids[k]),h.weights[k])
    }else p0.set((.511-h.uv[0])/2.5,(h.uv[1]-.554)/2.58,-.092)
   }else p0.set(h.x,h.y,h.z);
-  const deep=!!h.deep||h.r>.092,rad=face?min(.045,h.r*.59):h.r;
+  const deep=!!h.deep||!!h.open||!!h.evisc||h.r>.092,rad=face?min(.048,h.r*.62):h.r;
   let best=Infinity,nearest=-1;
-  const gap=deep&&!face&&rad>=.038;
+  const gap=deep&&!face&&rad>=.036;
   if(gap)pits.push(rad);
   for(let i=0;i<src.position.count;i++){
    if(mask&&f.loss&mask[i])continue;
@@ -201,8 +323,8 @@ function woundMesh(f,base,skin,history,face){
    if(d>rad*1.36)continue;
    const ratio=d/max(.001,rad)+.15*(randomDetail(i)-.5),intensity=clamp(1.2-ratio);
    g.scar.setXY(i,max(g.scar.getX(i),intensity),max(g.scar.getY(i),deep?intensity:0));
-   if(gap&&ratio<.46)cuts[i]=pits.length;
-   const depth=(deep?min(face?.017:.034,.5*rad):min(.006,rad*.114))*intensity*intensity;
+   if(gap&&ratio<.52)cuts[i]=pits.length;
+   const depth=(deep?min(face?.019:.040,.54*rad):min(.006,rad*.114))*intensity*intensity;
    const delta0=pt.distanceTo(deformed.fromBufferAttribute(g.position,i));
    if(depth>delta0){
     normal.fromBufferAttribute(src.normal,i);
@@ -210,10 +332,17 @@ function woundMesh(f,base,skin,history,face){
     g.position.setXYZ(i,pt.x,pt.y,pt.z)
    }
   }
-  if(nearest>=0&&best<rad*1.5){
+  if(nearest>=0&&best<rad*1.65){
    g.scar.setX(nearest,max(.77,g.scar.getX(nearest)));
    if(gap)cuts[nearest]=pits.length;
-   if(h.open&&!face&&p0.z<0&&p0.y>.894&&p0.y<1.111&&abs(p0.x)<.134)belly=nearest
+   if(!face&&(h.evisc||h.open)){
+    let ek=h.evisc;
+    if(!ek&&typeof anatomicalZoneAt==='function'){
+     const az=anatomicalZoneAt(h);ek=az?.evisc
+    }
+    if(!ek&&p0.z<0&&p0.y>.894&&p0.y<1.111&&abs(p0.x)<.134)ek='abdomen_mid';
+    if(ek&&EVISC_ZONES[ek]&&!eviscHits.has(ek))eviscHits.set(ek,nearest)
+   }
   }
  }
  if(!face){
@@ -228,7 +357,7 @@ function woundMesh(f,base,skin,history,face){
   }
   geo.setIndex(tri);
   for(let i=0;i<pits.length;i++)if(rings[i].length>=6)cavity(f,skin,rings[i],pits[i]);
-  if(belly>=0)exposeAbdomen(f,belly)
+  for(const [zoneKey,vertId] of eviscHits.entries())exposeEviscZone(f,zoneKey,vertId)
  }
  geo.computeVertexNormals();geo.computeBoundingSphere();
  if(skin.geometry!==base)skin.geometry.dispose();
@@ -236,7 +365,9 @@ function woundMesh(f,base,skin,history,face){
 }
 function updateDamage(a,f){
  const marks=a.holes||[],first=marks[0];
- const key=[marks.length,f.loss,+!!prefs.less,first?.r,first?.time,+!!first?.deep,+!!first?.open].join('/');
+ const evCount=marks.reduce((n,h)=>n+(h.evisc||h.open?1:0),0);
+ const frCount=marks.reduce((n,h)=>n+(h.fractured?1:0),0);
+ const key=[marks.length,f.loss,+!!prefs.less,first?.r,first?.time,+!!first?.deep,+!!first?.open,evCount,frCount].join('/');
  if(f.trailKey!==key||f.lastMark!==first){
   if(f.trailKey!==null&&f.trailKey!==undefined){
    f.covered=null;applyLoss(f,a.loss)
@@ -256,6 +387,7 @@ function updateDamage(a,f){
    }
   }
  }
+ if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(a,f,typeof rigView!=='undefined'&&rigView&&f===standIn);
  if(f.interior?.length){
   f.root.updateMatrixWorld(true);
   for(const m of f.interior)m.userData.fit?.()

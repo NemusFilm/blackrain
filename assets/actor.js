@@ -127,6 +127,7 @@ function person(hero,kind='soldier'){
  }
  const f={root,r,skin,head,hero,gun,shadow,collar,kit,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1};
  if(hero)buildArmature(f);
+ if(typeof buildInternalSkeleton==='function')buildInternalSkeleton(f);
  return f
 }
 function suitCondition(a,f){

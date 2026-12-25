@@ -59,7 +59,7 @@ function recoverBody(){
  if(!canRecover()||pair||p.out&&!readyToRise())return;
  if(p.out)awake();
  p.loss=p.lastLoss=p.trauma=p.burns=p.burn=p.heat=p.pierced=p.shots=0;
- p.brush=[0,0,0];p.injury=[0,0,0,0,0];p.limbHits={};p.holes=[];if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}
+ p.brush=[0,0,0];p.injury=[0,0,0,0,0];if(typeof resetAnatomyState==='function')resetAnatomyState(p);else p.limbHits={};p.holes=[];if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}
  p.bleed=p.blood=p.pain=p.flinch=p.sinceHit=p.alert=p.press=p.panic=p.flee=0;
  p.hp=100;p.guard=max(p.guard,2);p.cooldown=max(8,p.cooldown);
  if(p.returnRifle&&!p.lostGun){p.hands=false;p.knife=false}
@@ -119,7 +119,16 @@ function shockWave(origin){
   if(force>.53&&!missing(a,byFlag[32768])&&visible(1)){
    let q=origin.clone().sub(nodes[1]).applyQuaternion(f.root.quaternion.clone().invert());
    const front=q.z<=0||force>.79;
-   wound(a,2,true,{x:clamp(q.x*.052,-.075,.075),y:.991,z:front?-.098:.084,bone:1,deep:true,open:front&&force>.69});
+   const e1=front?'abdomen_mid':'lower_back';
+   wound(a,2,true,{x:clamp(q.x*.052,-.075,.075),y:.991,z:front?-.098:.084,bone:1,deep:true,open:force>.62,evisc:force>.62?e1:null,fractured:force>.68});
+   if(force>.68){
+    const e2=front?(q.x<0?'chest_l':'chest_r'):'upper_back';
+    wound(a,1,true,{x:front?(q.x<0?-.088:.088):0,y:1.195,z:front?-.102:.095,bone:2,deep:true,open:true,evisc:e2,fractured:true,boneKey:e2==='upper_back'?'spine_thoracic':(q.x<0?'ribcage_l':'ribcage_r')});
+   }
+   if(force>.76&&front){
+    const e3=q.x<0?'flank_l':'flank_r';
+    wound(a,2,true,{x:q.x<0?-.115:.115,y:1.01,z:-.02,bone:1,deep:true,open:true,evisc:e3,fractured:true});
+   }
    a.bleed=min(3.5,(a.bleed||0)+.34)
   }
   if(!before&&a.hp>0){

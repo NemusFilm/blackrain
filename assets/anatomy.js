@@ -32,6 +32,110 @@ const lossName=a=>regions.filter(z=>a.loss&z.flag&&!(z.group==='leg'&&a.loss&bod
 const loneHand=a=>goneArms(a)===2?-1:1;
 const liveRig=a=>a===p?player:a.model;
 const looseParts=[],cutMap=new WeakMap();
+
+// ============================================================================
+// 100 ANATOMICAL & DISMEMBERMENT ZONES (v0.11)
+// 16 Head/Face/Neck + 24 Torso/Back/Pelvis + 32 Arms/Hands + 28 Legs/Feet = 100
+// ============================================================================
+const ANATOMY_ZONES=[];
+function addZone(code,label,regFlag,bone,side,group,pos,radius,maxHp,boneKey,evisc=null,severable=true){
+ const z={
+  id:ANATOMY_ZONES.length,code,label,region:byFlag[regFlag],regFlag,bone,side,group,
+  pos,radius,maxHp,boneKey,evisc,severable
+ };
+ ANATOMY_ZONES.push(z);return z
+}
+// --- 1. HEAD, FACE & NECK (16 zones) ---
+addZone('head_crown','Теменная область черепа',4096,4,0,'head',[0,1.565,-.01],.065,55,'skull',null,false);
+addZone('head_occiput','Затылочная кость',4096,4,0,'head',[0,1.505,.075],.065,55,'skull',null,false);
+addZone('head_temple_l','Левый висок',4096,4,-1,'head',[-.068,1.515,-.035],.045,45,'skull',null,false);
+addZone('head_temple_r','Правый висок',4096,4,1,'head',[.068,1.515,-.035],.045,45,'skull',null,false);
+addZone('face_forehead','Лобная кость',4096,4,0,'head',[0,1.54,-.082],.052,50,'skull',null,false);
+addZone('face_orbit_l','Левая глазница',4096,4,-1,'head',[-.032,1.505,-.090],.034,38,'skull',null,false);
+addZone('face_orbit_r','Правая глазница',4096,4,1,'head',[.032,1.505,-.090],.034,38,'skull',null,false);
+addZone('face_cheek_l','Левая скула',4096,4,-1,'head',[-.050,1.468,-.080],.040,42,'skull',null,false);
+addZone('face_cheek_r','Правая скула',4096,4,1,'head',[.050,1.468,-.080],.040,42,'skull',null,false);
+addZone('face_nose','Нос и переносица',4096,4,0,'head',[0,1.482,-.102],.030,32,'skull',null,false);
+addZone('face_jaw_l','Левая ветвь челюсти',4096,4,-1,'head',[-.048,1.430,-.065],.042,42,'jaw',null,false);
+addZone('face_jaw_r','Правая ветвь челюсти',4096,4,1,'head',[.048,1.430,-.065],.042,42,'jaw',null,false);
+addZone('face_chin','Подбородок',4096,4,0,'head',[0,1.418,-.086],.038,44,'jaw',null,false);
+addZone('face_ear_l','Левое ухо',4096,4,-1,'head',[-.078,1.488,-.008],.034,26,'skull',null,false);
+addZone('face_ear_r','Правое ухо',4096,4,1,'head',[.078,1.488,-.008],.034,26,'skull',null,false);
+addZone('neck_throat','Горло и трахея',8192,3,0,'head',[0,1.368,-.056],.048,46,'spine_cervical','throat',false);
+
+// --- 2. TORSO, BACK & PELVIS (24 zones -> 11 torso/back/pelvis evisceration zones) ---
+addZone('neck_nape','Задняя поверхность шеи',8192,3,0,'torso',[0,1.368,.054],.052,55,'spine_cervical','upper_back',false);
+addZone('chest_sternum','Грудина',131072,2,0,'torso',[0,1.215,-.106],.065,78,'sternum','chest_center',false);
+addZone('chest_upper_l','Верх груди (Л)',131072,2,-1,'torso',[-.085,1.268,-.096],.062,72,'ribcage_l','chest_l',false);
+addZone('chest_upper_r','Верх груди (П)',131072,2,1,'torso',[.085,1.268,-.096],.062,72,'ribcage_r','chest_r',false);
+addZone('chest_mid_l','Рёбра груди (Л)',131072,2,-1,'torso',[-.092,1.195,-.102],.064,74,'ribcage_l','chest_l',false);
+addZone('chest_mid_r','Рёбра груди (П)',131072,2,1,'torso',[.092,1.195,-.102],.064,74,'ribcage_r','chest_r',false);
+addZone('chest_lower_l','Нижние рёбра (Л)',65536,2,-1,'torso',[-.090,1.115,-.096],.062,68,'ribcage_l','chest_l',false);
+addZone('chest_lower_r','Нижние рёбра (П)',65536,2,1,'torso',[.090,1.115,-.096],.062,68,'ribcage_r','chest_r',false);
+addZone('abdomen_epigastrium','Верх живота (эпигастрий)',65536,1,0,'torso',[0,1.082,-.102],.064,62,'spine_lumbar','abdomen_upper',false);
+addZone('abdomen_umbilical','Центр живота (пупок)',32768,1,0,'torso',[0,1.005,-.104],.066,58,'spine_lumbar','abdomen_mid',false);
+addZone('abdomen_hypogastrium','Низ живота',32768,0,0,'torso',[0,.932,-.098],.064,58,'pelvis','abdomen_lower',false);
+addZone('abdomen_upper_l','Левое подреберье',65536,1,-1,'torso',[-.102,1.062,-.064],.060,60,'ribcage_l','flank_l',false);
+addZone('abdomen_upper_r','Правое подреберье',65536,1,1,'torso',[.102,1.062,-.064],.060,60,'ribcage_r','flank_r',false);
+addZone('flank_l','Левый бок',32768,1,-1,'torso',[-.118,.988,-.010],.062,58,'ribcage_l','flank_l',false);
+addZone('flank_r','Правый бок',32768,1,1,'torso',[.118,.988,-.010],.062,58,'ribcage_r','flank_r',false);
+addZone('back_upper_l','Левая лопатка',131072,2,-1,'torso',[-.085,1.248,.092],.068,78,'ribcage_l','upper_back',false);
+addZone('back_upper_r','Правая лопатка',131072,2,1,'torso',[.085,1.248,.092],.068,78,'ribcage_r','upper_back',false);
+addZone('back_thoracic_spine','Грудной позвоночник',131072,2,0,'torso',[0,1.195,.098],.064,82,'spine_thoracic','upper_back',false);
+addZone('back_mid_l','Середина спины (Л)',65536,1,-1,'torso',[-.082,1.085,.088],.064,70,'ribcage_l','lower_back',false);
+addZone('back_mid_r','Середина спины (П)',65536,1,1,'torso',[.082,1.085,.088],.064,70,'ribcage_r','lower_back',false);
+addZone('back_lumbar','Поясница',32768,1,0,'torso',[0,.985,.088],.066,70,'spine_lumbar','lower_back',false);
+addZone('pelvis_groin','Пах и тазовая область',16384,0,0,'torso',[0,.845,-.086],.068,72,'pelvis','pelvis',false);
+addZone('pelvis_hip_l','Левая подвздошная кость',16384,0,-1,'torso',[-.116,.885,.012],.068,78,'pelvis','pelvis',false);
+addZone('pelvis_hip_r','Правая подвздошная кость',16384,0,1,'torso',[.116,.885,.012],.068,78,'pelvis','pelvis',false);
+
+// --- 3. ARMS & HANDS (16 per side x 2 = 32 zones) ---
+for(let i=0;i<2;i++){
+ const s=i?1:-1,tag=i?'r':'l',sr=i?' (П)':' (Л)',B=i*6;
+ const rS=rest[8+B],rE=rest[9+B],rW=rest[10+B];
+ const lp=(a,b,t,ox=0,oy=0,oz=0)=>[mix(a.x,b.x,t)+ox,mix(a.y,b.y,t)+oy,mix(a.z,b.z,t)+oz];
+ const fDir=delta(rW,rE).normalize();
+ const hp=(d,ox=0,oy=0,oz=0)=>[rW.x+fDir.x*d+ox,rW.y+fDir.y*d+oy,rW.z+fDir.z*d+oz];
+ addZone('clavicle_'+tag,'Ключица'+sr,131072,2,s,'arm',[s*.105,1.318,-.055],.052,58,'clavicle_'+tag,null,false);
+ addZone('shoulder_'+tag,'Плечевой сустав'+sr,256<<i,8+B,s,'arm',lp(rS,rE,.08),.060,64,'humerus_'+tag,null,true);
+ addZone('bicep_upper_'+tag,'Верх плеча'+sr,256<<i,8+B,s,'arm',lp(rS,rE,.30),.055,56,'humerus_'+tag,null,true);
+ addZone('bicep_mid_'+tag,'Середина плеча'+sr,256<<i,8+B,s,'arm',lp(rS,rE,.55),.055,54,'humerus_'+tag,null,true);
+ addZone('bicep_lower_'+tag,'Низ плеча'+sr,256<<i,8+B,s,'arm',lp(rS,rE,.80),.052,52,'humerus_'+tag,null,true);
+ addZone('elbow_'+tag,'Локтевой сустав'+sr,1<<i,9+B,s,'arm',lp(rE,rW,.04),.050,48,'forearm_'+tag,null,true);
+ addZone('forearm_upper_'+tag,'Верх предплечья'+sr,1<<i,9+B,s,'arm',lp(rE,rW,.28),.048,44,'forearm_'+tag,null,true);
+ addZone('forearm_mid_'+tag,'Середина предплечья'+sr,1<<i,9+B,s,'arm',lp(rE,rW,.54),.046,42,'forearm_'+tag,null,true);
+ addZone('forearm_lower_'+tag,'Низ предплечья'+sr,1<<i,9+B,s,'arm',lp(rE,rW,.80),.044,38,'forearm_'+tag,null,true);
+ addZone('wrist_'+tag,'Запястье'+sr,16<<i,10+B,s,'arm',hp(.005),.038,30,'hand_'+tag,null,true);
+ addZone('palm_'+tag,'Ладонь'+sr,16<<i,10+B,s,'arm',hp(.038),.038,28,'hand_'+tag,null,true);
+ addZone('thumb_'+tag,'Большой палец'+sr,16<<i,10+B,s,'arm',hp(.055,0,.028,-.012),.028,18,'hand_'+tag,null,true);
+ addZone('index_'+tag,'Указательный палец'+sr,16<<i,10+B,s,'arm',hp(.082,0,.018,-.008),.026,18,'hand_'+tag,null,true);
+ addZone('middle_'+tag,'Средний палец'+sr,16<<i,10+B,s,'arm',hp(.090,0,.003,0),.026,18,'hand_'+tag,null,true);
+ addZone('ring_'+tag,'Безымянный палец'+sr,16<<i,10+B,s,'arm',hp(.084,0,-.012,.006),.026,18,'hand_'+tag,null,true);
+ addZone('pinky_'+tag,'Мизинец'+sr,16<<i,10+B,s,'arm',hp(.074,0,-.024,.010),.026,16,'hand_'+tag,null,true)
+}
+
+// --- 4. LEGS & FEET (14 per side x 2 = 28 zones) ---
+for(let i=0;i<2;i++){
+ const s=i?1:-1,tag=i?'r':'l',sr=i?' (П)':' (Л)',B=i*6;
+ const rH=rest[5+B],rK=rest[6+B],rA=rest[7+B];
+ const lp=(a,b,t,ox=0,oy=0,oz=0)=>[mix(a.x,b.x,t)+ox,mix(a.y,b.y,t)+oy,mix(a.z,b.z,t)+oz];
+ addZone('thigh_upper_'+tag,'Верх бедра'+sr,1024<<i,5+B,s,'leg',lp(rH,rK,.18),.072,76,'femur_'+tag,null,true);
+ addZone('thigh_mid_front_'+tag,'Передняя часть бедра'+sr,1024<<i,5+B,s,'leg',lp(rH,rK,.50,0,0,-.055),.068,72,'femur_'+tag,null,true);
+ addZone('thigh_mid_back_'+tag,'Задняя часть бедра'+sr,1024<<i,5+B,s,'leg',lp(rH,rK,.50,0,0,.055),.068,72,'femur_'+tag,null,true);
+ addZone('thigh_lower_'+tag,'Низ бедра'+sr,1024<<i,5+B,s,'leg',lp(rH,rK,.82),.064,68,'femur_'+tag,null,true);
+ addZone('knee_'+tag,'Колено и надколенник'+sr,4<<i,6+B,s,'leg',lp(rK,rA,.03,0,0,-.032),.058,58,'femur_'+tag,null,true);
+ addZone('shin_upper_'+tag,'Верх голени'+sr,4<<i,6+B,s,'leg',lp(rK,rA,.26),.054,54,'tibia_'+tag,null,true);
+ addZone('shin_mid_front_'+tag,'Передняя часть голени'+sr,4<<i,6+B,s,'leg',lp(rK,rA,.54,0,0,-.038),.052,50,'tibia_'+tag,null,true);
+ addZone('shin_mid_back_'+tag,'Икра (задняя голень)'+sr,4<<i,6+B,s,'leg',lp(rK,rA,.54,0,0,.042),.052,50,'tibia_'+tag,null,true);
+ addZone('shin_lower_'+tag,'Низ голени'+sr,4<<i,6+B,s,'leg',lp(rK,rA,.82),.048,44,'tibia_'+tag,null,true);
+ addZone('ankle_'+tag,'Голеностоп и лодыжка'+sr,64<<i,7+B,s,'leg',[rA.x,rA.y,rA.z],.046,36,'foot_'+tag,null,true);
+ addZone('heel_'+tag,'Пятка'+sr,64<<i,7+B,s,'leg',[rA.x,rA.y-.034,rA.z+.024],.042,32,'foot_'+tag,null,true);
+ addZone('instep_'+tag,'Подъём стопы'+sr,64<<i,7+B,s,'leg',[rA.x,rA.y-.024,rA.z-.052],.042,30,'foot_'+tag,null,true);
+ addZone('forefoot_'+tag,'Передняя часть стопы'+sr,64<<i,7+B,s,'leg',[rA.x,rA.y-.038,rA.z-.095],.040,26,'foot_'+tag,null,true);
+ addZone('toes_'+tag,'Пальцы стопы'+sr,64<<i,7+B,s,'leg',[rA.x,rA.y-.042,rA.z-.135],.036,20,'foot_'+tag,null,true)
+}
+const zonesByCode=Object.fromEntries(ANATOMY_ZONES.map(z=>[z.code,z]));
+
 function segment(bone,y){
  if(bone===4||y>1.392)return cranial;
  if(bone===3||y>=1.355)return cervical;
@@ -39,7 +143,47 @@ function segment(bone,y){
  return byFlag[y<.932?16384:y<1.04?32768:y<1.156?65536:131072]
 }
 function zoneAt(mark){
+ if(mark?.zoneCode&&zonesByCode[mark.zoneCode])return zonesByCode[mark.zoneCode].region;
  return mark.uv||mark.face||mark.bone===4?cranial:segment(mark.bone,mark.y)
+}
+// Map any hit mark (rest-space x,y,z + bone / uv / face) to the closest of the 100 anatomical zones.
+function anatomicalZoneAt(mark){
+ if(!mark)return null;
+ if(mark.zoneCode&&zonesByCode[mark.zoneCode])return zonesByCode[mark.zoneCode];
+ let px=mark.x??0,py=mark.y??1.0,pz=mark.z??-.08;
+ if(mark.uv&&mark.x==null){
+  px=(.511-mark.uv[0])/2.5;py=1.48+(mark.uv[1]-.554)/2.58;pz=-.092
+ }else if(mark.face&&mark.x==null){
+  px=mark.face[0];py=1.507+mark.face[1];pz=-.037+mark.face[2]
+ }
+ const bone=mark.bone;
+ let best=null,bestScore=Infinity;
+ for(const z of ANATOMY_ZONES){
+  const dx=px-z.pos[0],dy=py-z.pos[1],dz=pz-z.pos[2];
+  let d=Math.hypot(dx,dy,dz);
+  if(bone!=null){
+   if(z.bone===bone)d*=.55;
+   else if((bone===4||mark.uv||mark.face)&&z.group!=='head')d+=.45;
+   else if(bone>=5&&z.bone<5)d+=.35;
+   else if(bone<5&&z.bone>=5)d+=.25
+  }
+  if(d<bestScore){bestScore=d;best=z}
+ }
+ return best
+}
+function getZoneState(a,z){
+ const map=a.zoneState||(a.zoneState={});
+ return map[z.code]||(map[z.code]={hp:z.maxHp,hits:0,damaged:false,fractured:false,eviscerated:false,severed:false})
+}
+function resetAnatomyState(a){
+ if(!a)return;
+ a.zoneState={};a.limbHits={}
+}
+function activeEviscZones(a){
+ const out=new Set();
+ for(const h of a?.holes||[])if(h.evisc)out.add(h.evisc);
+ for(const [code,st] of Object.entries(a?.zoneState||{}))if(st.eviscerated&&zonesByCode[code]?.evisc)out.add(zonesByCode[code].evisc);
+ return Array.from(out)
 }
 function cutRegions(g,hero){
  if(cutMap.has(g))return cutMap.get(g);
@@ -96,7 +240,7 @@ function detachMesh(root,object,c){
  // Snapshot a head or boot in its current pose. Never clone a live skeleton.
  if(!object||!object.visible)return;
  object.traverseVisible(m=>{
-  if(!m.isMesh||m.userData.boundary)return;
+  if(!m.isMesh||m.userData.boundary||m.userData.skelKey)return;
   let geom=m.geometry,mat=m.material,own=false;
   if(m.isSkinnedMesh){
    geom=geom.clone();const pos=geom.attributes.position,q=V();
@@ -130,8 +274,28 @@ function separatePart(f,l,origin,u){
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices);geo.computeVertexNormals();
   const mat=new T.MeshPhongMaterial({color:f.hero?0x0c0d12:0x3b4031,specular:f.hero?0x646770:0x242526,shininess:f.hero?90:14});
   root.add(new T.Mesh(geo,mat));
-  for(let edge of Object.values(rim))makeCap(root,edge).userData.fit((i,v)=>v.copy(vertices[lookup.get(i)]))
+  for(let edge of Object.values(rim)){
+   const cap=makeCap(root,edge);
+   cap.userData.fit((i,v)=>v.copy(vertices[lookup.get(i)]));
+   // Protruding jagged shattered bone stump on the detached limb
+   if(typeof makeBoneStump==='function'&&edge.length>=4){
+    const ctr=V(),nrm=V(),a0=V(),b0=V();
+    for(const i of edge)ctr.add(vertices[lookup.get(i)]);
+    ctr.multiplyScalar(1/edge.length);
+    for(let k=0;k+1<edge.length;k+=2){
+     a0.subVectors(vertices[lookup.get(edge[k])],ctr);
+     b0.subVectors(vertices[lookup.get(edge[k+1])],ctr);
+     nrm.add(a0.cross(b0))
+    }
+    if(nrm.lengthSq()<1e-6)nrm.set(0,1,0);else nrm.normalize();
+    const rad=l.core?.024:l.group==='leg'?.019:.014;
+    const len=l.core?.068:l.group==='leg'?.062:.048;
+    const stump=makeBoneStump(root,rad,len);
+    fitBoneStump(stump,ctr,nrm)
+   }
+  }
  }
+ if(typeof spawnBoneShards==='function')spawnBoneShards(c,u,l.core?10:7,l.core?1.2:1);
  if(l.group==='head'){
   detachMesh(root,f.head,c);if(l===cervical)detachMesh(root,f.collar,c)
  }
@@ -153,10 +317,12 @@ function loseLimb(a,l,origin){
  separatePart(f,l,origin,u);
  a.loss=(a.loss||0)|l.flag;applyLoss(f,a.loss);
  if(f.rag)updateRagMask(f);
+ for(const z of ANATOMY_ZONES)if(z.regFlag===l.flag){const st=getZoneState(a,z);st.severed=true;st.fractured=true;st.hp=0}
  const j=l.core?(l.group==='head'?0:l.rank>=3?1:2):l.arm?3:4;
  a.injury[j]=1;a.bleed=min(3.5,(a.bleed||0)+.66);
  const cut=rest[l.at];
  wound(a,j,true,{bone:l.at,x:cut.x,y:l.level||cut.y,z:cut.z,edge:l.flag});
+ if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(a,f);
  if(a===p){
   if(l.arm){
    if(!p.hands)p.returnRifle=true;
@@ -172,21 +338,49 @@ function loseLimb(a,l,origin){
 }
 function localTrauma(a,mark,bullet,bloody,power){
  if(!mark||!bloody||mark.bone==null||mark.edge)return false;
- const l=zoneAt(mark);
+ const az=anatomicalZoneAt(mark);
+ const l=az?az.region:zoneAt(mark);
  if(!l||missing(a,l))return false;
+ const f=liveRig(a);
+ // Update 100-zone anatomical state
+ let st=null;
+ if(az){
+  st=getZoneState(a,az);
+  st.hits++;st.damaged=true;
+  st.hp=max(0,st.hp-(power||24));
+ }
  const stress=a.limbHits||(a.limbHits={});
  const score=stress[l.flag]=(stress[l.flag]||0)+(bullet?1:power/26);
- const threshold=l.core?4:3;
- if(score>=threshold-1||power>=40){
-  const h=a.holes?.[0];
+ const threshold=l.core?5:(l.rank===1?2:l.rank===2?3:4);
+ const h=a.holes?.[0];
+ if(h&&!h.edge&&az){
+  h.zoneId=az.id;h.zoneCode=az.code;h.zoneLabel=az.label;h.boneKey=az.boneKey;
+ }
+ const heavyZone=st&&(st.hp<=az.maxHp*.55||st.hits>=2);
+ if(score>=threshold-1||power>=36||heavyZone){
   if(h&&!h.edge){
    const fresh=!h.deep;h.deep=true;
-   if(l.flag===32768&&h.z<0&&abs(h.x)<.134)h.open=true;
-   h.r=max(h.r,h.open?.091:l.core?.068:.043);
-   if(fresh)fragmentTissue(a,liveRig(a),h)
+   if(az&&st&&st.hp<=az.maxHp*.50){
+    const freshFrac=!st.fractured;
+    st.fractured=true;h.fractured=true;
+    if(freshFrac&&typeof spawnBoneShards==='function'){
+     const bp=bleedPos(a,f);if(bp)spawnBoneShards(bp,a.under||0,5,.85)
+    }
+   }
+   // Multi-zone disembowelment: activate ANY of the 12 anatomical evisceration zones!
+   if(az&&az.evisc&&(power>=36||st.hp<=az.maxHp*.55||st.hits>=2)){
+    h.open=true;h.evisc=az.evisc;
+    if(st)st.eviscerated=true
+   }
+   h.r=max(h.r,h.open?.095:l.core?.072:.048);
+   if(fresh)fragmentTissue(a,f,h)
   }
  }
- if(score<threshold)return false;
+ if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(a,f);
+ // Weapon realism: rifle bullets shred zones & sever small/distal extremities, but don't cut torso/head in half.
+ if(l.core&&bullet&&power<68)return false;
+ if(az&&!az.severable&&bullet&&power<68)return false;
+ if(score<threshold&&(!st||st.hp>0))return false;
  return loseLimb(a,l,facePoint(a,1))
 }
 function blastZones(a,nodes,origin,visible,force){
@@ -216,6 +410,7 @@ function rejoin(){
  if(!vital(p))return;
  p.loss&=~(headBits|bodyBits);
  for(const l of regions)if(l.core&&p.limbHits)delete p.limbHits[l.flag];
+ if(p.zoneState)for(const z of ANATOMY_ZONES)if(z.region.core)delete p.zoneState[z.code];
  for(const h of p.holes||[])if(h.edge&(headBits|bodyBits)){
   const z=byFlag[h.edge];
   h.y=z.level-.006;h.z=z.group==='head'?-.066:-.092;h.x=0;h.r=.061;h.rejoined=z.flag;h.edge=0
