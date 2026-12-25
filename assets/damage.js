@@ -13,7 +13,7 @@ function releaseWounds(f){
   m.traverse(c=>{if(c.isMesh&&!c.userData.borrowed){c.geometry.dispose();c.material.dispose()}})
  }
  f.interior=[];f.trailKey=null;
- const base=f.hero?mainSuit:skinGeo;
+ const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
  if(f.skin.geometry!==base)f.skin.geometry.dispose();
  f.skin.geometry=base;
  if(f.faceBase){
@@ -31,9 +31,23 @@ function applyLoss(f,flags=0){
  for(const b of f.capBones||[]){b.removeFromParent()}
  f.caps=[];f.capBones=[];componentVisibility(f);
  if(!flags){if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(null,f);return}
- const base=f.hero?mainSuit:skinGeo;
+ const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
  const {inside,rim}=partition(base,f.hero,flags,false);
- const geo=base.clone();geo.setIndex(inside);f.skin.geometry=geo;
+ const geo=base.clone();
+ if(base.groups&&base.groups.length){
+  const mask=cutRegions(base,f.hero),srcIdx=base.index.array,newIdx=[];
+  geo.clearGroups();
+  for(const g of base.groups){
+   const st=newIdx.length;
+   for(let j=g.start;j<g.start+g.count;j+=3){
+    const a0=srcIdx[j],b0=srcIdx[j+1],c0=srcIdx[j+2];
+    if(!((mask[a0]&flags)&&(mask[b0]&flags)&&(mask[c0]&flags)))newIdx.push(a0,b0,c0);
+   }
+   if(newIdx.length>st)geo.addGroup(st,newIdx.length-st,g.materialIndex);
+  }
+  geo.setIndex(newIdx);
+ }else geo.setIndex(inside);
+ f.skin.geometry=geo;
  if(base.attributes.clay)geo.setAttribute('clay',base.attributes.clay);
  const ctr=V(),nrm=V(),p0=V(),p1=V(),a0=V(),b0=V();
  for(const [flag,edge] of Object.entries(rim)){
@@ -374,7 +388,7 @@ function updateDamage(a,f){
   }
   f.lastMark=first;f.trailKey=key;f.interior??=[];
   if(!prefs.less&&marks.length){
-   woundMesh(f,f.hero?mainSuit:skinGeo,f.skin,marks.filter(h=>!h.uv&&!h.face&&!h.edge),false);
+   if(!f.isFuse)woundMesh(f,f.baseGeo||(f.hero?mainSuit:skinGeo),f.skin,marks.filter(h=>!h.uv&&!h.face&&!h.edge),false);
    if(f.hero&&f.head.visible){
     const face=f.head.userData.face.mesh;
     f.faceBase??=face.geometry;

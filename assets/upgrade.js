@@ -178,7 +178,7 @@ function contactOnMesh(a,A,B){
   const weights=bc.toArray(),bind=V(),score=new Float32Array(17),G=obj.geometry.attributes;
   for(let k=0;k<3;k++){
    const index=ids[k];
-    const original=face?(f.faceBase||obj.geometry):(f.hero?mainSuit:skinGeo);
+    const original=face?(f.faceBase||obj.geometry):(f.baseGeo||(f.hero?mainSuit:skinGeo));
    bind.addScaledVector(V().fromBufferAttribute(original.attributes.position,index),weights[k]);
    for(let j=0;j<4;j++){
     const joint=G.skinIndex.array[4*index+j];

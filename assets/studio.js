@@ -209,3 +209,11 @@ $('inspectMode').onclick=()=>{if(injuryView)setReviewMode(false);else{if(!moveme
 $('reviewMode').onclick=()=>{if(!movementView&&!injuryView)rememberMood=demoMood;setReviewMode(!movementView)};
 $('prevMood').onclick=()=>injuryView?selectWound(examIndex-1):movementView?selectMove(moveIndex-1):sampleMood(demoMood-1);
 $('nextMood').onclick=()=>injuryView?selectWound(examIndex+1):movementView?selectMove(moveIndex+1):sampleMood(demoMood+1);
+function syncFluidButtons(){
+ const u=clamp(Math.round((poseSample?.urine??p?.urine)||0),0,3);
+ const d=clamp(Math.round((poseSample?.diarrhea??p?.diarrhea)||0),0,3);
+ if($('urineMode')){$('urineMode').textContent='МОЧА: '+FLUID_LABELS[u];$('urineMode').classList.toggle('on',u>0)}
+ if($('diarrheaMode')){$('diarrheaMode').textContent='ПОНОС: '+FLUID_LABELS[d];$('diarrheaMode').classList.toggle('on',d>0)}
+}
+if($('urineMode'))$('urineMode').onclick=()=>{const next=((Math.round((poseSample?.urine??p?.urine)||0))+1)%4;setFluidStains(next,poseSample?.diarrhea??p?.diarrhea??0)};
+if($('diarrheaMode'))$('diarrheaMode').onclick=()=>{const next=((Math.round((poseSample?.diarrhea??p?.diarrhea)||0))+1)%4;setFluidStains(poseSample?.urine??p?.urine??0,next)};

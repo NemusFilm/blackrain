@@ -17,7 +17,55 @@ function bend(r,i,goal,pole){
  projectLimb(i,r[i].position,goal,pole,frame,r[i+1].position,r[i+2].position);
  aimLimb(r,i,i+1);aimLimb(r,i+1,i+2)
 }
-let skinGeo;
+let skinGeo,soldierGeo;
+const fuseTexCache={};
+function fuseTex(file,isColor=true){
+ if(fuseTexCache[file])return fuseTexCache[file];
+ const m=loader.load(file);
+ m.wrapS=m.wrapT=T.RepeatWrapping;m.anisotropy=2;
+ if(isColor)m.colorSpace=T.SRGBColorSpace;
+ return fuseTexCache[file]=m;
+}
+function makeSoldierSuit(){
+ const d=soldierRigData,geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(d.v.map(v=>v*.0001),3));
+ geo.setAttribute('normal',new T.Float32BufferAttribute(d.n.map(v=>v*.001),3));
+ geo.setAttribute('uv',new T.Float32BufferAttribute(d.uv.map(v=>v*.0001),2));
+ geo.setAttribute('runoff',bytesAttr(geo.attributes.position.count));
+ geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(d.i,4));
+ geo.setAttribute('skinWeight',new T.Float32BufferAttribute(d.w.map(v=>v*.0001),4));
+ geo.setIndex(d.f);
+ for(let gi=0;gi<d.groups.length;gi++){
+  const g=d.groups[gi];
+  geo.addGroup(g.start,g.count,gi);
+ }
+ scarAttribute(geo);
+ geo.computeBoundingSphere();
+ return geo;
+}
+function soldierMaterials(){
+ const d=soldierRigData;
+ const shineMap={Eyewear:96,Hat:38,Shoes:36,Glove:24,Top:20,Bottom:18,Mask:16,Body:22};
+ const specMap={Eyewear:0x88aacc,Hat:0x323638,Shoes:0x2b2d2e,Glove:0x222424,Top:0x202320,Bottom:0x1b1e1b,Mask:0x191b1a,Body:0x26201e};
+ const mats=d.groups.map(g=>{
+  const meta=d.tex[g.name];
+  const isEye=g.name==='Eyewear';
+  const mat=new T.MeshPhongMaterial({
+   color:0xffffff,
+   map:fuseTex(meta.d,true),
+   normalMap:fuseTex(meta.n,false),
+   normalScale:new T.Vector2(0.85,0.85),
+   shininess:shineMap[g.name]||22,
+   specular:specMap[g.name]||0x222422,
+   transparent:isEye,
+   opacity:isEye?0.92:1.0,
+   alphaTest:meta.alpha&&!isEye?0.25:0,
+   side:isEye?T.DoubleSide:T.FrontSide
+  });
+  return mat;
+ });
+ return mats;
+}
 function makeSuit(bind=suitData){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(suitData.v.map(v=>v*.0001),3));
@@ -96,7 +144,10 @@ function person(hero,kind='soldier'){
  const root=new T.Group(),r=rest.map(c=>{let b=hero?new T.Object3D():new T.Bone();b.position.copy(c);root.add(b);return b});
  if(!skinGeo)skinGeo=makeSuit();
  if(hero&&!mainSuit)mainSuit=makeSuit(mh);
- const skin=new T.SkinnedMesh(hero?mainSuit:skinGeo,fleshMaterial(hero));skin.frustumCulled=false;root.add(skin);
+ const isFuse=!hero&&typeof soldierRigData!=='undefined';
+ if(isFuse&&!soldierGeo)soldierGeo=makeSoldierSuit();
+ const baseGeo=hero?mainSuit:(isFuse?soldierGeo:skinGeo);
+ const skin=new T.SkinnedMesh(baseGeo,isFuse?soldierMaterials():fleshMaterial(hero));skin.frustumCulled=false;root.add(skin);
  if(!hero){root.updateMatrixWorld(true);skin.bind(new T.Skeleton(r));skin.normalizeSkinWeights()}
  const head=group(r[4],0,.027,-.013),gun=hero?rifle(root,true):patrolWeapon(root,kind);
  const shadow=decal(root,0,.042,0,1.12,.91,0x000000,.85);
@@ -107,7 +158,7 @@ function person(hero,kind='soldier'){
   for(let i=0;i<4;i++)oval(collar,0x0c0d10,0,.008+i*.011,0,.072,.009,.067,-.12+i*.07,0,.085*cos(i*4),76);
   oval(collar,0xaa8171,0,.074,-.005,.062,.068,.064);
   combine(collar);
- }else{
+ }else if(!isFuse){
   oval(head,0x302a25,0,-.013,0,.1,.132,.11);oval(head,0x8e735a,0,.003,-.084,.089,.033,.026);
   oval(head,0x292f28,0,.063,.002,.131,.098,.147);
   oval(head,0x191919,0,.007,-.103,.086,.023,.02);combine(head);
@@ -118,21 +169,24 @@ function person(hero,kind='soldier'){
   oval(kit,0x3e4033,0,.034,.149,.143,.184,.078);
   combine(kit);
  }
- for(let j of [7,13]){
+ if(hero||!isFuse)for(let j of [7,13]){
   const shoe=group(r[j]),c=hero?0x080a0e:0x151613;
   oval(shoe,c,0,-.038,-.116,.054,.034,.071,-.07,0,0,hero?65:14);
   oval(shoe,0x101214,0,-.061,-.065,.054,.014,.128,-.01,0,0,16);
   oval(shoe,c,0,-.034,.018,.039,.037,.048,0,0,0,65);
   combine(shoe)
  }
- const f={root,r,skin,head,hero,gun,shadow,collar,kit,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1};
- if(hero)buildArmature(f);
+ const f={root,r,skin,head,hero,isFuse,baseGeo,gun,shadow,collar,kit,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1};
+ if(hero){buildArmature(f);if(typeof attachFluidOverlays==='function')attachFluidOverlays(f)}
  if(typeof buildInternalSkeleton==='function')buildInternalSkeleton(f);
  return f
 }
 function suitCondition(a,f){
- if(a.holes?.length&&!prefs.less)streamLayer(a,f);
- const U=f.skin.material.userData.vars;
+ if(f.hero&&typeof updateFluidOverlays==='function')updateFluidOverlays(a,f);
+ if(a.holes?.length&&!prefs.less&&!f.isFuse)streamLayer(a,f);
+ const mat0=Array.isArray(f.skin.material)?f.skin.material[0]:f.skin.material;
+ const U=mat0?.userData?.vars;
+ if(!U)return;
  U.scorch.value=min(6,a.burns||0);
  U.amount.value.set(a.dirt||0,a.smeared||0,.25+(a.wet||12)*.0075,!prefs.less&&a.holes?.length?1:0);
  U.mov.value=now*.48;

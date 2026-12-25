@@ -121,7 +121,7 @@ function runoffGraph(g){
 function streamLayer(a,f){
  let g=f.skin.geometry;
  if(!f.stream)f.stream=bytesAttr(g.attributes.position.count);
- if(!f.hero&&g===skinGeo){g=skinGeo.clone();f.skin.geometry=g}
+ const baseG=f.baseGeo||(f.hero?mainSuit:skinGeo);if(!f.hero&&g===baseG){g=baseG.clone();f.skin.geometry=g}
  if(g.attributes.runoff!==f.stream){
   g.setAttribute('runoff',f.stream);
   for(const h of a.holes||[])for(const i of h.path||[])f.stream.array[i]=228;
@@ -133,7 +133,7 @@ function bloodFlow(a,f){
  const marks=a.holes;
  if(!marks?.length||prefs.less)return;
  const layer=streamLayer(a,f);
- const g=f.hero?mainSuit:skinGeo,adj=runoffGraph(g),mask=cutRegions(g,f.hero),skin=f.skin;
+ const g=f.baseGeo||(f.hero?mainSuit:skinGeo),adj=runoffGraph(g),mask=cutRegions(g,f.hero),skin=f.skin;
  const world=i=>skin.getVertexPosition(i,V()).applyMatrix4(skin.matrixWorld);
  let tip;
  for(const h of marks.slice(0,6)){

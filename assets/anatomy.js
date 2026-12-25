@@ -257,7 +257,7 @@ function detachMesh(root,object,c){
 function separatePart(f,l,origin,u){
  if(prefs.less)return;
  f.root.updateMatrixWorld(true);
- const base=f.hero?mainSuit:skinGeo;
+ const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
  const {inside,rim}=partition(base,f.hero,l.flag,true,f.loss||0);
  const root=group(u?cellar:city),lookup=new Map(),pos=[],indices=[],vertices=[];
  const c=f.r[l.at].getWorldPosition(V()).lerp(f.r[l.end].getWorldPosition(V()),l.core?.19:.58);

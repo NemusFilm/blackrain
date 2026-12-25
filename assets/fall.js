@@ -201,7 +201,11 @@ function stain(x,z,size,u=0,isPool=false,y=0){
  m.rotation.z=ran(0,TAU);addMark(m,[x,z,size,u,false,y])
 }
 function feedPool(x,z,u,amount,y=0){
+ // v0.13: Giant blood pools removed — only small localized contact splashes where flowing blood lands
  if(prefs.less)return;
+ const sz=clamp((amount||.12)*.26,.065,.18);
+ stain(x+ran(-.03,.03),z+ran(-.03,.03),sz,u,false,y);
+ return;
  const n=poolN;
  let g=pools.find(t=>t.u===u&&abs(t.y-y)<1&&hypot(t.x-x,t.z-z)<.56);
  if(!g){
@@ -283,29 +287,32 @@ function wallTrace(drop,pos){
  }
 }
 function dropAt(pos,u,hard,drip=false,arterial=false){
- if(droplets.length>=320)return;
- let v=arterial?V(ran(-3.1,3.1),ran(.45,3.25),ran(-3.1,3.1)).multiplyScalar(hard?1.38:.96)
-  :drip?V(ran(-.14,.14),-.58,ran(-.14,.14))
-  :V(ran(-2.2,2.2),ran(-.58,2.25),ran(-2.2,2.2)).multiplyScalar(hard?1.35:.78);
- const sc=arterial?ran(.011,.025):drip?.0105:ran(.005,.017);
- droplets.push({u,pos:pos.clone(),velocity:v,scale:sc,drip,arterial,t:arterial?1.95:1.55})
+ if(prefs.less||!pos)return;
+ if(typeof spawnBloodCard==='function'){
+  const v=arterial?V(ran(-2.1,2.1),ran(.25,2.1),ran(-2.1,2.1)).multiplyScalar(hard?1.2:.85)
+   :drip?V(ran(-.14,.14),-.52,ran(-.14,.14))
+   :V(ran(-1.5,1.5),ran(-.35,1.5),ran(-1.5,1.5)).multiplyScalar(hard?1.15:.72);
+  const w=arterial?ran(.065,.12):drip?ran(.036,.058):ran(.042,.08);
+  const h=arterial?ran(.14,.25):drip?ran(.08,.13):ran(.09,.17);
+  spawnBloodCard(pos,v,u,w,h,arterial?1.25:.9,false);
+ }
 }
 function bloodBurst(pos,u,count=36,arterial=true){
  if(prefs.less||!pos)return;
- for(let j=0;j<count;j++)dropAt(pos,u,true,false,arterial)
+ if(typeof bloodStreamBurst==='function')bloodStreamBurst(pos,u,min(22,Math.ceil(count*.55)),arterial);
 }
 function wound(a,i,hard,exact=null){
  let f=a===p?player:a.model;
  let side=rand()<.5?1:-1;
  if(!a.holes)a.holes=[];
- const G=skinGeo.attributes;
+ const baseG=f.baseGeo||(f.hero?mainSuit:skinGeo),G=baseG.attributes;
  if(exact)a.holes.unshift({...exact,r:exact.deep?(exact.open?.091:.061):hard?.038:.024,time:now});
  else if(i!==0){
   let near=[],x=[0,ran(-.07,.07),ran(-.075,.075),side*.255,side*.13][i],y=[1.49,ran(1.132,1.255),ran(.968,1.099),1.187,ran(.41,.725)][i];
   for(let sign of [1,-1]){
    let score=1e3,id=0;
    for(let j=0;j<G.position.count;j++){
-    if(f.loss&&(cutRegions(f.hero?mainSuit:skinGeo,f.hero)[j]&f.loss))continue;
+    if(f.loss&&(cutRegions(baseG,f.hero)[j]&f.loss))continue;
     const dx=G.position.getX(j)-x,dy=G.position.getY(j)-y,dz=G.position.getZ(j)-sign*(i<=2?.14:.093);
     const d=dx*dx+dy*dy+dz*dz*.43;
     if(d<score){score=d;id=j}
@@ -322,9 +329,8 @@ function wound(a,i,hard,exact=null){
  let center=bleedPos(a,f);
  if(!center||center.distanceTo(facePoint(a))>2)center=facePoint(a,.92);
  const h0=a.holes?.[0],isSer=!!(h0&&(h0.deep||h0.open||h0.evisc||h0.fractured||h0.edge));
- const burstN=isSer?(h0.open||h0.edge?52:38):(hard?24:11);
- for(let j=0;j<burstN;j++)dropAt(center,a.under||0,hard||isSer,false,isSer);
- if(isSer)feedPool(a.x,a.z,a.under||0,h0.open||h0.edge?.55:.28,a.y);
+ const burstN=isSer?(h0.open||h0.edge?18:13):(hard?8:4);
+ if(typeof bloodStreamBurst==='function')bloodStreamBurst(center,a.under||0,burstN,isSer);
  f.drip=0
 }
 function bleedPos(a,f){
@@ -354,37 +360,8 @@ function physicsTick(){
    if(!f.rag)startRag(a,f);
    ragStep(a,f);syncBodyPosition(a,f.rag)
   }
-  const ser=a.bleedSerious||0,minB=a.bleedMinor||0,totB=a.bleed||0;
-  if(a.captive||prefs.less||!a.holes?.length||!(totB>0))continue;
-  // Heavy continuous dark-crimson blood drag trail when crawling with serious wounds or bisected
-  const crawlingBleed=(a.stance===2||!!(a.loss&bodyBits))&&(ser>0||!!(a.loss&bodyBits));
-  if(crawlingBleed&&a.hp>0&&dist(a,p)<26){
-   const lx=f.lastTrailX,lz=f.lastTrailZ;
-   if(lx==null||hypot(a.x-lx,a.z-lz)>=.18){
-    f.lastTrailX=a.x;f.lastTrailZ=a.z;
-    const trSize=ran(.34,.62)*(a.loss&bodyBits?1.25:1);
-    stain(a.x+ran(-.06,.06),a.z+ran(-.06,.06),trSize,a.under||0,false,a.y);
-    feedPool(a.x,a.z,a.under||0,(a.loss&bodyBits)?.36:.24,a.y)
-   }
-  }
-  f.drip=(f.drip||0)-dt;
-  if(f.drip<=0&&dist(a,p)<22){
-   f.root.updateMatrixWorld(true);const o=bloodFlow(a,f)||bleedPos(a,f);
-   if(ser>0){
-    // Pulsing arterial spurts for serious wounds
-    const pulse=.5+.5*sin(now*(7.6+ser*1.3));
-    f.drip=a.hp>0?clamp(.115-ser*.019,.036,.115):.08;
-    if(o){
-     const jets=pulse>.62?Math.min(6,2+Math.floor(ser*1.2)):Math.min(3,1+Math.floor(ser*.6));
-     for(let j=0;j<jets;j++)dropAt(o,a.under||0,pulse>.62,j===0&&pulse<=.62,pulse>.52||j>0);
-     if(pulse>.74)feedPool(o.x,o.z,a.under||0,.14+.06*ser,a.y)
-    }
-   }else{
-    f.drip=a.hp>0?clamp(.34-minB*.16,.13,.36):.14;
-    if(o)dropAt(o,a.under||0,false,true,false)
-   }
-  }
  }
+ if(typeof tickBloodStreams==='function')tickBloodStreams();
  const counts=[0,0];
  for(let i=droplets.length-1;i>=0;i--){
   let d=droplets[i],{pos,velocity:v,u,scale}=d;

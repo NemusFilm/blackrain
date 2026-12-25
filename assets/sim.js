@@ -105,10 +105,10 @@ function breatheTick(){
 }
 function startSim(save){
  hush();exhaleAt=vocalUntil=voiceTimer=0;voiceCue=-1;
- p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:38.1,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,stamina:100,injury:[0,0,0,0,0],bandage:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
+ p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:38.1,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
  if(save){
   Object.assign(p,save.p);p.press=0;p.striding=0;p.dodge=0;
-  if(p.bleedMinor==null&&p.bleedSerious==null){p.bleedMinor=p.bleed||0;p.bleedSerious=0}
+  if(p.bleedMinor==null&&p.bleedSerious==null){p.bleedMinor=p.bleed||0;p.bleedSerious=0}if(p.urine==null)p.urine=0;if(p.diarrhea==null)p.diarrhea=0;
   syncBleed(p);
   if(goneLegs(p))p.stance=2;
   for(let a of save.enemies)spawn(a.kind,a.x,a.z,a.y,a);
@@ -509,6 +509,7 @@ function physiological(){
  else if(p.panic>46&&p.voice<=0){voice(3);p.voice=33}
  if(p.y===0&&p.panic>=61&&!p.cooldown&&!p.out)panicStart();
  syncBleed(p);
+ if(typeof tickFluidTrauma==='function')tickFluidTrauma(p);
  if(p.bleed>0){
   const drain=p.bleedMinor*(p.press?.15:.65)+p.bleedSerious*(p.press?.55:1.35);
   C('hp',-drain);
@@ -595,7 +596,7 @@ function tick(){
  if(pair)advancePair();else if(!p.out)tickPlayer();scenarioTick();
  for(let i=enemy.length-1;i>=0;i--){
   let a=enemy[i];npc(a);dirtTick(a);advanceGait(a,a.model,dt);
-  if(a.dead&&a.life<=0){releaseWounds(a.model);applyLoss(a.model,0);a.model.root.removeFromParent();a.model.root.traverse(m=>{if(m.isMesh&&m.geometry!==skinGeo&&m.geometry!==quad&&m.geometry!==ball&&m.geometry!==unit&&m.geometry!==pipe)m.geometry.dispose()});a.model.skin.material.dispose();a.model.skin.skeleton.dispose();enemy.splice(i,1)}
+  if(a.dead&&a.life<=0){releaseWounds(a.model);applyLoss(a.model,0);a.model.root.removeFromParent();a.model.root.traverse(m=>{if(m.isMesh&&m.geometry!==skinGeo&&m.geometry!==soldierGeo&&m.geometry!==quad&&m.geometry!==ball&&m.geometry!==unit&&m.geometry!==pipe)m.geometry.dispose()});if(Array.isArray(a.model.skin.material))a.model.skin.material.forEach(m=>m.dispose());else a.model.skin.material.dispose();a.model.skin.skeleton.dispose();enemy.splice(i,1)}
  }
  dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy])dangerous(a);grenades();tickOrdnance();particles();physicsTick();
  p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}
