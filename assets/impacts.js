@@ -602,10 +602,10 @@ function _coneDir(normal, spread) {
 }
 
 // Material-specific impact VFX + persistent bullet hole
-function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false) {
+function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, noDecal = false) {
  const world = u ? cellar : city;
  // 1. Persistent bullet hole (except water)
- if (!fragment && matKind !== 'water') {
+ if (!noDecal && !fragment && matKind !== 'water') {
   addPersistentBulletHole(point, normal, matKind, u);
  }
  // Distance cull particles only if very far (> 55m)

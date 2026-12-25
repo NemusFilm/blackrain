@@ -28,17 +28,35 @@ function fuseTex(file,isColor=true){
 }
 function makeSoldierSuit(){
  const d=soldierRigData,geo=new T.BufferGeometry();
- geo.setAttribute('position',new T.Float32BufferAttribute(d.v.map(v=>v*.0001),3));
+ const posArr=d.v.map(v=>v*.0001);
+ geo.setAttribute('position',new T.Float32BufferAttribute(posArr,3));
  geo.setAttribute('normal',new T.Float32BufferAttribute(d.n.map(v=>v*.001),3));
  geo.setAttribute('uv',new T.Float32BufferAttribute(d.uv.map(v=>v*.0001),2));
  geo.setAttribute('runoff',bytesAttr(geo.attributes.position.count));
  geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(d.i,4));
  geo.setAttribute('skinWeight',new T.Float32BufferAttribute(d.w.map(v=>v*.0001),4));
- geo.setIndex(d.f);
+ // v0.18: Strip all Body skin triangles below the neck/head so the body NEVER clips through clothing!
+ const newIdx=[],groupNames=[];
  for(let gi=0;gi<d.groups.length;gi++){
   const g=d.groups[gi];
-  geo.addGroup(g.start,g.count,gi);
+  const st=newIdx.length;
+  if(g.name==='Body'){
+   for(let k=g.start;k<g.start+g.count;k+=3){
+    const a=d.f[k],b=d.f[k+1],c=d.f[k+2];
+    const yMin=Math.min(posArr[a*3+1],posArr[b*3+1],posArr[c*3+1]);
+    const ba=d.i[a*4],bb=d.i[b*4],bc=d.i[c*4];
+    if(yMin>=1.42&&(ba===4||ba===3)&&(bb===4||bb===3)&&(bc===4||bc===3)){
+     newIdx.push(a,b,c);
+    }
+   }
+  }else{
+   for(let k=g.start;k<g.start+g.count;k++)newIdx.push(d.f[k]);
+  }
+  geo.addGroup(st,newIdx.length-st,gi);
+  groupNames.push(g.name);
  }
+ geo.setIndex(newIdx);
+ geo.userData.groupNames=groupNames;
  scarAttribute(geo);
  geo.computeBoundingSphere();
  return geo;

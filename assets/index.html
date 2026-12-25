@@ -1,5 +1,23 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Чёрный ливень</title>
 <link rel="stylesheet" href="ui.css"></head><body>
+<div id="errOverlay" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99999;max-width:min(92vw,520px);background:rgba(48,8,10,0.92);border:1px solid rgba(255,95,95,0.55);border-radius:8px;padding:8px 34px 8px 12px;color:#ffd6d6;font:12px/1.35 monospace;box-shadow:0 4px 18px rgba(0,0,0,0.55);pointer-events:none;white-space:pre-wrap;word-break:break-word"><button id="errDismiss" type="button" aria-label="Закрыть" style="position:absolute;top:4px;right:6px;width:24px;height:24px;border:0;background:transparent;color:#ff9b9b;font:bold 16px/24px sans-serif;cursor:pointer;pointer-events:auto">×</button><div id="errList"></div></div>
+<script>(function(){
+var box=document.getElementById('errOverlay'),list=document.getElementById('errList'),btn=document.getElementById('errDismiss'),items=[];
+function show(msg,loc){
+ var line=String(msg||'Ошибка')+(loc?' ['+loc+']':'');
+ if(items.indexOf(line)===-1){items.push(line);if(items.length>5)items.shift();}
+ list.textContent=items.join('\n');box.style.display='block';
+}
+btn.onclick=function(){items.length=0;list.textContent='';box.style.display='none';};
+window.__reportRuntimeError=show;
+window.addEventListener('error',function(e){
+ var loc=e.filename?e.filename.split('/').pop()+':'+(e.lineno||0):'';
+ show(e.message||(e.error&&e.error.message)||'Runtime error',loc);
+});
+window.addEventListener('unhandledrejection',function(e){
+ var r=e.reason;show((r&&r.message)?r.message:String(r||'Unhandled rejection'),'promise');
+});
+})();</script>
 <img src="portrait.png" hidden alt=""><canvas id="world"></canvas><div id="glass"></div><div id="hurt"></div><div id="frost"></div>
 <section id="title">
 <div id="titleRain"></div>

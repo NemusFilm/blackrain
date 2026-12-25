@@ -179,12 +179,17 @@ let wallInk,sprayTex,dropsMesh=[],poolTime=0;
 function addMark(spot,v,field=null){
  marks.push({spot,v,field});
  if(marks.length<=62)return;
- let index=marks.findIndex(m=>!m.field||m.field.age>12);
+ let index=marks.findIndex(m=>m&&m.spot&&typeof m.spot.removeFromParent==='function'&&(!m.field||m.field.age>12));
+ if(index<0)index=marks.findIndex(m=>!m.field||m.field.age>12);
  let old=marks.splice(max(0,index),1)[0];
- old.spot.removeFromParent();old.spot.material.dispose();
- if(old.field){
-  if(!old.field.sleep)pools.splice(pools.indexOf(old.field),1);
-  old.field.tex.dispose();old.spot.geometry.dispose()
+ if(old?.spot){
+  if(typeof old.spot.removeFromParent==='function')old.spot.removeFromParent();
+  if(old.spot.material&&typeof old.spot.material.dispose==='function')old.spot.material.dispose();
+ }
+ if(old?.field){
+  const pi=pools.indexOf(old.field);if(!old.field.sleep&&pi>=0)pools.splice(pi,1);
+  if(old.field.tex&&typeof old.field.tex.dispose==='function')old.field.tex.dispose();
+  if(old.spot?.geometry&&typeof old.spot.geometry.dispose==='function')old.spot.geometry.dispose()
  }
 }
 function stain(x,z,size,u=0,isPool=false,y=0){

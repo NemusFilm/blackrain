@@ -559,16 +559,15 @@ function spawnBloodCard(pos, vel, u, width, height, life, splash = false, kind =
  if (bloodCards.length >= MAX_BLOOD_CARDS) {
   const old = bloodCards.shift();
   old.mesh.removeFromParent();
-  old.mesh.material.dispose();
  }
  if (!bloodCardGeo) bloodCardGeo = new T.PlaneGeometry(1, 1);
  const k = kind || (splash ? 'impact' : 'drop');
  const variant = k === 'impact' ? (rand() < 0.5 ? 1 : 3) : (rand() < 0.5 ? 0 : 2);
- const mat = getBloodCardMat(variant).clone();
- mat.opacity = k === 'impact' ? 0.72 : 0.92;
+ const mat = getBloodCardMat(variant);
  const mesh = new T.Mesh(bloodCardGeo, mat);
  mesh.frustumCulled = false;
  mesh.renderOrder = 4;
+ mesh.scale.set(width, height, 1);
  mesh.position.copy(pos);
  (u ? cellar : city).add(mesh);
  bloodCards.push({
@@ -622,7 +621,8 @@ function woundSeverityOf(h, ser, minB) {
 
 function tickBloodStreams() {
  // 1. Grow glossy rivulets down the body, then drip from their actual runoff tips.
- for (const a of [p, ...enemy]) {
+ const _bActors = typeof clones !== 'undefined' ? [p, ...enemy, ...clones] : [p, ...enemy];
+ for (const a of _bActors) {
   const f = a === p ? player : a.model;
   if (!f || a.captive || prefs.less || !a.holes?.length) continue;
   if (dist(a, p) > 26) continue;
@@ -635,9 +635,12 @@ function tickBloodStreams() {
    else a.deadBleed -= dt;
    if (a.deadBleed <= 0) bleeding = false;
   }
-  f.root.updateMatrixWorld(true);
-  if (bleeding) {
-   bloodFlow(a, f);
+  if (bleeding && !f.isFuse && !f.isClone) {
+   if (!f._nextFlow || now >= f._nextFlow) {
+    f._nextFlow = now + 0.16;
+    f.root.updateMatrixWorld(true);
+    bloodFlow(a, f);
+   }
   } else if (f.runoffTips && f.runoffTips.length && !pressedMinor && totB > 0) {
    // keep last tips
   }
@@ -679,7 +682,7 @@ function tickBloodStreams() {
   const c = bloodCards[i];
   c.age += dt;
   const u01 = c.age / c.life;
-  const kill = () => { c.mesh.removeFromParent(); c.mesh.material.dispose(); bloodCards.splice(i, 1); };
+  const kill = () => { c.mesh.removeFromParent(); bloodCards.splice(i, 1); };
   if (prefs.less || u01 >= 1) { kill(); continue; }
   if (c.kind === 'impact') {
    c.pos.addScaledVector(c.vel, dt);
@@ -730,12 +733,12 @@ function tickBloodStreams() {
    const expand = 1 + u01 * (c.grow - 1);
    c.mesh.scale.set(c.w0 * expand, c.h0 * expand * (1 + u01 * 0.25), 1);
    const fade = u01 < 0.12 ? u01 / 0.12 : 1 - Math.pow((u01 - 0.12) / 0.88, 1.25);
-   c.mesh.material.opacity = 0.7 * clamp(fade, 0, 1);
+   
   } else {
    const spd = c.vel.length();
    const stretch = c.kind === 'stream' ? clamp(0.9 + spd * 0.1, 0.9, 1.4) : clamp(0.9 + spd * 0.16, 0.9, 1.5);
    c.mesh.scale.set(c.w0, c.h0 * stretch, 1);
-   c.mesh.material.opacity = 0.98 * (u01 > 0.85 ? (1 - u01) / 0.15 : 1);
+   
    c.mesh.material.color.setHex(0xff2a32);
   }
  }

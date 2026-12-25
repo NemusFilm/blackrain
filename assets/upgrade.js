@@ -188,18 +188,29 @@ function contactOnMesh(a,A,B){
   const bone=face?4:score.indexOf(Math.max(...score));
   const region=face||bone===4?0:bone>=14||bone>=8&&bone<=10?3:bone>=5?4:bind.y>1.105?1:2;
   const mark={x:bind.x,y:bind.y,z:bind.z,bone,ids,weights};
+  let worldN=null;
+  if(x.face?.normal)worldN=x.face.normal.clone().transformDirection(obj.matrixWorld).normalize();
+  else worldN=d.clone().negate().normalize();
+  mark._worldPt=x.point.toArray();
+  mark._worldN=worldN.toArray();
+  if(f.isFuse&&obj===f.skin&&x.faceIndex!=null&&obj.geometry.groups?.length){
+   const idxPos=x.faceIndex*3,gNames=obj.geometry.userData?.groupNames||(typeof soldierRigData!=='undefined'?soldierRigData.groups.map(g=>g.name):null);
+   for(let gi=0;gi<obj.geometry.groups.length;gi++){
+    const g=obj.geometry.groups[gi];
+    if(idxPos>=g.start&&idxPos<g.start+g.count){if(gNames&&gNames[g.materialIndex])mark.matGroup=gNames[g.materialIndex];break;}
+   }
+  }
   if(face||bone===4){
    mark.headHit=true;
    const hParent=f.isFuse?f.r[4]:f.head;
    mark.face=hParent.worldToLocal(x.point.clone()).toArray();
-   if(x.face?.normal){
-    const wn=x.face.normal.clone().transformDirection(obj.matrixWorld);
-    const invH=new T.Matrix3().getNormalMatrix(hParent.matrixWorld).invert();
-    mark.faceN=wn.applyMatrix3(invH).normalize().toArray();
-   }
-  }else if(f.isFuse){
+   const invH=new T.Matrix3().getNormalMatrix(hParent.matrixWorld).invert();
+   mark.faceN=worldN.clone().applyMatrix3(invH).normalize().toArray();
+  }else{
    const bParent=f.r[bone]||f.r[0];
    mark.boneLocal=bParent.worldToLocal(x.point.clone()).toArray();
+   const invB=new T.Matrix3().getNormalMatrix(bParent.matrixWorld).invert();
+   mark.boneLocalN=worldN.clone().applyMatrix3(invB).normalize().toArray();
   }
   if(face){mark.uv=x.uv.toArray();mark.y=-2}
   best={a,point:x.point,distance:x.distance,region,mark}
@@ -208,9 +219,9 @@ function contactOnMesh(a,A,B){
 }
 const _fastZones=[
  // [boneA, boneB, radius, region, bindY] — full-body coverage: head, chest, abdomen/groin/buttocks, arms, thighs/knees/shins
- [4, 4, .145, 0, 1.56],
- [2, 3, .195, 1, 1.24],
- [0, 1, .190, 2, .94],
+ [4, 4, .105, 0, 1.54],
+ [2, 3, .155, 1, 1.24],
+ [0, 1, .145, 2, .94],
  [0, 5, .140, 4, .76],
  [5, 6, .115, 4, .58],
  [6, 7, .095, 4, .28],
@@ -246,9 +257,14 @@ function fastContactOnBody(a,A,B){
    const t=clamp(vx*dirX+vy*dirY+vz*dirZ,0,len);
    const cx=A.x+dirX*t,cy=A.y+dirY*t,cz=A.z+dirZ*t;
    const d2=(cx-_fP0.x)**2+(cy-_fP0.y)**2+(cz-_fP0.z)**2;
-   if(d2<=rad*rad&&t<bestDist){
-    bestDist=t;
-    best={bone:b0,region,pt:new T.Vector3(cx,cy,cz),n:new T.Vector3(cx-_fP0.x,cy-_fP0.y,cz-_fP0.z).normalize(),bindY:z[4]};
+   if(d2<=rad*rad){
+    const tHit=max(0,t-Math.sqrt(max(0,rad*rad-d2)));
+    if(tHit<bestDist){
+     bestDist=tHit;
+     const hx=A.x+dirX*tHit,hy=A.y+dirY*tHit,hz=A.z+dirZ*tHit;
+     const nv=new T.Vector3(hx-_fP0.x,hy-_fP0.y,hz-_fP0.z);if(nv.lengthSq()<1e-5)nv.set(-dirX,-dirY,-dirZ);else nv.normalize();
+     best={bone:b0,region,pt:new T.Vector3(hx,hy,hz),n:nv,bindY:z[4]};
+    }
    }
   }else{
    if(!f.r[b1]||!f.r[b1].visible)continue;
@@ -261,9 +277,14 @@ function fastContactOnBody(a,A,B){
     const t=clamp(vx*dirX+vy*dirY+vz*dirZ,0,len);
     const cx=A.x+dirX*t,cy=A.y+dirY*t,cz=A.z+dirZ*t;
     const d2=(cx-px)**2+(cy-py)**2+(cz-pz)**2;
-    if(d2<=rad*rad&&t<bestDist){
-     bestDist=t;
-     best={bone:u<.5?b0:b1,region,pt:new T.Vector3(cx,cy,cz),n:new T.Vector3(cx-px,cy-py,cz-pz).normalize(),bindY:z[4]};
+    if(d2<=rad*rad){
+     const tHit=max(0,t-Math.sqrt(max(0,rad*rad-d2)));
+     if(tHit<bestDist){
+      bestDist=tHit;
+      const hx=A.x+dirX*tHit,hy=A.y+dirY*tHit,hz=A.z+dirZ*tHit;
+      const nv=new T.Vector3(hx-px,hy-py,hz-pz);if(nv.lengthSq()<1e-5)nv.set(-dirX,-dirY,-dirZ);else nv.normalize();
+      best={bone:u<.5?b0:b1,region,pt:new T.Vector3(hx,hy,hz),n:nv,bindY:z[4]};
+     }
     }
    }
   }
@@ -273,14 +294,17 @@ function fastContactOnBody(a,A,B){
  const rb=rest[bone]||V(0,best.bindY,0);
  const bParent=f.r[bone]||f.r[0];
  const loc=bParent.worldToLocal(pt.clone());
- const mark={x:rb.x+clamp(loc.x,-.18,.18),y:rb.y+clamp(loc.y,-.22,.22),z:rb.z+clamp(loc.z,-.16,.16),bone};
+ const mark={x:rb.x+clamp(loc.x,-.18,.18),y:rb.y+clamp(loc.y,-.22,.22),z:rb.z+clamp(loc.z,-.16,.16),bone,_worldPt:pt.toArray(),_worldN:[best.n.x,best.n.y,best.n.z]};
  if(bone===4){
   mark.headHit=true;
   const hParent=f.isFuse?f.r[4]:f.head;
   mark.face=hParent.worldToLocal(pt.clone()).toArray();
-  mark.faceN=[best.n.x,best.n.y,best.n.z];
- }else if(f.isFuse){
+  const invH=new T.Matrix3().getNormalMatrix(hParent.matrixWorld).invert();
+  mark.faceN=best.n.clone().applyMatrix3(invH).normalize().toArray();
+ }else{
   mark.boneLocal=loc.toArray();
+  const invB=new T.Matrix3().getNormalMatrix(bParent.matrixWorld).invert();
+  mark.boneLocalN=best.n.clone().applyMatrix3(invB).normalize().toArray();
  }
  return {a,point:pt,distance:bestDist,region,mark};
 }

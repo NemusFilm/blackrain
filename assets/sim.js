@@ -226,9 +226,48 @@ function particles(){
   if(o.t<=0||m.position.y<0){m.removeFromParent();if(o.fade)m.material.dispose();effects.splice(i,1)}
  }
 }
+// v0.18: Military armor on Fuse soldiers — Ethan's weapons (rifle/knife/fists) cannot penetrate helmet, vest, or kneepads!
+function enemyArmorZone(a,region,mark){
+ if(!a||a===p||a.isClone||!a.model?.isFuse)return null;
+ // 1. Helmet (каска): Fuse Hat group OR top/back/upper-sides of head; front exposed face, jaw & neck remain penetrable!
+ if(mark?.matGroup==='Hat')return 'helmet';
+ if(region===0||mark?.headHit||mark?.bone===4){
+  if(mark?.face){
+   const fx=mark.face[0],fy=mark.face[1],fz=mark.face[2];
+   if(fy>0.055||fz>0.015||(abs(fx)>0.068&&fy>0.01))return 'helmet';
+  }
+  return null;
+ }
+ // 2. Body armor vest (бронежилет): chest/ribcage/upper-back plate (y 1.13..1.44, |x|<=0.175); lower abdomen & arms remain penetrable!
+ const b=mark?.bone;
+ const my=mark?.y;
+ const mx=mark?.x||0;
+ if((b===2||b===3||region===1)&&(my==null||(my>=1.13&&my<=1.44&&abs(mx)<=0.175))){
+  if(b===8||b===9||b===10||b===14||b===15||b===16)return null;
+  return 'vest';
+ }
+ // 3. Kneepads (колени): knee joint band around y 0.39..0.56 (rest[6].y=0.4615); thighs & shins remain penetrable!
+ if((region===4||b===5||b===6||b===7||b===11||b===12||b===13)&&my!=null&&my>=0.39&&my<=0.56){
+  return 'knee';
+ }
+ return null;
+}
+window.enemyArmorZone=enemyArmorZone;
 function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  let dmg=power*dmgScale[i],me=a===p,isCl=!!a.isClone;
  if(a.hp<=0||me&&(p.out>0||p.guard>0))return;
+ // v0.18: Armor ricochet for Ethan & clone weapons (rifle, knife, fists) against military helmet/vest/knees
+ if(!me&&!isCl&&bloody&&(!attacker||attacker===p||attacker.isClone)){
+  const armorZ=enemyArmorZone(a,i,mark);
+  if(armorZ){
+   a.flinch=.18;a.watch=1;contact(a,attacker||p,8,true);a.replan=0;
+   const pt=mark?._worldPt?V(...mark._worldPt):facePoint(a,armorZ==='helmet'?1.58:armorZ==='vest'?1.24:.48);
+   const nrm=mark?._worldN?V(...mark._worldN):V(-sin(a.yaw),0.15,cos(a.yaw)).normalize();
+   if(typeof spawnMaterialImpact==='function')spawnMaterialImpact(pt,nrm,'metal',a.under||0,false,true);
+   fx(1480+rand()*520,.085,.22,false);fx(2280+rand()*580,.05,.14,false,.014);
+   return;
+  }
+ }
  if(me&&bullet){
   p.shots++;
   dmg=i===0||p.shots>=6?100:min(15,max(0,p.hp-1))
@@ -239,10 +278,11 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  a.lastRegion=i;a.flinch=.42;
  if(bloody&&(me||dist(p,a)<2.22))p.blood=clamp((p.blood||0)+(me?.0065:.003)*dmg);
  if(bloody){
-  if(mark&&power>=38){
+  if(mark&&(power>=31||(!me&&!isCl&&i===2&&power>=26))){
    const az=typeof anatomicalZoneAt==='function'?anatomicalZoneAt(mark):null;
-   const ev=az?.evisc&&(power>=42||i===1||i===2)?az.evisc:null;
-   mark={...mark,deep:true,open:!!ev||(i===2&&mark.z<0&&power>=45),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=44}
+   const ev=az?.evisc&&(power>=31||i===1||i===2)?az.evisc:(i===2&&power>=30?'abdomen_mid':null);
+   const isHeavy=power>=38||(!me&&!isCl&&power>=31);
+   mark={...mark,deep:isHeavy||!!ev,open:!!ev||(i===2&&mark.z<0&&power>=31),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=31}
   }
   if(!mark&&!me&&i===1&&p.knife&&power>=40&&dist(p,a)<2.1)
    mark={x:.05,y:1.012,z:-.105,bone:1,deep:true,open:true};
@@ -577,6 +617,9 @@ function physiological(){
 function tickPlayer(){
  p.sinceHit=max(0,p.sinceHit-dt);p.cooldown=max(0,p.cooldown-dt);p.aid=max(0,p.aid-dt);
  if(goneLegs(p)&&p.stance!==2){p.stance=2;p.aim=false;buttons()}
+ if(p.flee>0&&(abs(stick.x)>.08||abs(stick.z)>.08||keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD)){
+  p.flee=0;p.panic=min(p.panic,24);buttons();
+ }
  if(p.flee>0){
   p.vx=p.vz=0;flee();p.running=!goneLegs(p);p.strafe=0;p.forward=1;
   p.flinch=max(0,p.flinch-dt);p.alert=max(0,p.alert-dt);p.kick=max(0,p.kick-dt*5);

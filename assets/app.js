@@ -245,15 +245,20 @@ $('breakFree').onpointerdown=e=>{
 for(let key of ['pointerup','pointercancel','lostpointercapture'])$('breakFree').addEventListener(key,()=>pulling=false);
 function loop(ms){
  if(!playing)return;
- let delta=clamp((ms-prev)*.001,0,.125);prev=ms;
- let steps=Math.ceil(delta/.035)||1;
- dt=delta/steps;
- for(let i=0;i<steps;i++)tick();
- dt=delta;
- draw();
- ui();
- checkpoint+=delta;if(checkpoint>12){checkpoint=0;saveGame()}
- requestAnimationFrame(loop)
+ try{
+  let delta=clamp((ms-prev)*.001,0,.125);prev=ms;
+  let steps=Math.ceil(delta/.035)||1;
+  dt=delta/steps;
+  for(let i=0;i<steps;i++)tick();
+  dt=delta;
+  draw();
+  ui();
+  checkpoint+=delta;if(checkpoint>12){checkpoint=0;saveGame()}
+ }catch(e){
+  console.error(e);
+  if(window.__reportRuntimeError)window.__reportRuntimeError(e?.message||String(e),'loop');
+ }
+ if(playing)requestAnimationFrame(loop)
 }
 function resume(){
  if(playing)return;
@@ -322,9 +327,15 @@ function play(){
   try{setupWorld();if(typeof prewarmCloneMaterials==='function')prewarmCloneMaterials();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);
    // Pre-warm shaders for imprints, puddle splashes/rings, and persistent impact pools so first step/shot has zero stall
    if(typeof imprints!=='undefined'&&imprints&&imprints.count===0){imprints.count=1;mat4.makeScale(0,0,0);imprints.setMatrixAt(0,mat4);imprints.instanceMatrix.needsUpdate=true;}
-   const _warmMeshes=[new T.Mesh(ringMesh,ringFx),new T.Mesh(stone,waterFx),new T.Mesh(stone,siltFx)];
+   const _warmMeshes=[new T.Mesh(ringMesh,ringFx),new T.Mesh(stone,waterFx),new T.Mesh(stone,siltFx),...(typeof prewarmWoundResources==='function'?prewarmWoundResources():[])];
+   if(renderer?.domElement&&!renderer.domElement._ctxLostHooked){
+    renderer.domElement._ctxLostHooked=true;
+    renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();if(window.__reportRuntimeError)window.__reportRuntimeError('WebGL context lost','webgl');});
+   }
    for(const wm of _warmMeshes){wm.scale.setScalar(.0001);city.add(wm);}
+   const _ov=player?.fluidOv;if(_ov){_ov.uMesh.visible=true;_ov.dMesh.visible=true;}
    renderer.compile(city,camera);
+   if(_ov){_ov.uMesh.visible=false;_ov.dMesh.visible=false;}
    for(const wm of _warmMeshes)wm.removeFromParent();
    if(typeof imprints!=='undefined'&&imprints&&steps.length===0)imprints.count=0;
    draw();ui();loaded=true;loading=false;resume();if(!saveData)voice(0)}
@@ -359,14 +370,14 @@ $('hud').addEventListener('pointerdown',e=>{
  e.preventDefault();$('hud').setPointerCapture(e.pointerId);
  const x=e.clientX,y=e.clientY,b=$('stick').getBoundingClientRect(),left=x<innerWidth*.38&&y>innerHeight*.41;
  let t={x,y,left,sx:x,sy:y,time:e.timeStamp,r:b.width*.31};
- if(left&&p.flee<=0&&hypot(x-b.x-b.width/2,y-b.y-b.height/2)<b.width*.59){
+ if(left&&hypot(x-b.x-b.width/2,y-b.y-b.height/2)<b.width*.59){if(p.flee>0){p.flee=0;buttons();}
   t.x=b.x+b.width/2;t.y=b.y+b.height/2;stickMove(e,t)
  }
  touches.set(e.pointerId,t)
 });
 window.addEventListener('pointermove',e=>{
  let t=touches.get(e.pointerId);if(!t||!playing)return;
- if(t.left){if(p.flee<=0)stickMove(e,t)}
+ if(t.left){if(p.flee>0){p.flee=0;buttons();}stickMove(e,t)}
  else{
   let k=(p.aim?.92:2.32)/innerHeight;
   p.yaw=turn(p.yaw+(e.clientX-t.x)*k);
@@ -517,6 +528,7 @@ window.onkeydown=e=>{
  if(e.code==='Escape'){goBack();return}
  if(!playing)return;
  if(p.out&&['Space','KeyE'].includes(e.code)){if(p.captive){pulling=true;struggle()}else awake();return}
+ if(p.flee&&['KeyW','KeyA','KeyS','KeyD'].includes(e.code)){p.flee=0;buttons();}
  if(p.flee&&!['KeyV','KeyM','KeyI'].includes(e.code))return;keys[e.code]=true;
  let f={KeyG:recoverBody,KeyK:summonClone,KeyZ:zoomFace,KeyV:toggleView,KeyC:crouchToggle,KeyL:proneToggle,KeyQ:dodge,KeyE:doUse,KeyB:pressWound,KeyT:quickBandage,KeyR:reload,KeyF:melee,KeyH:toggleHands,KeyM:pauseGame,KeyI:()=>panel('health'),Space:vault,KeyX:toggleAim,Enter:fire}[e.code];
  if(f)f()
