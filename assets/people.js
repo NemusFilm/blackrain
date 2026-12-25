@@ -47,7 +47,11 @@ function combine(g){
   g.add(new T.Mesh(geo,paint[k]))
  }
 }
+let _heroRifleProto=null;
 function rifle(parent,hero=true,fp=false){
+ if(hero&&!fp&&_heroRifleProto){
+  let gun=_heroRifleProto.clone(true);gun.userData={};parent.add(gun);return gun;
+ }
  let gun=group(parent),wood=hero?0x72432b:0x333935,steel=0x202429;
  if(fp||hero){
    wood=new T.MeshPhongMaterial({map:tex('Wood049'),color:0xab785a,specular:0x343330,shininess:24});
@@ -91,21 +95,26 @@ function rifle(parent,hero=true,fp=false){
   }
  }
  if(!hero)cube(gun,steel,0,-.09,-.21,.065,.17,.085,.16);
- combine(gun);return gun
+ combine(gun);
+ if(hero&&!fp&&!_heroRifleProto){const tmp=gun.userData;gun.userData={};_heroRifleProto=gun.clone(true);gun.userData=tmp}
+ return gun
 }
 function firstGun(){
  let g=new T.Group(),gun=rifle(g,true,true);
  supportGlove(gun);
  g.userData.gun=gun;return g;
 }
-function face(head){
- facialMesh(head);
+let _hairGeoCache=null,_cloneHairGeoCache=null,_cloneHairMat=null;
+function face(head,isClone=false){
+ facialMesh(head,isClone);
+ let geo=isClone?_cloneHairGeoCache:_hairGeoCache;
+ if(!geo){
  const savedSeed=seed;seed=201373;
  // A continuous cap and tapered locks following the curve of the skull.
  const P=[],N=[],C=[],I=[],brow=a=>Math.max(0,-cos(a));
  function smoothLift(a){return clamp((-cos(a)-.45)*2.1)}
  function strand(a,root,tip,radius,width,phase,curl,highlight){
-  let count=19,L=P.length/3,old=V(),X=new T.Color(highlight);
+  let count=isClone?8:19,L=P.length/3,old=V(),X=new T.Color(highlight);
   for(let j=0;j<=count;j++){
    let u=j/count,theta=u*PI/2;
    let A=a+curl*(1-u)+.13*sin(u*8+phase)+.12*sin(phase*.5)*u+.09*sin(u*7.8)*Math.sign(sin(a));
@@ -140,39 +149,49 @@ function face(head){
    old=m
   }
  }
- for(let i=0;i<740;i++){
+ const nMain=isClone?175:740,nTop=isClone?36:130,nSide=isClone?52:206,wMul=isClone?2.25:1;
+ for(let i=0;i<nMain;i++){
   let a=i*2.39996,b=brow(a),q=ran(-.39,.39);
   let tip=ran(-.118,-.052)+.091*b**2+.012*cos(4*a);
   if(b>.82)tip=max(-.012,tip+.008);
   let r=ran(.111,.14);
-  if(i<160){r=.113;tip+=.012}
-  strand(a,ran(.144,.17),tip,r,i<160?.012:ran(.00068,.0041),ran(0,6.28),q,pick([0x241817,0x30201b,0x1e171a,0x35211b,0x402a23,0x211719,0x181014]));
+  if(i<(isClone?45:160)){r=.113;tip+=.012}
+  strand(a,ran(.144,.17),tip,r,(i<(isClone?45:160)?.012:ran(.00068,.0041))*wMul,ran(0,6.28),q,pick([0x241817,0x30201b,0x1e171a,0x35211b,0x402a23,0x211719,0x181014]));
  }
- for(let i=0;i<130;i++){
+ for(let i=0;i<nTop;i++){
   let a=ran(PI-.94,PI+.94);let off=abs(PI-a);
-  strand(a,ran(.143,.163),ran(-.012,.029)-.029*off,ran(.109,.13),ran(.00055,.0024),ran(0,6.28),ran(-.43,.43),pick([0x251918,0x42251b,0x191416]))
+  strand(a,ran(.143,.163),ran(-.012,.029)-.029*off,ran(.109,.13),ran(.00055,.0024)*wMul,ran(0,6.28),ran(-.43,.43),pick([0x251918,0x42251b,0x191416]))
  }
- for(let j=0;j<206;j++){
+ for(let j=0;j<nSide;j++){
   const arc=ran(.17,1.04);
-  strand(PI+arc*(j%2?1:-1),ran(.114,.141),ran(.051,.092)-arc*.018,.14,ran(.00051,.0039),ran(25,31.28),.23,pick([0x251517,0x211515,0x33211d,0x281a16,0x53352a]))
+  strand(PI+arc*(j%2?1:-1),ran(.114,.141),ran(.051,.092)-arc*.018,.14,ran(.00051,.0039)*wMul,ran(25,31.28),.23,pick([0x251517,0x211515,0x33211d,0x281a16,0x53352a]))
  }
- let geo=new T.BufferGeometry();
+ geo=new T.BufferGeometry();
  for(let [k,data] of [['position',P],['normal',N],['color',C]])geo.setAttribute(k,new T.Float32BufferAttribute(data,3));
  geo.setIndex(I);
- let mat=new T.MeshPhongMaterial({side:T.DoubleSide,shininess:21,vertexColors:true,specular:0x171112});
- // Roots stay pinned. Only the free ends follow head acceleration.
+ if(isClone)_cloneHairGeoCache=geo;else _hairGeoCache=geo;
+ seed=savedSeed;
+ }
+ let mat;
  const drift={value:V()};head.userData.hairDrift=drift;
- mat.onBeforeCompile=shader=>{
-  shader.uniforms.drift=drift;
-  shader.vertexShader='uniform vec3 drift;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-   #include <begin_vertex>
-   float endWeight=1.-smoothstep(-.075,.136,position.y);
-   transformed+=drift*endWeight*(.86+.14*sin(position.x*98.+position.z*68.));
-  `)
- };
+ if(isClone&&_cloneHairMat){
+  mat=_cloneHairMat;
+ }else{
+  mat=new T.MeshPhongMaterial({side:T.DoubleSide,shininess:21,vertexColors:true,specular:0x171112});
+  mat.customProgramCacheKey=()=>'ethan-hair-01';
+  const dRef=isClone?{value:V()}:drift;
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.drift=dRef;
+   shader.vertexShader='uniform vec3 drift;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float endWeight=1.-smoothstep(-.075,.136,position.y);
+    transformed+=drift*endWeight*(.86+.14*sin(position.x*98.+position.z*68.));
+   `)
+  };
+  if(isClone)_cloneHairMat=mat;
+ }
  let hair=new T.Mesh(geo,mat);hair.userData.keep=true;head.add(hair);
  oval(head,0x211515,0,.063,.029,.108,.089,.092);
- seed=savedSeed
 }
 function fists(){
  let g=group(hand);hand.userData.fists=g;

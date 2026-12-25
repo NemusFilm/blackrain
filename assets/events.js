@@ -284,14 +284,22 @@ function openGate(){
 function finishStory(){
  if(p.finished||!p.beacons.every(Boolean))return;
  p.finished={time:p.time,falls:p.comeback,escapes:p.breakouts||0,kills:p.kills};
- saveGame();clearTouch();playing=false;controlMode='end';$('hud').hidden=true;$('ending').hidden=false;$('ending').style.pointerEvents='none';setTimeout(()=>$('ending').style.pointerEvents='auto',650);
- $('endingStats').textContent=Math.floor(p.time/60)+' МИН В ГОРОДЕ    /    ПАДЕНИЙ '+p.comeback+'    /    ПОБЕГОВ '+(p.breakouts||0);
+ clearTouch();playing=false;controlMode='end';$('hud').hidden=true;$('ending').hidden=false;$('ending').style.pointerEvents='none';setTimeout(()=>$('ending').style.pointerEvents='auto',650);
+ $('endingStats').textContent=Math.floor(p.time/60)+' МИН В ГОРОДЕ    /    ПАДЕНИЙ '+p.comeback+'    /    ПОБЕГОВ '+(p.breakouts||0)+'    /    ВСЕ МИССИИ ВЫПОЛНЕНЫ';
  sound('sky',.32,null,.67);fx(970,.35,.17,true);fx(1300,.51,.14,true,.32);
- if(evacuation)evacuation.visible=false
+ if(evacuation)evacuation.visible=false;
+ // Clear saved progress and automatically return to main menu for a fresh new game
+ try{localStorage.removeItem(slot)}catch(e){}
+ if(window._endingAutoTimer)clearTimeout(window._endingAutoTimer);
+ window._endingAutoTimer=setTimeout(()=>{
+  if(typeof returnToMenuNewGame==='function')returnToMenuNewGame();
+ },2600);
 }
 function afterEnd(cityMode){
+ if(window._endingAutoTimer){clearTimeout(window._endingAutoTimer);window._endingAutoTimer=null}
  $('ending').hidden=true;
  if(cityMode){p.guard=max(p.guard,4);resume();say('Свободное исследование · связь восстановлена',4)}
+ else if(typeof returnToMenuNewGame==='function'){returnToMenuNewGame()}
  else {if(audio)audio.suspend();menu()}
 }
 $('roam').onclick=()=>afterEnd(true);

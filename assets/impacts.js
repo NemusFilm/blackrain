@@ -27,105 +27,282 @@ const _trackPools = [null, null];
 const _impactTex = {};
 const _impactVfx = [];
 
-function _makeHoleTex(kind) {
- if (_impactTex['hole_' + kind]) return _impactTex['hole_' + kind];
- const t = canvasTex(128, 128, c => {
-  c.clearRect(0, 0, 128, 128);
-  const cx = 64, cy = 64;
+// Deterministic PRNG for crisp multi-variant procedural bullet hole textures
+function _holeRng(seed) {
+ let s = seed >>> 0;
+ return () => {
+  s = (s * 1664525 + 1013904223) >>> 0;
+  return s / 4294967296;
+ };
+}
+
+function _makeHoleTex(kind, variant = 0) {
+ const key = 'hole_' + kind + '_' + variant;
+ if (_impactTex[key]) return _impactTex[key];
+ const R = _holeRng((kind.charCodeAt(0) * 9973) ^ ((variant + 1) * 2654435761));
+ const t = canvasTex(256, 256, c => {
+  c.clearRect(0, 0, 256, 256);
+  const cx = 128, cy = 128;
+
+  // Helper: draw irregular jagged polygon
+  const poly = (pts, fill, stroke, lw = 2) => {
+   c.beginPath();
+   for (let i = 0; i < pts.length; i++) {
+    if (i === 0) c.moveTo(pts[i][0], pts[i][1]);
+    else c.lineTo(pts[i][0], pts[i][1]);
+   }
+   c.closePath();
+   if (fill) { c.fillStyle = fill; c.fill(); }
+   if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+  };
+
   if (kind === 'metal') {
-   // Scorched halo
-   const g = c.createRadialGradient(cx, cy, 10, cx, cy, 56);
-   g.addColorStop(0, 'rgba(6,6,8,0.98)');
-   g.addColorStop(0.36, 'rgba(20,18,16,0.92)');
-   g.addColorStop(0.55, 'rgba(195,205,215,0.88)');
-   g.addColorStop(0.68, 'rgba(110,115,120,0.45)');
-   g.addColorStop(1, 'rgba(15,15,18,0)');
-   c.fillStyle = g;
-   c.beginPath(); c.arc(cx, cy, 56, 0, TAU); c.fill();
-   // Bright bent metallic rim highlights
-   c.strokeStyle = 'rgba(235,244,255,0.85)';
-   c.lineWidth = 3.2;
-   c.beginPath();
-   for (let i = 0; i <= 18; i++) {
-    const a = (i / 18) * TAU, r = 24 + Math.sin(i * 3.7) * 4.5;
-    const x = cx + cos(a) * r, y = cy + sin(a) * r;
-    i === 0 ? c.moveTo(x, y) : c.lineTo(x, y);
+   // 1. Irregular blackened scorch / soot halo (non-circular lobes)
+   for (let k = 0; k < 5; k++) {
+    const ox = (R() - 0.5) * 24, oy = (R() - 0.5) * 24, rad = 68 + R() * 34;
+    const g = c.createRadialGradient(cx + ox, cy + oy, 10, cx + ox, cy + oy, rad);
+    g.addColorStop(0, 'rgba(8,9,11,0.55)');
+    g.addColorStop(0.55, 'rgba(26,24,22,0.28)');
+    g.addColorStop(1, 'rgba(18,18,20,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(cx + ox, cy + oy, rad, 0, TAU); c.fill();
    }
-   c.closePath(); c.stroke();
-   // Dark inner puncture
-   c.fillStyle = '#050507';
-   c.beginPath();
-   for (let i = 0; i <= 14; i++) {
-    const a = (i / 14) * TAU, r = 17 + Math.sin(i * 5.1) * 3.2;
-    const x = cx + cos(a) * r, y = cy + sin(a) * r;
-    i === 0 ? c.moveTo(x, y) : c.lineTo(x, y);
-   }
-   c.closePath(); c.fill();
-  } else if (kind === 'wood') {
-   // Splintered wood hole
-   c.fillStyle = 'rgba(198,154,104,0.72)';
+   // 2. Micro-scratches radiating outward
+   c.lineCap = 'round';
    for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TAU + (i % 3) * 0.08;
-    const len = 34 + (i * 19 % 22);
-    c.save(); c.translate(cx, cy); c.rotate(a);
-    c.beginPath(); c.moveTo(10, -4); c.lineTo(len, 0); c.lineTo(10, 4); c.closePath(); c.fill();
-    c.restore();
-   }
-   c.fillStyle = '#18100a';
-   c.beginPath();
-   for (let i = 0; i <= 14; i++) {
-    const a = (i / 14) * TAU, r = 18 + (i % 2 ? 5 : -3);
-    const x = cx + cos(a) * r, y = cy + sin(a) * r;
-    i === 0 ? c.moveTo(x, y) : c.lineTo(x, y);
-   }
-   c.closePath(); c.fill();
-  } else if (kind === 'dirt') {
-   // Dark pockmark with gravel rim
-   const g = c.createRadialGradient(cx, cy, 8, cx, cy, 56);
-   g.addColorStop(0, 'rgba(10,9,8,0.96)');
-   g.addColorStop(0.45, 'rgba(38,32,26,0.84)');
-   g.addColorStop(0.75, 'rgba(72,64,54,0.42)');
-   g.addColorStop(1, 'rgba(40,36,30,0)');
-   c.fillStyle = g;
-   c.beginPath(); c.arc(cx, cy, 56, 0, TAU); c.fill();
-   c.fillStyle = 'rgba(92,84,74,0.7)';
-   for (let i = 0; i < 20; i++) {
-    const a = i * 2.39996, r = 24 + (i * 7 % 26);
-    c.beginPath(); c.arc(cx + cos(a) * r, cy + sin(a) * r, 2.2 + (i % 3), 0, TAU); c.fill();
-   }
-  } else {
-   // Concrete / brick jagged crater with radial cracks & chipped dust ring
-   const isBrick = kind === 'brick';
-   const g = c.createRadialGradient(cx, cy, 8, cx, cy, 58);
-   g.addColorStop(0, 'rgba(10,10,12,0.98)');
-   g.addColorStop(0.35, 'rgba(26,24,24,0.94)');
-   g.addColorStop(0.58, isBrick ? 'rgba(176,102,82,0.76)' : 'rgba(168,166,160,0.78)');
-   g.addColorStop(0.82, isBrick ? 'rgba(128,74,60,0.34)' : 'rgba(115,115,112,0.32)');
-   g.addColorStop(1, 'rgba(80,80,80,0)');
-   c.fillStyle = g;
-   c.beginPath(); c.arc(cx, cy, 58, 0, TAU); c.fill();
-   // Radial cracks
-   c.strokeStyle = 'rgba(18,16,16,0.88)';
-   c.lineWidth = 2.4;
-   for (let i = 0; i < 7; i++) {
-    const a = i * 0.91 + 0.2;
-    c.beginPath(); c.moveTo(cx + cos(a) * 14, cy + sin(a) * 14);
-    c.lineTo(cx + cos(a + 0.08) * 34, cy + sin(a + 0.08) * 34);
-    c.lineTo(cx + cos(a - 0.06) * (46 + (i % 3) * 5), cy + sin(a - 0.06) * (46 + (i % 3) * 5));
+    const a = R() * TAU, r0 = 32 + R() * 14, r1 = r0 + 22 + R() * 44;
+    c.strokeStyle = R() > 0.45 ? 'rgba(210,224,238,0.42)' : 'rgba(28,32,36,0.55)';
+    c.lineWidth = 0.9 + R() * 1.6;
+    c.beginPath();
+    c.moveTo(cx + cos(a) * r0, cy + sin(a) * r0);
+    c.lineTo(cx + cos(a + (R() - 0.5) * 0.14) * r1, cy + sin(a + (R() - 0.5) * 0.14) * r1);
     c.stroke();
    }
-   // Deep dark crater center
-   c.fillStyle = '#09090b';
-   c.beginPath();
-   for (let i = 0; i <= 12; i++) {
-    const a = (i / 12) * TAU, r = 18 + (i % 2 ? 5.5 : -2.5);
-    const x = cx + cos(a) * r, y = cy + sin(a) * r;
-    i === 0 ? c.moveTo(x, y) : c.lineTo(x, y);
+   // 3. Torn/sheared metallic petals bent outward with bright specular steel rim
+   const petals = 7 + Math.floor(R() * 4);
+   for (let i = 0; i < petals; i++) {
+    const a = (i / petals) * TAU + (R() - 0.5) * 0.35;
+    const tipR = 48 + R() * 24;
+    const w = 0.24 + R() * 0.14;
+    const pts = [
+     [cx + cos(a - w) * 26, cy + sin(a - w) * 26],
+     [cx + cos(a - w * 0.45) * (tipR * 0.85), cy + sin(a - w * 0.45) * (tipR * 0.85)],
+     [cx + cos(a) * tipR, cy + sin(a) * tipR],
+     [cx + cos(a + w * 0.45) * (tipR * 0.82), cy + sin(a + w * 0.45) * (tipR * 0.82)],
+     [cx + cos(a + w) * 26, cy + sin(a + w) * 26]
+    ];
+    const lit = cos(a + 0.8) > 0;
+    poly(pts, lit ? 'rgba(182,196,210,0.88)' : 'rgba(72,78,86,0.88)', lit ? 'rgba(246,252,255,0.92)' : 'rgba(24,26,30,0.9)', 2.1);
    }
-   c.closePath(); c.fill();
+   // 4. Jagged torn puncture core with depth shadow
+   const corePts = [];
+   const nCore = 15;
+   for (let i = 0; i < nCore; i++) {
+    const a = (i / nCore) * TAU;
+    const r = 24 + (i % 2 ? 9 : -4) + (R() - 0.5) * 9;
+    corePts.push([cx + cos(a) * r, cy + sin(a) * r]);
+   }
+   poly(corePts, '#050608', 'rgba(225,238,250,0.72)', 2.4);
+  } else if (kind === 'wood') {
+   // Anisotropic torn wood splinters & fibrous cracks elongated along grain (horizontal X axis)
+   const grainAng = (R() - 0.5) * 0.25;
+   c.save();
+   c.translate(cx, cy);
+   c.rotate(grainAng);
+   // 1. Subtle darkened impact bruise elongated along grain
+   c.scale(1.45, 0.78);
+   const g = c.createRadialGradient(0, 0, 12, 0, 0, 74);
+   g.addColorStop(0, 'rgba(24,14,7,0.88)');
+   g.addColorStop(0.55, 'rgba(76,46,22,0.44)');
+   g.addColorStop(1, 'rgba(54,34,16,0)');
+   c.fillStyle = g;
+   c.beginPath(); c.arc(0, 0, 74, 0, TAU); c.fill();
+   c.restore();
+
+   // 2. Exposed pale inner wood splinters torn outward along grain
+   c.save();
+   c.translate(cx, cy);
+   c.rotate(grainAng);
+   for (let i = 0; i < 24; i++) {
+    const side = i % 2 ? 1 : -1;
+    const yOff = (R() - 0.5) * 56;
+    const len = 38 + R() * 72 * (1 - abs(yOff) / 70);
+    const thick = 2.5 + R() * 5.5;
+    const pale = R() > 0.35;
+    c.fillStyle = pale ? 'rgba(214,174,122,0.88)' : 'rgba(156,112,68,0.85)';
+    c.beginPath();
+    c.moveTo(side * 12, yOff - thick);
+    c.lineTo(side * (16 + len), yOff + (R() - 0.5) * 6);
+    c.lineTo(side * 12, yOff + thick);
+    c.closePath();
+    c.fill();
+   }
+   // 3. Long dark fibrous split cracks along wood grain
+   c.strokeStyle = 'rgba(20,11,5,0.92)';
+   for (let i = 0; i < 8; i++) {
+    const side = i % 2 ? 1 : -1;
+    const y0 = (R() - 0.5) * 32;
+    const len = 52 + R() * 64;
+    c.lineWidth = 1.6 + R() * 2.2;
+    c.beginPath();
+    c.moveTo(side * 14, y0);
+    c.lineTo(side * (14 + len * 0.55), y0 + (R() - 0.5) * 8);
+    c.lineTo(side * (14 + len), y0 + (R() - 0.5) * 12);
+    c.stroke();
+   }
+   // 4. Jagged splintered dark cavity
+   const cavity = [];
+   for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU;
+    const rx = (34 + (i % 2 ? 10 : -5) + (R() - 0.5) * 10);
+    const ry = (20 + (i % 2 ? 6 : -4) + (R() - 0.5) * 7);
+    cavity.push([cos(a) * rx, sin(a) * ry]);
+   }
+   poly(cavity, '#130b06', 'rgba(228,192,140,0.68)', 2.2);
+   c.restore();
+  } else if (kind === 'dirt') {
+   // Rough crumbled asphalt / earth crater with jagged dark chunks & radial fracture cracks
+   // 1. Irregular disturbed earth/dust blotches
+   for (let k = 0; k < 6; k++) {
+    const ox = (R() - 0.5) * 36, oy = (R() - 0.5) * 36, rad = 52 + R() * 44;
+    const g = c.createRadialGradient(cx + ox, cy + oy, 6, cx + ox, cy + oy, rad);
+    g.addColorStop(0, 'rgba(30,26,22,0.52)');
+    g.addColorStop(0.6, 'rgba(66,58,48,0.28)');
+    g.addColorStop(1, 'rgba(42,38,32,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(cx + ox, cy + oy, rad, 0, TAU); c.fill();
+   }
+   // 2. Jagged asphalt/earth radial fracture cracks
+   c.strokeStyle = 'rgba(12,11,10,0.88)';
+   c.lineCap = 'round';
+   for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + (R() - 0.5) * 0.45;
+    let x = cx + cos(a) * 24, y = cy + sin(a) * 24;
+    c.lineWidth = 2.6 + R() * 1.8;
+    c.beginPath(); c.moveTo(x, y);
+    const segs = 3 + Math.floor(R() * 2);
+    for (let s = 1; s <= segs; s++) {
+     const r = 24 + s * (16 + R() * 14);
+     const aa = a + (R() - 0.5) * 0.28;
+     x = cx + cos(aa) * r; y = cy + sin(aa) * r;
+     c.lineTo(x, y);
+    }
+    c.stroke();
+   }
+   // 3. Crumbled outer rim & irregular chunks
+   const outerPts = [];
+   for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU;
+    const r = 46 + (R() - 0.5) * 22;
+    outerPts.push([cx + cos(a) * r, cy + sin(a) * r]);
+   }
+   poly(outerPts, 'rgba(54,48,40,0.78)', 'rgba(98,90,78,0.52)', 2.5);
+   // Scattered angular rubble chunks around crater
+   for (let i = 0; i < 28; i++) {
+    const a = R() * TAU, r = 38 + R() * 68;
+    const bx = cx + cos(a) * r, by = cy + sin(a) * r;
+    const sz = 2.5 + R() * 5.5;
+    c.fillStyle = R() > 0.45 ? 'rgba(32,29,26,0.86)' : 'rgba(96,88,78,0.75)';
+    c.beginPath();
+    c.moveTo(bx - sz, by - sz * 0.4);
+    c.lineTo(bx + sz * 0.8, by - sz * 0.7);
+    c.lineTo(bx + sz, by + sz * 0.6);
+    c.lineTo(bx - sz * 0.5, by + sz * 0.8);
+    c.closePath(); c.fill();
+   }
+   // 4. Deep irregular crater pit
+   const pit = [];
+   for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU;
+    const r = 24 + (R() - 0.5) * 12;
+    pit.push([cx + cos(a) * r, cy + sin(a) * r]);
+   }
+   poly(pit, '#0c0b0a', 'rgba(20,18,16,0.9)', 2);
+  } else {
+   // Concrete / Brick: jagged spalled crater, directional recessed shadow, branching radial cracks & pulverized dust
+   const isBrick = kind === 'brick';
+   // 1. Irregular pulverized dust halo (non-circular multi-lobe)
+   for (let k = 0; k < 6; k++) {
+    const ox = (R() - 0.5) * 32, oy = (R() - 0.5) * 32, rad = 58 + R() * 44;
+    const g = c.createRadialGradient(cx + ox, cy + oy, 8, cx + ox, cy + oy, rad);
+    g.addColorStop(0, isBrick ? 'rgba(182,110,88,0.36)' : 'rgba(186,184,178,0.38)');
+    g.addColorStop(0.65, isBrick ? 'rgba(136,78,62,0.16)' : 'rgba(140,140,136,0.15)');
+    g.addColorStop(1, 'rgba(100,100,100,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(cx + ox, cy + oy, rad, 0, TAU); c.fill();
+   }
+   // 2. Branching sharp radial fracture cracks extending unevenly
+   c.lineCap = 'round';
+   const nCracks = 7 + Math.floor(R() * 4);
+   for (let i = 0; i < nCracks; i++) {
+    const a = (i / nCracks) * TAU + (R() - 0.5) * 0.45;
+    let x = cx + cos(a) * 22, y = cy + sin(a) * 22;
+    const segs = 3 + Math.floor(R() * 3);
+    for (let s = 1; s <= segs; s++) {
+     const r = 22 + s * (16 + R() * 18);
+     const aa = a + (R() - 0.5) * 0.28;
+     const nx = cx + cos(aa) * r, ny = cy + sin(aa) * r;
+     // Light edge highlight beside crack for crisp 3D depth
+     c.strokeStyle = isBrick ? 'rgba(218,154,132,0.45)' : 'rgba(225,224,218,0.48)';
+     c.lineWidth = max(1, 3.8 - s * 0.7);
+     c.beginPath(); c.moveTo(x + 1.5, y + 1.5); c.lineTo(nx + 1.5, ny + 1.5); c.stroke();
+     // Dark crack core
+     c.strokeStyle = 'rgba(16,15,16,0.92)';
+     c.lineWidth = max(0.9, 3.2 - s * 0.65);
+     c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke();
+     // Secondary fork branch
+     if (s === 2 && R() > 0.45) {
+      const ba = aa + (R() > 0.5 ? 0.52 : -0.52);
+      const bx = nx + cos(ba) * (18 + R() * 20), by = ny + sin(ba) * (18 + R() * 20);
+      c.lineWidth = 1.3;
+      c.beginPath(); c.moveTo(nx, ny); c.lineTo(bx, by); c.stroke();
+     }
+     x = nx; y = ny;
+    }
+   }
+   // 3. Irregular chipped/spalled outer crater rim
+   const spallPts = [];
+   const nSpall = 18;
+   for (let i = 0; i < nSpall; i++) {
+    const a = (i / nSpall) * TAU;
+    const r = 46 + (i % 2 ? 11 : -7) + (R() - 0.5) * 18;
+    spallPts.push([cx + cos(a) * r, cy + sin(a) * r]);
+   }
+   poly(
+    spallPts,
+    isBrick ? 'rgba(164,92,74,0.88)' : 'rgba(156,154,148,0.88)',
+    isBrick ? 'rgba(218,148,128,0.75)' : 'rgba(214,212,206,0.75)',
+    2.4
+   );
+   // 4. Inner stepped bevel (recessed directional shadow)
+   const innerPts = [];
+   for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU;
+    const r = 32 + (R() - 0.5) * 12;
+    innerPts.push([cx + cos(a) * r - 2, cy + sin(a) * r - 2]);
+   }
+   poly(innerPts, isBrick ? 'rgba(72,34,28,0.92)' : 'rgba(54,54,56,0.92)', null);
+   // 5. Deep jagged dark bullet core
+   const corePts = [];
+   for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU;
+    const r = 19 + (i % 2 ? 5 : -3) + (R() - 0.5) * 8;
+    corePts.push([cx + cos(a) * r - 1.5, cy + sin(a) * r - 1.5]);
+   }
+   poly(corePts, '#08080a', 'rgba(24,22,22,0.95)', 1.8);
+   // 6. Micro-debris chips scattered around impact
+   for (let i = 0; i < 24; i++) {
+    const a = R() * TAU, r = 46 + R() * 62;
+    const dx = cx + cos(a) * r, dy = cy + sin(a) * r;
+    const sz = 1.6 + R() * 3.8;
+    c.fillStyle = isBrick
+     ? (R() > 0.4 ? 'rgba(184,104,84,0.82)' : 'rgba(42,24,20,0.8)')
+     : (R() > 0.4 ? 'rgba(196,194,188,0.82)' : 'rgba(40,40,42,0.8)');
+    c.fillRect(dx, dy, sz, sz * (0.6 + R() * 0.8));
+   }
   }
  });
- _impactTex['hole_' + kind] = t;
+ _impactTex[key] = t;
  return t;
 }
 
@@ -161,39 +338,45 @@ function _makeTrackTex() {
  return _impactTex.track;
 }
 
-function _getHolePool(kind, u) {
+const HOLE_VARIANTS = 3;
+function _getHolePool(kind, u, variant = 0) {
  const normKind = (kind === 'metal' || kind === 'wood' || kind === 'dirt' || kind === 'brick') ? kind : 'concrete';
+ const v = variant % HOLE_VARIANTS;
+ const poolKey = normKind + '_' + v;
  const floor = u ? 1 : 0;
- if (!_holePools[floor][normKind]) {
+ if (!_holePools[floor][poolKey]) {
   const mat = new T.MeshBasicMaterial({
-   map: _makeHoleTex(normKind),
+   map: _makeHoleTex(normKind, v),
    transparent: true,
-   opacity: 0.96,
+   opacity: 0.98,
+   alphaTest: 0.02,
    depthWrite: false,
    polygonOffset: true,
    polygonOffsetFactor: -2,
    polygonOffsetUnits: -2
   });
-  const mesh = new T.InstancedMesh(quad, mat, PERSISTENT_CAPS.hole);
+  const mesh = new T.InstancedMesh(quad, mat, Math.ceil(PERSISTENT_CAPS.hole / HOLE_VARIANTS));
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
   (floor ? cellar : city).add(mesh);
-  _holePools[floor][normKind] = { mesh, count: 0 };
+  _holePools[floor][poolKey] = { mesh, count: 0 };
  }
- return _holePools[floor][normKind];
+ return _holePools[floor][poolKey];
 }
 
 function addPersistentBulletHole(point, normal, kind, u = 0) {
  if (!point || !normal || kind === 'water') return;
- const pool = _getHolePool(kind, u);
- if (pool.count >= PERSISTENT_CAPS.hole) return;
- const sz = kind === 'metal' ? ran(0.085, 0.13) : kind === 'wood' ? ran(0.11, 0.165) : ran(0.12, 0.19);
- _impPos.copy(point).addScaledVector(normal, 0.007);
+ const variant = Math.floor(rand() * HOLE_VARIANTS);
+ const pool = _getHolePool(kind, u, variant);
+ const cap = Math.ceil(PERSISTENT_CAPS.hole / HOLE_VARIANTS);
+ if (pool.count >= cap) return;
+ const sz = kind === 'metal' ? ran(0.11, 0.165) : kind === 'wood' ? ran(0.145, 0.215) : ran(0.155, 0.235);
+ _impPos.copy(point).addScaledVector(normal, 0.008);
  _impQuat.copy(poseDir(_impZ, normal));
  _impRoll.setFromAxisAngle(_impZ, ran(0, TAU));
  _impQuat.multiply(_impRoll);
- _impScale.set(sz, sz * ran(0.86, 1.14), 1);
+ _impScale.set(sz, sz * ran(0.84, 1.16), 1);
  _impMat4.compose(_impPos, _impQuat, _impScale);
  pool.mesh.setMatrixAt(pool.count, _impMat4);
  pool.count++;
@@ -632,3 +815,24 @@ function v015Stats() {
  };
 }
 window.v015Stats = v015Stats;
+
+function clearPersistentImpacts() {
+ for (let f = 0; f < 2; f++) {
+  for (const k in _holePools[f]) {
+   _holePools[f][k].count = 0;
+   _holePools[f][k].mesh.count = 0;
+  }
+  if (_casingPools[f]) { _casingPools[f].count = 0; _casingPools[f].mesh.count = 0; }
+  if (_bloodPools[f]) { _bloodPools[f].count = 0; _bloodPools[f].mesh.count = 0; }
+  if (_wallBloodPools[f]) { _wallBloodPools[f].count = 0; _wallBloodPools[f].mesh.count = 0; }
+  if (_wallStreakPools[f]) { _wallStreakPools[f].count = 0; _wallStreakPools[f].mesh.count = 0; }
+  if (_trackPools[f]) { _trackPools[f].count = 0; _trackPools[f].mesh.count = 0; }
+ }
+ for (let i = _impactVfx.length - 1; i >= 0; i--) {
+  const m = _impactVfx[i].mesh;
+  m.removeFromParent();
+  if (m.material) m.material.dispose();
+ }
+ _impactVfx.length = 0;
+}
+window.clearPersistentImpacts = clearPersistentImpacts;

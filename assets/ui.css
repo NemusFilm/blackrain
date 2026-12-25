@@ -245,3 +245,16 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 #hud #cloneBtn:active{transform:scale(.95);background:#1b4564e0;color:#ffd299}
 #hud #cloneBtn.full{opacity:.42;border-color:#8899a644;color:#a0b0ba;pointer-events:none}
 #hud.quiet #cloneBtn{opacity:.52}
+
+/* v0.16: Live tactical minimap showing player, allies (alive/dead) & edge pips */
+#hud #miniMap{
+ position:absolute;top:14.2%;left:3%;z-index:7;
+ width:22rem;height:22rem;
+ border-radius:1.4rem;
+ border:1.5px solid #68c8e888;
+ background:#0a1822cc;
+ box-shadow:0 4px 18px #00000088;
+ pointer-events:none;
+ opacity:.9;transition:opacity .25s ease;
+}
+#hud.quiet #miniMap{opacity:.68}

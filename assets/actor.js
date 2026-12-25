@@ -140,24 +140,34 @@ function fleshMaterial(hero){
  };
  return mat
 }
-function person(hero,kind='soldier'){
+let _cloneCleanSuitMat=null,_heroCollarProto=null,_heroShoeProto=null;
+function person(hero,kind='soldier',isClone=false){
  const root=new T.Group(),r=rest.map(c=>{let b=hero?new T.Object3D():new T.Bone();b.position.copy(c);root.add(b);return b});
  if(!skinGeo)skinGeo=makeSuit();
  if(hero&&!mainSuit)mainSuit=makeSuit(mh);
  const isFuse=!hero&&typeof soldierRigData!=='undefined';
  if(isFuse&&!soldierGeo)soldierGeo=makeSoldierSuit();
  const baseGeo=hero?mainSuit:(isFuse?soldierGeo:skinGeo);
- const skin=new T.SkinnedMesh(baseGeo,isFuse?soldierMaterials():fleshMaterial(hero));skin.frustumCulled=false;root.add(skin);
+ let suitMat;
+ if(isFuse)suitMat=soldierMaterials();
+ else if(hero&&isClone){if(!_cloneCleanSuitMat)_cloneCleanSuitMat=fleshMaterial(true);suitMat=_cloneCleanSuitMat;}
+ else suitMat=fleshMaterial(hero);
+ const skin=new T.SkinnedMesh(baseGeo,suitMat);skin.frustumCulled=false;root.add(skin);
  if(!hero){root.updateMatrixWorld(true);skin.bind(new T.Skeleton(r));skin.normalizeSkinWeights()}
  const head=group(r[4],0,.027,-.013),gun=hero?rifle(root,true):patrolWeapon(root,kind);
  const shadow=decal(root,0,.042,0,1.12,.91,0x000000,.85);
  let collar=group(r[3]),kit;
  if(hero){
-  face(head);
-  curveBody(collar,0x080809,[[-.033,.087],[-.016,.074],[.006,.072],[.033,.069],[.04,.071],[.051,.069],[.055,.065],[.062,.065]],.935,98);
-  for(let i=0;i<4;i++)oval(collar,0x0c0d10,0,.008+i*.011,0,.072,.009,.067,-.12+i*.07,0,.085*cos(i*4),76);
-  oval(collar,0xaa8171,0,.074,-.005,.062,.068,.064);
-  combine(collar);
+  face(head,isClone);
+  if(_heroCollarProto){
+   for(const part of _heroCollarProto)collar.add(new T.Mesh(part.geo,part.mat));
+  }else{
+   curveBody(collar,0x080809,[[-.033,.087],[-.016,.074],[.006,.072],[.033,.069],[.04,.071],[.051,.069],[.055,.065],[.062,.065]],.935,98);
+   for(let i=0;i<4;i++)oval(collar,0x0c0d10,0,.008+i*.011,0,.072,.009,.067,-.12+i*.07,0,.085*cos(i*4),76);
+   oval(collar,0xaa8171,0,.074,-.005,.062,.068,.064);
+   combine(collar);
+   _heroCollarProto=collar.children.filter(c=>c.isMesh).map(c=>({geo:c.geometry,mat:c.material}));
+  }
  }else if(!isFuse){
   oval(head,0x302a25,0,-.013,0,.1,.132,.11);oval(head,0x8e735a,0,.003,-.084,.089,.033,.026);
   oval(head,0x292f28,0,.063,.002,.131,.098,.147);
@@ -171,18 +181,28 @@ function person(hero,kind='soldier'){
  }
  if(hero||!isFuse)for(let j of [7,13]){
   const shoe=group(r[j]),c=hero?0x080a0e:0x151613;
-  oval(shoe,c,0,-.038,-.116,.054,.034,.071,-.07,0,0,hero?65:14);
-  oval(shoe,0x101214,0,-.061,-.065,.054,.014,.128,-.01,0,0,16);
-  oval(shoe,c,0,-.034,.018,.039,.037,.048,0,0,0,65);
-  combine(shoe)
+  if(hero&&_heroShoeProto){
+   for(const part of _heroShoeProto)shoe.add(new T.Mesh(part.geo,part.mat));
+  }else{
+   oval(shoe,c,0,-.038,-.116,.054,.034,.071,-.07,0,0,hero?65:14);
+   oval(shoe,0x101214,0,-.061,-.065,.054,.014,.128,-.01,0,0,16);
+   oval(shoe,c,0,-.034,.018,.039,.037,.048,0,0,0,65);
+   combine(shoe);
+   if(hero&&!_heroShoeProto)_heroShoeProto=shoe.children.filter(c=>c.isMesh).map(c=>({geo:c.geometry,mat:c.material}));
+  }
  }
- const f={root,r,skin,head,hero,isFuse,baseGeo,gun,shadow,collar,kit,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1};
- if(hero){buildArmature(f);if(typeof attachFluidOverlays==='function')attachFluidOverlays(f)}
- if(typeof buildInternalSkeleton==='function')buildInternalSkeleton(f);
+ const f={root,r,skin,head,hero,isFuse,isClone:!!isClone,baseGeo,gun,shadow,collar,kit,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1,sharedSuit:!!(hero&&isClone)};
+ if(hero){buildArmature(f);if(!isClone&&typeof attachFluidOverlays==='function')attachFluidOverlays(f)}
+ if(!isClone&&typeof buildInternalSkeleton==='function')buildInternalSkeleton(f);
  return f
 }
 function suitCondition(a,f){
  if(f.hero&&typeof updateFluidOverlays==='function')updateFluidOverlays(a,f);
+ if(f.sharedSuit){
+  if((a.holes&&a.holes.length)||(a.burns>0)||(a.dirt>0.05)){
+   f.skin.material=fleshMaterial(true);f.sharedSuit=false;
+  }else return;
+ }
  if(a.holes?.length&&!prefs.less&&!f.isFuse)streamLayer(a,f);
  const mat0=Array.isArray(f.skin.material)?f.skin.material[0]:f.skin.material;
  const U=mat0?.userData?.vars;
@@ -354,7 +374,7 @@ function animate(a,f){
   if(!hero&&p.captive?.id===a.uid&&p.captive.phase==='carry')grip.copy(r[2].position).add(V(s*.296,.34,-.16));
   if(!hero&&a.pause>0&&s<0)grip.lerp(r[4].position.clone().add(V(-.095,-.036,-.02)),clamp(sin(now*.99+a.z)*2));
   if(flat>.3)grip.lerp(V(.134*s,.15,-.6+.126*leg*s),flat);
-  if(hero&&!guard&&s>0&&load>0){
+  if(hero&&!guard&&s>0&&load>0&&workingHand){
    // The view weapon has a longer off-screen reach than the articulated third-person arm.
    workingHand.y=max(-.24,workingHand.y);workingHand.z=min(.193,workingHand.z);
    const reach=workingHand.applyQuaternion(gun.quaternion).add(gun.position);
@@ -382,7 +402,7 @@ function animate(a,f){
  }
  if(!dead&&!a.captive&&(a===p||a.kind)&&!pair)wallReach(a,f);
  if(hero)driveSkeleton(f,a,action,guard,load,strike,breathe,mood);
- if(hero&&typeof gripHands==='function')gripHands(a,f,guard,load);
+ if(hero&&typeof gripHands==='function'&&(!f.isClone||(typeof p!=='undefined'&&p&&dist(a,p)<15)))gripHands(a,f,guard,load);
  // v0.14: death pose is applied last so later pose code cannot stand Ethan back up
  if(hero||a.kind)holdDeathPose(a,f,action,guard,load,strike,breathe,mood);
  if(f.loss){

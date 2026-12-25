@@ -92,21 +92,105 @@ function cameraTick(){
   }
  }
  if(typeof clones!=='undefined')for(let c of clones){
-  c.model.root.visible=!p.under&&dist(c,p)<72;
+  const cd=dist(c,p);
+  c.model.root.visible=!p.under&&cd<72;
   if(c.model.root.visible){
-   const settled=c.dead&&c.model.rag&&c.model.rag.age>4;
+   const settled=c.dead&&c.model.rag&&c.model.rag.age>3.5;
    if(!settled||!c.model._frozenPose){
-    animate(c,c.model);
-    if(settled)c.model._frozenPose=true;
+    if(!c.dead&&cd>34&&((frame+(c.uid||0))&1)){
+     c.model.root.position.set(c.x,c.y,c.z);
+    }else{
+     animate(c,c.model);
+     if(settled){
+      c.model._frozenPose=true;
+      c.model.root.traverse(o=>{if(o.isMesh)o.castShadow=false});
+     }
+    }
    }
   }
  }
+}
+function drawMiniMap(){
+ const mm=$('miniMap');if(!mm||!p||!loaded)return;
+ const c=mm.getContext('2d'),W=mm.width,H=mm.height,cx=W*.5,cy=H*.5,rad=W*.5-8,scale=2.35;
+ c.clearRect(0,0,W,H);
+ c.fillStyle='rgba(10,24,34,0.88)';c.fillRect(0,0,W,H);
+ // Grid lines
+ c.strokeStyle='rgba(70,115,138,0.22)';c.lineWidth=1;
+ const step=8*scale,ox=((-p.x*scale)%step+step)%step,oz=((-p.z*scale)%step+step)%step;
+ c.beginPath();
+ for(let x=ox;x<W;x+=step){c.moveTo(x,0);c.lineTo(x,H)}
+ for(let y=oz;y<H;y+=step){c.moveTo(0,y);c.lineTo(W,y)}
+ c.stroke();
+ const toX=wx=>cx+(wx-p.x)*scale,toY=wz=>cy+(wz-p.z)*scale;
+ // Buildings / rooms
+ c.fillStyle='rgba(20,38,50,0.9)';c.strokeStyle='rgba(92,140,162,0.32)';c.lineWidth=1;
+ for(let r of rooms){
+  const rx=toX(r.x-6),ry=toY(r.z-7),rw=12*scale,rh=14*scale;
+  if(rx+rw<0||rx>W||ry+rh<0||ry>H)continue;
+  c.fillRect(rx,ry,rw,rh);c.strokeRect(rx,ry,rw,rh);
+ }
+ // Beacons
+ for(let a of places)if(a.kind==='beacon'){
+  const bx=toX(a.x),by=toY(a.z);
+  if(bx>4&&bx<W-4&&by>4&&by<H-4){
+   c.fillStyle=p.beacons[a.id]?'#8dfcd0':'#ffad63';
+   c.fillRect(bx-4,by-4,8,8);
+  }
+ }
+ // Extraction gate
+ if(p.beacons.every(Boolean)&&!p.finished){
+  const ex=toX(extraction.x),ey=toY(extraction.z);
+  const dx=ex-cx,dy=ey-cy,d=hypot(dx,dy);
+  const px=d>rad?cx+dx/d*rad:ex,py=d>rad?cy+dy/d*rad:ey;
+  c.fillStyle='#62ffbd';c.beginPath();c.arc(px,py,5,0,TAU);c.fill();
+ }
+ // Living enemies (subtle red dots)
+ for(let e of enemy){
+  if(e.dead||e.hp<=0)continue;
+  const ex=toX(e.x),ey=toY(e.z);
+  if(ex>4&&ex<W-4&&ey>4&&ey<H-4){
+   c.fillStyle='#ff5656';c.beginPath();c.arc(ex,ey,3.2,0,TAU);c.fill();
+  }
+ }
+ // Summoned clones: dead (persistent muted steel-blue X) & alive (bright cyan directional triangle + edge pips)
+ if(typeof clones!=='undefined'){
+  for(let cl of clones){
+   const rawX=toX(cl.x),rawY=toY(cl.z);
+   const dx=rawX-cx,dy=rawY-cy,d=hypot(dx,dy);
+   const clamped=d>rad;
+   const mx=clamped?cx+dx/d*rad:rawX,my=clamped?cy+dy/d*rad:rawY;
+   if(cl.dead||cl.hp<=0){
+    c.strokeStyle=clamped?'rgba(128,158,176,0.68)':'rgba(154,186,204,0.92)';
+    c.lineWidth=clamped?1.6:2.1;
+    const s=clamped?3.2:4.2;
+    c.beginPath();c.moveTo(mx-s,my-s);c.lineTo(mx+s,my+s);c.moveTo(mx+s,my-s);c.lineTo(mx-s,my+s);c.stroke();
+   }else{
+    c.save();c.translate(mx,my);
+    if(clamped){
+     c.fillStyle='#3ae4ff';c.strokeStyle='#051620';c.lineWidth=1.2;
+     c.beginPath();c.arc(0,0,3.6,0,TAU);c.fill();c.stroke();
+    }else{
+     c.rotate(cl.yaw||0);
+     c.fillStyle='#3ae4ff';c.strokeStyle='#061a24';c.lineWidth=1.3;
+     c.beginPath();c.moveTo(0,-6.2);c.lineTo(4.4,4.6);c.lineTo(0,2.4);c.lineTo(-4.4,4.6);c.closePath();c.fill();c.stroke();
+    }
+    c.restore();
+   }
+  }
+ }
+ // Player arrow at center
+ c.save();c.translate(cx,cy);c.rotate(p.yaw);
+ c.fillStyle='#ffffff';c.strokeStyle='#08111a';c.lineWidth=1.6;
+ c.beginPath();c.moveTo(0,-7.5);c.lineTo(5,5.5);c.lineTo(0,3);c.lineTo(-5,5.5);c.closePath();c.fill();c.stroke();
+ c.restore();
 }
 function draw(){
  updateCoat();cameraTick();mudContact();scene=p.under?cellar:city;
  if(!p.under)animateWeather();flameTick();renderPuddles();
  renderer.render(scene,camera);
  if(hand.visible){renderer.autoClear=false;renderer.clearDepth();stage.position.copy(camera.position);stage.quaternion.copy(camera.quaternion);renderer.render(stage,camera);renderer.autoClear=true}
+ if((frame%3)===0)drawMiniMap();
  frame++;
 }
 function ui(){
@@ -175,12 +259,64 @@ function resume(){
  if(audio)audio.resume();
  requestAnimationFrame(loop)
 }
+let needFreshReset=false;
+function resetWorldForNewGame(){
+ // Remove all enemies
+ for(let i=enemy.length-1;i>=0;i--){if(enemy[i].model?.root)enemy[i].model.root.removeFromParent()}
+ enemy.length=0;
+ // Remove all clones
+ if(typeof clearClones==='function')clearClones();
+ // Clear persistent impacts (bullet holes, casings, blood, tracks, VFX)
+ if(typeof clearPersistentImpacts==='function')clearPersistentImpacts();
+ // Clear dynamic world arrays
+ for(let i=marks.length-1;i>=0;i--){if(marks[i].spot)marks[i].spot.removeFromParent()}
+ marks.length=0;
+ steps.length=0;
+ if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)looseCases[i].model.removeFromParent();looseCases.length=0}
+ if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}
+ if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)effects[i].mesh.removeFromParent();effects.length=0}
+ if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)ord[i].mesh.removeFromParent();ord.length=0}
+ if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)bombs[i].mesh.removeFromParent();bombs.length=0}
+ if(typeof evacuation!=='undefined'&&evacuation)evacuation.visible=false;
+ if(typeof groundGun!=='undefined'&&groundGun){groundGun.removeFromParent();groundGun=null}
+ if(typeof player!=='undefined'&&player){
+  if(typeof clearRag==='function')clearRag(player);
+  if(typeof applyLoss==='function')applyLoss(player,0);
+  if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}
+  if(player.headWounds){for(let w of player.headWounds)if(w.mesh)w.mesh.visible=false}
+  if(player.bodyWounds){for(let w of player.bodyWounds)if(w.mesh)w.mesh.visible=false}
+  if(player.fluidOverlays){if(player.fluidOverlays.uMesh)player.fluidOverlays.uMesh.visible=false;if(player.fluidOverlays.dMesh)player.fluidOverlays.dMesh.visible=false;player.fluidOverlays.uDeg=0;player.fluidOverlays.dDeg=0}
+  player.covered=null;
+ }
+ if(typeof cleanMud==='function')cleanMud();
+ try{localStorage.removeItem(slot)}catch(e){}
+ saveData=null;needFreshReset=false;
+}
+window.resetWorldForNewGame=resetWorldForNewGame;
+function returnToMenuNewGame(){
+ if(window._endingAutoTimer){clearTimeout(window._endingAutoTimer);window._endingAutoTimer=null}
+ $('ending').hidden=true;
+ playing=false;started=false;needFreshReset=true;
+ try{localStorage.removeItem(slot)}catch(e){}
+ saveData=null;
+ if(audio)audio.suspend();
+ menu();
+ $('load').textContent='';
+ $('play').firstChild.textContent='ВОЙТИ В ГОРОД';
+}
+window.returnToMenuNewGame=returnToMenuNewGame;
 function play(){
  if(loading)return;
- soundStart();if(started){resume();return}
+ soundStart();
+ if(started){resume();return}
+ if(loaded&&needFreshReset){
+  resetWorldForNewGame();
+  startSim(null);restoreTracks(null);draw();ui();resume();voice(0);
+  return;
+ }
  loading=true;$('load').textContent='ЗАГРУЗКА КВАРТАЛА…';
  setTimeout(()=>{
-  try{setupWorld();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);draw();ui();loaded=true;resume();if(!saveData)voice(0)}
+  try{setupWorld();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);draw();ui();loaded=true;loading=false;resume();if(!saveData)voice(0)}
   catch(e){console.error(e);$('load').textContent='Ошибка 3D · '+e.message;loading=false}
  },40)
 }
@@ -276,6 +412,21 @@ function mapDraw(){
  c.fillStyle='#d9e8ec';c.font='bold 21px sans-serif';c.fillText('С',255,22);
  if(p.lostGun){const q=p.lostGun;disc(q,13,'#edcc88');c.strokeStyle='#2d2417';c.lineWidth=4;c.beginPath();c.moveTo(X(q.x)-7,Y(q.z)+7);c.lineTo(X(q.x)+7,Y(q.z)-7);c.stroke()}
  if(p.beacons.every(Boolean)&&!p.finished){disc(extraction,14,'#80f4cb');c.fillStyle='#153729';c.font='bold 20px Arial';c.fillText('Ю',X(0),Y(extraction.z)+7)}
+ // Summoned clones on full map (living = bright cyan arrows, fallen = persistent X crosses)
+ if(typeof clones!=='undefined'){
+  for(let cl of clones){
+   const cx=X(cl.x),cy=Y(cl.z);
+   if(cl.dead||cl.hp<=0){
+    c.strokeStyle='#7a9bb0';c.lineWidth=3.5;
+    c.beginPath();c.moveTo(cx-8,cy-8);c.lineTo(cx+8,cy+8);c.moveTo(cx+8,cy-8);c.lineTo(cx-8,cy+8);c.stroke();
+   }else{
+    c.save();c.translate(cx,cy);c.rotate(cl.yaw||0);
+    c.fillStyle='#3ae4ff';c.strokeStyle='#061a24';c.lineWidth=2.5;
+    c.beginPath();c.moveTo(0,-14);c.lineTo(9,10);c.lineTo(0,6);c.lineTo(-9,10);c.closePath();c.fill();c.stroke();
+    c.restore();
+   }
+  }
+ }
  c.translate(X(p.x),Y(p.z));c.rotate(p.yaw);
  c.strokeStyle='#08111a';c.lineWidth=4;c.beginPath();c.moveTo(0,-23);c.lineTo(14,15);c.lineTo(0,10);c.lineTo(-14,15);c.closePath();c.stroke();c.fillStyle='white';c.fill();
 }
@@ -312,7 +463,7 @@ function panel(tab){
   c.innerHTML=`<canvas id="chart" width="512" height="760"></canvas><div><h3>СЕВЕРНЫЙ РАЙОН &nbsp; / &nbsp; 07</h3>
   <p><b>${n===3?'Связь восстановлена':'Включите аварийные маяки'} · ${n} из 3</b><br>${p.finished?'Эвакуация завершена. Город открыт для исследования.':n===3?'Ю · Южные ворота на проспекте Мира. Подойдите к зелёным огням и выберите «Эвакуироваться».':'Подойдите к антенне с оранжевым огнём. Третий маяк откроет путь к южным воротам.'}</p>
   <p><span>1</span> &nbsp; Заводская &nbsp; / &nbsp; <span>2</span> &nbsp; Вокзальная &nbsp; / &nbsp; <span>3</span> &nbsp; Проспект Мира</p>
-  <p><b>▲</b> &nbsp; Итан &nbsp; &nbsp; <span>★</span> &nbsp; Убежище &nbsp; &nbsp; ⌂ &nbsp; Дом &nbsp; &nbsp; <b style="color:#70e8d9">○ ┄</b> &nbsp; Люки и тоннели</p>
+  <p><b>▲</b> &nbsp; Итан &nbsp; &nbsp; <b style="color:#3ae4ff">▲</b> &nbsp; Союзники &nbsp; &nbsp; <b style="color:#7a9bb0">✕</b> &nbsp; Павшие &nbsp; &nbsp; <span>★</span> &nbsp; Убежище &nbsp; &nbsp; ⌂ &nbsp; Дом &nbsp; &nbsp; <b style="color:#70e8d9">○ ┄</b> &nbsp; Люки</p>
   ${p.lostGun?'<p><span>◩</span> &nbsp; Винтовка · '+(p.lostGun.u?'коллектор':p.lostGun.y>2?'второй этаж':streetName(p.lostGun.x))+' · '+Math.ceil(dist(p,p.lostGun))+' м</p>':''}<p class="faint">${Math.floor(p.time/60)} мин в городе &nbsp; · &nbsp; Падений — ${p.comeback}<br>${saved?'Прогресс сохранён на устройстве.':'Не удалось сохранить игру.'}</p></div>`;
   mapDraw()
  }

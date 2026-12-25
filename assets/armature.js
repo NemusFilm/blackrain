@@ -12,7 +12,7 @@ function buildArmature(f){
  bones.forEach((b,i)=>(mh.parent[i]<0?root:bones[mh.parent[i]]).add(b));
  root.updateMatrixWorld(true);
  const sk=new T.Skeleton(bones);
- skin.bind(sk);skin.normalizeSkinWeights();
+ skin.bind(sk);if(!skin.geometry._normDone){skin.normalizeSkinWeights();skin.geometry._normDone=true}
  const face=head.userData.face.mesh;
  bindExpression(face,sk);
  f.arm={sk,bones,angles:new Float32Array(3*bones.length),world:bones.map(()=>new T.Quaternion()),pos:bones.map(()=>V())}
@@ -54,7 +54,7 @@ function bindExpression(mesh,sk){
   faceWeights={id:new T.Uint16BufferAttribute(ids,4),w:new T.Float32BufferAttribute(w,4)}
  }
  geo.setAttribute('skinIndex',faceWeights.id);geo.setAttribute('skinWeight',faceWeights.w);
- mesh.bind(sk,mesh.matrixWorld.clone());mesh.normalizeSkinWeights();mesh.frustumCulled=false
+ mesh.bind(sk,mesh.matrixWorld.clone());if(!geo._normDone){mesh.normalizeSkinWeights();geo._normDone=true}mesh.frustumCulled=false
 }
 function animateFaceBones(a,f,mood){
  const {bones,angles}=f.arm;

@@ -300,7 +300,13 @@ function spawnBoneShards(pos,under=0,count=7,impulse=1){
 
 // Update internal 3D skeleton visibility & fractured states for actor a / rig f.
 function updateInternalSkeleton(a,f,showAll=false){
- if(!f?.skel)return;
+ if(!f)return;
+ if(!f.skel){
+  const need=showAll||!!(a?.loss)||(a?.holes&&a.holes.some(h=>h&&(h.deep||h.open||h.evisc||h.fractured)));
+  if(!need)return;
+  buildInternalSkeleton(f);
+  if(!f.skel)return;
+ }
  const {parts,fractures,boneRegion,exposed,broken}=f.skel;
  exposed.clear();broken.clear();
 

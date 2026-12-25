@@ -249,7 +249,8 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  const severed=localTrauma(a,mark,bullet,bloody,power);
  if(severed){
   if((!me&&!isCl)||vital(a))a.hp=0;
-  else{a.hp=max(20,a.hp);if(goneLegs(a)){a.stance=2;a.aim=false;if(me)buttons()}}
+  else if(me){a.hp=max(20,a.hp);if(goneLegs(a)){a.stance=2;a.aim=false;buttons()}}
+  else if(isCl){if(goneLegs(a)){a.stance=2;a.aim=false}}
  }
  const newestHole=a.holes?.[0];
  const seriousHit=severed||!!(newestHole&&(newestHole.deep||newestHole.open||newestHole.evisc||newestHole.fractured||newestHole.edge))||power>=36;
@@ -264,7 +265,9 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
   voice(2);p.alert=.52;
   if(p.hp<=0)knockOut();
  }else if(isCl){
+  a._minHp=min(a._minHp??100,a.hp);a.hp=a._minHp;
   a.pain=clamp((a.pain||0)+dmg*1.05,0,100);
+  if(attacker&&typeof registerCloneAttacker==='function')registerCloneAttacker(a,attacker);
   if(bloody){
    if(seriousHit)addBleed(a,0,bullet?.62+power*.012:.85+power*.018);
    else addBleed(a,bullet?.18:.24+power*.005,0);

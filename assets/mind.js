@@ -65,8 +65,10 @@ function flee(){
   say('Управление вернулось',1.9);voice(4,true)
  }
 }
-let skinMap;
-function facialMesh(head){
+let skinMap,_faceGeoCache=null,_cloneFaceMat=null,_cloneFaceU=null;
+function facialMesh(head,isClone=false){
+ let geo=_faceGeoCache;
+ if(!geo){
  const points=[],uv=[],idx=[],slices=98,rows=102;
  const profile=[[-.114,.016,-.075],[-.107,.039,-.053],[-.085,.062,-.026],[-.052,.085,-.011],[-.018,.095,-.003],[.025,.095,.001],[.085,.092,.006],[.118,.061,.009],[.138,.01,.01]];
  for(let j=0;j<=rows;j++){
@@ -85,7 +87,7 @@ function facialMesh(head){
    if(i&&j)idx.push(b-slices-2,b-1,b,b-slices-2,b,b-slices-1)
   }
  }
- let geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+ geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
  // Three relative morph targets move the jaw, the inner eyebrows and the cheeks.
  geo.morphTargetsRelative=true;
  geo.morphAttributes.position=[0,1,2].map(n=>{
@@ -98,9 +100,17 @@ function facialMesh(head){
   }
   return new T.Float32BufferAttribute(out,3)
  });
- skinMap=loader.load('portrait.png');skinMap.colorSpace=T.SRGBColorSpace;skinMap.anisotropy=4;
- const skin=new T.MeshStandardMaterial({map:skinMap,roughness:.64,side:T.DoubleSide});
- let U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()}};
+ scarAttribute(geo);
+ _faceGeoCache=geo;
+ }
+ if(!skinMap){skinMap=loader.load('portrait.png');skinMap.colorSpace=T.SRGBColorSpace;skinMap.anisotropy=4}
+ let skin,U;
+ if(isClone&&_cloneFaceMat){
+  skin=_cloneFaceMat;U=_cloneFaceU;
+ }else{
+ skin=new T.MeshStandardMaterial({map:skinMap,roughness:.64,side:T.DoubleSide});
+ skin.customProgramCacheKey=()=>'ethan-face-01';
+ U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()}};
  skin.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,U);clayVarying(shader);surfaceShader(shader);
   shader.vertexShader='varying float frontFaceE;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfrontFaceE=-position.z;');
@@ -160,7 +170,9 @@ function facialMesh(head){
    diffuseColor.rgb=col;totalEmissiveRadiance+=col*.30;
   `)
  };
- scarAttribute(geo);let mesh=new T.SkinnedMesh(geo,skin);head.add(mesh);head.userData.face={U,mesh};
+ if(isClone){_cloneFaceMat=skin;_cloneFaceU=U}
+ }
+ let mesh=new T.SkinnedMesh(geo,skin);head.add(mesh);head.userData.face={U,mesh};
  for(let s of [-1,1]){
   oval(head,0xb48778,s*.092,-.019,.003,.015,.029,.014);
   oval(head,0x86594f,s*.1,-.016,-.006,.006,.017,.008)
