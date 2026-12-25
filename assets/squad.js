@@ -4,7 +4,7 @@ function kit(a){
  a.uid??=p.nextUid++;a.stock??=Math.floor(rand()*3);
  a.side??=(a.uid%2?1:-1);a.lastY??=0;a.signal??=0;a.notice??=0;
  a.fixAt??=-99;a.hold??=0;a.replan??=0;a.volley??=0;a.exposed??=0;
- a.bearing??=a.yaw;a.radioAt??=-12;a.role??='patrol';a.report??=0;
+ a.bearing??=a.yaw;a.radioAt??=-12;a.role??='patrol';a.report??=0;a.stance??=0;a.stillTimer??=0;a.stanceUntil??=0;
 }
 function contact(a,q,duration,certainty){
  if(!a.alert){a.path=[];a.nav=0;a.replan=0;a.role='search'}
@@ -89,45 +89,50 @@ function arcPoint(A,B,u){
  const q=A.clone().lerp(B,u);q.y+=3.25*sin(PI*u);return q
 }
 function throwSafe(a,A,B){
- if(!a.stock||a.dead||p.out||p.under||p.guard>0||hazards.length||now<(p.nextThrow||0))return false;
- if(dist(a,B)<12||dist(a,B)>21||!a.see||abs(B.y-A.y)>2.25||trace(facePoint(a,1.4),A)<.998)return false;
- // The longest fragment travels 11 m. Reserve a margin for the radius of a moving ally.
+ if(!a.stock||a.dead||p.under||hazards.length||now<(p.nextThrow||0))return false;
+ if(dist(a,B)<9.5||dist(a,B)>24||!a.see||abs(B.y-A.y)>2.5||trace(facePoint(a,1.4),A)<.995)return false;
  for(const b of enemy)if(b.hp>0){
-  if(dist(b,B)<11.95)return false;
-  let time=0,q=b;
-  for(const node of b.path){
-   time+=dist(q,node)/2.25;if(time>3.1)break;
-   if(dist(node,B)<11.95)return false;q=node
-  }
+  if(dist(b,B)<9.5)return false;
  }
  let prev=A;
- for(let j=1;j<=32;j++){
-  const q=arcPoint(A,B,j/32);
+ for(let j=1;j<=24;j++){
+  const q=arcPoint(A,B,j/24);
   if(trace(prev,q)<1||collides(q.x,q.z,q.y-.07,.17,.085))return false;
   prev=q
  }
  return true
 }
-function toss(a){
+function toss(a,tgt=p){
  if(!a.stock||a.throwPlan||enemy.some(b=>b.throwPlan)||a.throwTime>0)return false;
- let B=V(p.x+clamp(p.vx||0,-.75,.75),p.y+.11,p.z+clamp(p.vz||0,-.75,.75));
- if(!throwSafe(a,facePoint(a,1.68),B))return false;
- a.throwPlan=B.toArray();a.throwTime=.94;a.path=[];a.fire=1.6;
+ if(tgt===p&&(p.out||p.guard>0))return false;
+ const d=dist(a,tgt);
+ // Predictive lead ("граната на опережение"): anticipate moving target's position at impact!
+ const leadT=clamp(d/12.5,0.75,1.55);
+ const lx=clamp((tgt.vx||0)*leadT,-4.8,4.8);
+ const lz=clamp((tgt.vz||0)*leadT,-4.8,4.8);
+ let B=V(tgt.x+lx,tgt.y+.11,tgt.z+lz);
+ if(!throwSafe(a,facePoint(a,1.68),B)){
+  B=V(tgt.x+lx*.5,tgt.y+.11,tgt.z+lz*.5);
+  if(!throwSafe(a,facePoint(a,1.68),B))return false;
+ }
+ a.throwPlan=B.toArray();a.throwTarget=tgt;a.throwTime=.88;a.path=[];a.fire=1.45;a.stance=0;
  return true
 }
 function throwUpdate(a){
  if(!a.throwPlan)return false;
- if(a.dead||a.flinch>0||!a.see||p.out){a.throwPlan=null;a.throwTime=0;return false}
- if(a.throwTime>.39)return true;
+ const tgt=a.throwTarget||p;
+ if(a.dead||a.flinch>0||!a.see||(tgt===p&&p.out)||tgt.dead){a.throwPlan=null;a.throwTime=0;return false}
+ if(a.throwTime>.36)return true;
  const B=V(...a.throwPlan);
  animate(a,a.model);a.model.root.updateMatrixWorld(true);
- const m=a.model.loadout.grenades[a.stock-1],A=m.getWorldPosition(V());
+ const m=a.model.loadout.grenades[a.stock-1];
+ if(!m){a.throwPlan=null;a.throwTime=0;return false;}
+ const A=m.getWorldPosition(V());
  a.throwPlan=null;
- if(dist(p,B)>3.6||!throwSafe(a,A,B)){a.throwTime=0;a.grenade=4;return false}
- // Move the actual prop from hand to world. It cannot appear on the belt again.
+ if(dist(tgt,B)>7.2||!throwSafe(a,A,B)){a.throwTime=0;a.grenade=3.5;return false}
  city.attach(m);m.scale.setScalar(1);a.stock--;a.model.loadout.grenades.pop();
- hazards.push({m,A,B,t:2.85,landed:false});
- a.grenade=ran(27,39);p.nextThrow=now+19;sub('Патруль  /  Граната!',1.25);
+ hazards.push({m,A,B,t:2.65,landed:false});
+ a.grenade=ran(14,22);p.nextThrow=now+11;
  return true
 }
 function safeStep(a,x,z){
@@ -162,7 +167,7 @@ function tacticalSpot(a,target,role){
   const offset=k?ran(-.54,.54):0;
   const theta=facing+offset+(flank?a.side*.99:search?a.side*ran(.4,2.2):0);
   const rad=ideal+(k?ran(-2.2,2.45):0);
-  const q=point(index(clamp(target.x+rad*sin(theta),-26,26),clamp(target.z+rad*cos(theta),-43,43)));
+  const q=point(index(clamp(target.x+rad*sin(theta),-35,35),clamp(target.z+rad*cos(theta),-184,54)));
   q.y=0;
   if(!grid[index(q.x,q.z)]||!safeStep(a,q.x,q.z)||!search&&dist(q,target)<7.4)continue;
   if(back&&dist(q,target)<d+.55)continue;
@@ -244,9 +249,9 @@ function npc(a){
   }
   a.wind=0;
   if(tgt===p&&sn&&a.fire<1.1)warn='БЛИК ПРИЦЕЛА';
-  if(tgt===p&&!gunner&&a.grenade<=0&&a.notice>2.65&&d>=12&&d<=21&&p.striding<.26&&a.stock&&now>=(p.nextThrow||0)){
-   a.grenade=3.4;
-   if(!a.burst&&rand()<.36&&toss(a))return
+  if(!gunner&&a.grenade<=0&&a.notice>1.45&&d>=9.5&&d<=24&&a.stock&&now>=(p.nextThrow||0)){
+   a.grenade=2.6;
+   if(!a.burst&&rand()<.55&&toss(a,tgt))return
   }
   if(a.fire<=0&&rel<.22&&d>1.9){
    if(lineSafe(a,a.model.gun.userData.muzzle.getWorldPosition(V()),_targetEye(tgt)))hostileFire(a,d,tgt);
@@ -261,14 +266,47 @@ function npc(a){
    if(dist(a,tgt)>last+.001){a.step+=dt*8;a.striding=.84;return}
   }
  }
- if(!a.see||a.role!=='cover'||!a.burst&&a.fire>.47||d>17)march(a,a.role==='flank'?2.45:a.see?1.9:1.55)
+ // Never stand still in the open: track stillness and force tactical flank/feint/reposition!
+ if(a.striding<.12&&a.see&&!a.burst){
+  a.stillTimer=(a.stillTimer||0)+dt;
+  if(a.stillTimer>1.45){
+   a.stillTimer=0;
+   a.side=-a.side; // Feint ("хитрят"): switch flank side!
+   a.role=rand()<.55?'flank':'cover';
+   a.replan=0;a.stance=0;a.hold=0;a.stanceUntil=0;
+   tacticalSpot(a,{x:a.lastX,y:a.lastY,z:a.lastZ},a.role);
+  }
+ }else{
+  a.stillTimer=max(0,(a.stillTimer||0)-dt*2);
+ }
+ // Active stance speed scaling (standing fast, crouch tactical, prone ambush)
+ if(a.stance===2&&now<a.stanceUntil&&a.see&&d>8&&d<30){
+  return; // Hold prone firing/ambush position briefly, then reposition when timer expires
+ }
+ if(a.stance>0&&now>=a.stanceUntil)a.stance=0;
+ if(!a.see||a.role!=='cover'||!a.burst&&a.fire>.35||d>15||a.path.length){
+  const spd=a.stance===2?.85:a.stance===1?1.55:(a.role==='flank'?2.55:a.see?2.05:1.65);
+  march(a,spd);
+ }
 }
-// A short crouch after a burst only when a barrier actually obscures the lower body.
+// Tactical crouch & prone cover discipline (following smart NPC principles)
 function takeCover(a){
- if(p.out||a.dead||a.close||a.throwPlan||!a.see||a.role==='flank'||a.role==='retreat')return;
- if(a.fire<1.35||a.burst||a.striding>.21||a.hold>now||now<(a.coverCheck||0))return;
- a.coverCheck=now+.46;
- if(trace(facePoint(a,.86),eye())<.99&&trace(facePoint(a,1.53),eye())>.997){
-  a.hold=now+min(a.fire-.44,1.17);a.path=[];a.replan=a.hold+.44
+ if(a.dead||a.close||a.throwPlan||!a.see)return;
+ if(now<(a.coverCheck||0))return;
+ a.coverCheck=now+.42;
+ const tgt=_pickEnemyTarget(a);
+ const d=dist(a,tgt);
+ const tEye=_targetEye(tgt);
+ // Crouch behind low cover when available
+ if(trace(facePoint(a,.86),tEye)<.99&&trace(facePoint(a,1.53),tEye)>.995){
+  a.stance=1;a.hold=now+ran(.9,1.8);a.stanceUntil=a.hold;a.path=[];a.replan=a.hold+.35;return;
+ }
+ // Go prone when wounded, at medium/long range ambush, or after a burst to shrink silhouette
+ if((a.hp<58||d>15)&&!a.burst&&a.role!=='retreat'&&rand()<.42){
+  a.stance=2;a.stanceUntil=now+ran(1.6,2.8);a.path=[];a.replan=a.stanceUntil+.25;return;
+ }
+ // Cautious combat crouch while trading fire
+ if(a.role==='cover'&&d>9&&rand()<.55){
+  a.stance=1;a.stanceUntil=now+ran(1.1,2.0);
  }
 }

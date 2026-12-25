@@ -463,6 +463,11 @@ function prewarmWoundResources(){
 }
 function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=false){
  const pos=V(posArr[0],posArr[1],posArr[2]);
+ if(isBody){
+  const radXZ=hypot(pos.x,pos.z);
+  const maxRad=parent===f.r?.[2]||parent===f.r?.[1]||parent===f.r?.[0]?0.145:0.072;
+  if(radXZ>maxRad){const s=maxRad/radXZ;pos.x*=s;pos.z*=s;}
+ }
  let nrm;
  if(normArr){
   nrm=V(normArr[0],normArr[1],normArr[2]);
@@ -474,8 +479,8 @@ function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=fals
  }
  if(nrm.lengthSq()<0.0004)nrm.set(0,0,-1);
  else nrm.normalize();
- const sz=isBody?clamp(radius*1.65,0.048,0.098):clamp(radius*1.18,0.024,0.052);
- const lift=isBody?0.013:0.0065;
+ const sz=isBody?clamp(radius*1.52,0.042,0.088):clamp(radius*1.08,0.022,0.046);
+ const lift=isBody?0.0032:0.0022;
  const uq=_uprightQuat(nrm);
  const wMesh=new T.Mesh(quad,_getSharedWoundMat());
  wMesh.userData.borrowedGeo=true;
@@ -484,6 +489,7 @@ function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=fals
  wMesh.quaternion.copy(uq);
  wMesh.scale.set(sz,sz*0.92,1);
  wMesh.renderOrder=4;
+ if(!isBody)wMesh.userData.isHeadWound=true;
  parent.add(wMesh);
  f.interior.push(wMesh);
  if(withStreak){
@@ -495,6 +501,7 @@ function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=fals
   sMesh.quaternion.copy(uq);
   sMesh.scale.set(sz*0.58,sLen,1);
   sMesh.renderOrder=3;
+  if(!isBody)sMesh.userData.isHeadWound=true;
   parent.add(sMesh);
   f.interior.push(sMesh);
  }
@@ -570,14 +577,6 @@ function updateDamage(a,f){
       if(h._fuseVertId==null)h._fuseVertId=_nearestVertOnBase(baseG,h.x,h.y,h.z);
       exposeEviscZone(f,ek,h._fuseVertId);
      }
-    }
-   }else{
-    // Extra crisp decals on Ethan body/pelvis/groin/buttocks/legs
-    for(const h of bodyMarks.slice(0,20)){
-     const bIdx=clamp(h.bone||0,0,16);
-     const bParent=f.r[bIdx]||f.r[0];
-     const lp=h.boneLocal||[h.x-(rest[bIdx]?.x||0),h.y-(rest[bIdx]?.y||0),h.z-(rest[bIdx]?.z||0)];
-     _attachWoundDecal(bParent,lp,h.boneLocalN||null,h.r||0.038,true,f,true);
     }
    }
   }

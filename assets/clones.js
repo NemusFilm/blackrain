@@ -1,9 +1,10 @@
 'use strict';
-// BlackRain v0.16 — Optimized Summonable Ethan Clones:
-// - Up to 30 ALIVE clones at once; dead corpses stay permanently (re-summonable as slots free up)
-// - Mortal, no healing / no HP regen / no auto-clotting bleeding
-// - Skirmish formation ("врассыпную") with distributed target assignment
-// - Known-enemy snapshot at spawn + street patrol when known enemies are cleared
+// BlackRain v0.19 — Weak, Cautious, Cowardly Summonable Ethan Clones with Self-Healing:
+// - Up to 30 ALIVE clones at once; dead corpses stay permanently and can be shot/wounded
+// - Spawn in Left-Center L-shaped Alley (near Ethan start & evacuation)
+// - Fragile (50 HP), cautious, cowardly: keep safe distance, hug cover, crouch/prone under fire,
+//   panic/retreat from advancing enemies or grenades, and bandage/heal themselves when wounded
+// - Known-enemy snapshot at spawn + street patrol across Sector 1 & Sector 2 when known enemies are cleared
 
 const MAX_CLONES = 30;
 let clones = [];
@@ -11,12 +12,11 @@ window.clones = clones;
 let _cloneSpawnSeq = 0;
 let _cloneRouteBudget = 0;
 
-// Precomputed street patrol waypoints (lazily validated against collides)
 let _streetPatrolNodes = null;
 function _getStreetPatrolNodes() {
  if (_streetPatrolNodes) return _streetPatrolNodes;
  const xs = [-21, -12, 0, 12, 21];
- const zs = [-34, -22, -10, 4, 18, 32];
+ const zs = [-160, -135, -110, -85, -62, -34, -22, -10, 4, 18, 32];
  const pts = [];
  for (let x of xs) {
   for (let z of zs) {
@@ -34,7 +34,7 @@ function _pickPatrolGoal(c) {
  for (let tries = 0; tries < 6; tries++) {
   const cand = nodes[Math.floor(rand() * nodes.length)];
   const d = hypot(cand.x - c.x, cand.z - c.z);
-  if (d > 14 && d < 52) { best = cand; break; }
+  if (d > 14 && d < 58) { best = cand; break; }
  }
  return { x: best.x + ran(-1.4, 1.4), z: best.z + ran(-1.4, 1.4) };
 }
@@ -77,6 +77,9 @@ window.clearClones = clearClones;
 function registerCloneAttacker(c, attacker) {
  if (!c || !c.isClone || c.dead || !attacker || attacker === p || attacker.isClone) return;
  if (attacker.uid && c.knownEnemies) c.knownEnemies.add(attacker.uid);
+ c.fear = clamp((c.fear || 0) + 28, 0, 100);
+ c.panic = clamp((c.panic || 0) + 32, 0, 100);
+ c.cowerTimer = max(c.cowerTimer || 0, 1.8);
 }
 window.registerCloneAttacker = registerCloneAttacker;
 
@@ -84,27 +87,24 @@ function summonClone() {
  if (!p || !loaded) return null;
  const aliveNow = countAliveClones();
  if (aliveNow >= MAX_CLONES) {
-  say('Лимит живых клонов достигнут · 30 / 30', 1.8);
   updateCloneButton();
   return null;
  }
  const seq = _cloneSpawnSeq++;
- // Spawn near level start (0, 0, 38.1) fanned out laterally so clones don't stack
- const baseX = 0, baseZ = 38.1;
- const side = (seq % 2 ? 1 : -1);
- const band = Math.floor(seq / 2) % 5;
- let sx = baseX + side * (0.9 + band * 1.15);
- let sz = baseZ - Math.floor(seq / 10) * 1.1 + ran(-0.45, 0.45);
+ // Spawn inside the Left-Center L-shaped Alley (x in [-11..-0.5], z in [51.5..56.5])
+ const col = seq % 6;
+ const row = Math.floor(seq / 6) % 3;
+ let sx = -1.2 - col * 1.7 + ran(-0.3, 0.3);
+ let sz = 52.6 + row * 1.55 + ran(-0.3, 0.3);
  if (collides(sx, sz, 0, 1.64, 0.30, 0)) {
-  sx = baseX + ran(-1.8, 1.8);
-  sz = baseZ + ran(-1.2, 0.6);
-  if (collides(sx, sz, 0, 1.64, 0.27, 0)) { sx = baseX; sz = baseZ; }
+  sx = -2.0 + ran(-2.0, 2.0);
+  sz = 53.5 + ran(-1.2, 1.2);
+  if (collides(sx, sz, 0, 1.64, 0.27, 0)) { sx = 0; sz = 53.0; }
  }
 
  const model = person(true, 'soldier', true);
  city.add(model.root);
 
- // Snapshot ONLY currently living enemies at spawn time
  const knownEnemies = new Set();
  for (let i = 0; i < enemy.length; i++) {
   const e = enemy[i];
@@ -122,25 +122,26 @@ function summonClone() {
   yaw: 0.026, facing: 0.026, pitch: 0,
   under: 0, v: 0, step: 0, striding: 0,
   running: false, strafe: 0, forward: 1,
-  // Exact same core stats as Ethan (mortal, no regen, monotonic _minHp)
-  hp: 100, _minHp: 100, stamina: 100,
-  cold: 8, stress: 10, fear: 0, panic: 0, pain: 0, wet: 15,
+  // Fragile & cowardly: 50 max HP (weaker than armored soldiers), carries 3 bandages for self-healing
+  hp: 50, maxHp: 50, stamina: 100,
+  bandages: 3, healing: 0, healCooldown: 0,
+  cold: 8, stress: 25, fear: 20, panic: 0, pain: 0, wet: 15,
   dirt: 0, smeared: 0, blood: 0,
   bleed: 0, bleedMinor: 0, bleedSerious: 0,
   urine: 0, diarrhea: 0,
   injury: [0, 0, 0, 0, 0],
   loss: 0, holes: [],
-  stance: 0, round: 1, reload: 0, trigger: 0,
+  stance: 1, round: 1, reload: 0, trigger: 0,
   aim: false, hands: false, knife: false,
   swing: 0, duration: 0.72, contact: false, attack: 'stock',
   dodge: 0, dodgeDir: 0, flinch: 0, kick: 0,
   out: 0, press: 0, dead: false,
-  // Tactical skirmish & patrol AI state
+  cowerTimer: 0, stanceTimer: 0,
   mode: knownEnemies.size > 0 ? 'hunt' : 'patrol',
   knownEnemies,
   flankSide,
-  flankOffset: flankSide * (2.8 + flankRank * 1.55),
-  standoff: 8.5 + (seq % 5) * 2.1,
+  flankOffset: flankSide * (3.5 + flankRank * 1.8),
+  standoff: 14.5 + (seq % 5) * 2.1, // Cautious long standoff!
   path: [],
   replan: (seq % 6) * 0.08,
   targetUid: 0,
@@ -154,7 +155,6 @@ function summonClone() {
  model.root.position.set(sx, 0, sz);
  clones.push(c);
  updateCloneButton();
- say('Призван клон Итана (' + (aliveNow + 1) + '/' + MAX_CLONES + ')', 1.5);
  return c;
 }
 window.summonClone = summonClone;
@@ -162,99 +162,87 @@ window.summonClone = summonClone;
 function killClone(c) {
  if (c.dead) return;
  c.hp = 0;
- c._minHp = 0;
  c.dead = true;
+ c.healing = 0;
+ c.press = 0;
  c.targetUid = 0;
  c.mode = 'dead';
  c.aim = false;
  c.running = false;
  c.striding = 0;
- c.swing = 0;
- c.reload = 0;
+ c.path = [];
+ c.out = 1;
  startRag(c, c.model);
+ sound('hit2', 0.42, c);
  updateCloneButton();
 }
 window.killClone = killClone;
 
 function _cloneShoot(c, target) {
- const d = dist(c, target);
- c.model.root.updateMatrixWorld(true);
+ if (!c.round || c.reload > 0 || c.trigger > 0 || c.flinch > 0.12 || c.healing > 0) return;
  const gun = c.model.gun;
- const start = gun.localToWorld(V(0, 0.039, -0.855));
- // Full-body aim distribution (head/face, chest, abdomen, pelvis/groin/buttocks, arms, legs)
- const rAim = rand();
- const aimBone = rAim < 0.16 ? 4 : rAim < 0.40 ? 2 : rAim < 0.54 ? 1 : rAim < 0.68 ? 0 : rAim < 0.78 ? pick([8, 9, 14, 15]) : pick([5, 6, 7, 11, 12, 13]);
- const aimNode = target.model.r[aimBone];
- const B = aimNode.getWorldPosition(V());
- const spread = 0.016 + c.injury[3] * 0.012 + (c.striding > 0.2 ? 0.018 : 0);
- B.x += ran(-spread * d, spread * d);
- B.y += ran(-spread * d * 0.65, spread * d * 0.65);
- B.z += ran(-spread * d, spread * d);
- const dir = delta(B, start).normalize();
- const dest = start.clone().addScaledVector(dir, 84);
-
- ordnance(placeAmmo(city, 'bullet', 1.72), c, start, dest, 0, 306);
- const flash = sprite(city, start.x, start.y, start.z, 0.54, 0xffcb82);
- effects.push({ mesh: flash, t: 0.069, fade: true });
-
- // Eject persistent brass casing from clone's rifle
- const caseModel = placeAmmo(city, 'case', 1.65);
- city.add(caseModel);
- caseModel.position.copy(gun.localToWorld(V(0.025, 0.055, -0.18)));
- caseModel.quaternion.copy(gun.getWorldQuaternion(new T.Quaternion()));
- const vel = V(ran(1.3, 2.3), ran(1.0, 2.0), 0.2).applyQuaternion(caseModel.quaternion);
- looseCases.push({ model: caseModel, velocity: vel, u: 0, spin: V(22, ran(-18, 18), ran(-22, 22)), age: 0, bounces: 0, resting: false });
- if (looseCases.length > 256) looseCases.shift().model.removeFromParent();
-
+ if (!gun || !gun.userData?.muzzle) return;
+ c.model.root.updateMatrixWorld(true);
+ const A = gun.userData.muzzle.getWorldPosition(V());
+ const tf = target.model;
+ tf.root.updateMatrixWorld(true);
+ const roll = rand();
+ const boneIdx = roll < 0.15 ? 4 : roll < 0.40 ? 2 : roll < 0.56 ? 1 : roll < 0.72 ? 0 : pick([5, 6, 7, 11, 12, 13, 8, 14]);
+ const B = V();
+ (tf.r[boneIdx] || tf.r[2]).getWorldPosition(B);
+ // Nervous/cowardly clones have wider aim jitter when afraid or panicking
+ const spread = 0.065 + (c.fear || 0) * 0.0018 + (c.panic || 0) * 0.0022;
+ B.x += ran(-spread, spread);
+ B.y += ran(-spread * 0.8, spread * 0.8);
+ B.z += ran(-spread, spread);
+ const dir = delta(B, A).normalize();
+ const end = A.clone().addScaledVector(dir, 58);
+ ordnance(round22('22-bullet'), c, A, end, 0, 560);
+ spark(A, null);
+ if (typeof spawnCasing === 'function') spawnCasing(A, dir, 0);
+ if (dist(c, p) < 28) sound('22', clamp(0.42 - dist(c, p) * 0.011, 0.1, 0.42), c, ran(0.95, 1.05));
  c.round = 0;
- c.reload = 1.08;
- c.trigger = 0.36;
- c.kick = 1;
- const camDist = dist(c, p);
- if (camDist < 42) sound('22', clamp(3.8 / max(1, camDist), 0.08, 0.62), c, ran(0.96, 1.04), 0, true);
- // Alert nearby enemies to clone's shot
- for (let i = 0; i < enemy.length; i++) {
-  const e = enemy[i];
-  if (e.hp > 0 && !e.dead && hypot(e.x - c.x, e.z - c.z) < 28) {
-   contact(e, { x: c.x, z: c.z, y: c.y }, 7, false);
-  }
- }
-}
-
-function _cloneMelee(c, target) {
- c.attack = 'stock';
- c.duration = 0.78;
- c.swing = c.duration;
- c.contact = false;
- c.aim = false;
- c.stamina = max(0, c.stamina - 18);
- c._meleeTarget = target;
+ c.reload = 1.65; // Slower nervous reload
+ c.trigger = 0.55;
+ c.kick = 1.0;
 }
 
 function _smoothTurn(cur, target, rate) {
- return turn(cur + turn(target - cur) * min(1, dt * rate));
+ const diff = turn(target - cur);
+ return turn(cur + diff * min(1, dt * rate));
 }
 
-// Compute a spread-out skirmish approach point offset laterally from the direct line to target
-function _skirmishGoal(c, target) {
- const dx = target.x - c.x, dz = target.z - c.z;
- const d = hypot(dx, dz);
- if (d < 4.5) return target;
- // Unit perpendicular vector
- const px = -dz / d, pz = dx / d;
- const lat = c.flankOffset * clamp((d - 4.0) / 14.0, 0.35, 1.0);
- const gx = target.x + px * lat;
- const gz = target.z + pz * lat;
- if (!collides(gx, gz, 0, 1.64, 0.38, 0)) return { x: gx, z: gz };
- const gx2 = target.x - px * lat * 0.7;
- const gz2 = target.z - pz * lat * 0.7;
- if (!collides(gx2, gz2, 0, 1.64, 0.38, 0)) return { x: gx2, z: gz2 };
- return target;
+function _applyCloneSeparation(c, moveX, moveZ) {
+ let sepX = 0, sepZ = 0;
+ for (let j = 0; j < clones.length; j++) {
+  const o = clones[j];
+  if (o === c || o.dead || o.hp <= 0) continue;
+  const dx = c.x - o.x, dz = c.z - o.z;
+  const d2 = dx * dx + dz * dz;
+  if (d2 > 0.0001 && d2 < 4.4) {
+   const d = sqrt(d2);
+   const push = (2.1 - d) / 2.1;
+   sepX += (dx / d) * push * 1.45;
+   sepZ += (dz / d) * push * 1.45;
+  }
+ }
+ return [moveX + sepX, moveZ + sepZ];
+}
+
+function _findNearestThreat(c) {
+ let nearE = null, nearD = 1e9;
+ for (let i = 0; i < enemy.length; i++) {
+  const e = enemy[i];
+  if (e.dead || e.hp <= 0) continue;
+  const d = dist(c, e);
+  if (d < nearD) { nearD = d; nearE = e; }
+ }
+ return { e: nearE, d: nearD };
 }
 
 function tickClones() {
  if (!clones.length) return;
- // Collect living enemies once per tick into both array & uid lookup
+
  const living = [];
  const livingByUid = new Map();
  for (let i = 0; i < enemy.length; i++) {
@@ -265,12 +253,10 @@ function tickClones() {
   }
  }
 
- // Distributed target assignment pass (only considers each clone's knownEnemies)
  const assignCounts = new Map();
  for (let i = 0; i < clones.length; i++) {
   const c = clones[i];
   if (c.dead || c.hp <= 0) continue;
-  // Prune dead enemies from knownEnemies
   if (c.knownEnemies) {
    for (const uid of c.knownEnemies) {
     if (!livingByUid.has(uid)) c.knownEnemies.delete(uid);
@@ -281,8 +267,6 @@ function tickClones() {
   }
  }
 
- // Assign targets greedily: every clone first grabs an UNASSIGNED known enemy;
- // only when ALL known enemies have >= 1 clone do extra clones double/triple up evenly.
  for (let i = 0; i < clones.length; i++) {
   const c = clones[i];
   if (c.dead || c.hp <= 0) continue;
@@ -292,13 +276,11 @@ function tickClones() {
    continue;
   }
   c.mode = 'hunt';
-  // Find minimum assignment count among this clone's known living enemies
   let minCount = 1e9;
   for (const uid of c.knownEnemies) {
    const cnt = assignCounts.get(uid) || 0;
    if (cnt < minCount) minCount = cnt;
   }
-  // Pick the nearest enemy tied at minCount (slight preference for current target if also at minCount)
   let best = null, bestScore = 1e9;
   for (const uid of c.knownEnemies) {
    const cnt = assignCounts.get(uid) || 0;
@@ -317,7 +299,6 @@ function tickClones() {
   }
  }
 
- // Cap expensive A* route() calls to 4 clones per tick so 30 clones never stutter
  _cloneRouteBudget = 4;
 
  for (let i = 0; i < clones.length; i++) {
@@ -327,185 +308,222 @@ function tickClones() {
    continue;
   }
 
-  // Strict no-heal / monotonic HP (clones are mortal and never regenerate or auto-clot)
-  c._minHp = min(c._minHp ?? 100, c.hp);
-  c.hp = c._minHp;
-
   c.flinch = max(0, c.flinch - dt);
   c.kick = max(0, c.kick - dt * 4.6);
   c.trigger = max(0, c.trigger - dt);
   c.swing = max(0, c.swing - dt);
+  c.cowerTimer = max(0, (c.cowerTimer || 0) - dt);
+  c.healCooldown = max(0, (c.healCooldown || 0) - dt);
+  c.fear = clamp((c.fear || 0) - dt * 3.5, 0, 100);
+  c.panic = clamp((c.panic || 0) - dt * 5.0, 0, 100);
   if (c.reload > 0) {
    c.reload = max(0, c.reload - dt);
    if (c.reload <= 0) c.round = 1;
   }
+
   syncBleed(c);
-  if (c.bleed > 0) {
-   // Bleeding NEVER auto-clots on clones
-   const drain = c.bleedMinor * 0.65 + c.bleedSerious * 1.35;
+  if (c.bleed > 0 && c.healing <= 0) {
+   const drain = c.bleedMinor * 0.55 + c.bleedSerious * 1.15;
    c.hp = max(0, c.hp - drain * dt);
-   c._minHp = min(c._minHp, c.hp);
-   c.hp = c._minHp;
    if (c.hp <= 0) { killClone(c); continue; }
   }
   c.stamina = clamp(c.stamina + dt * (c.running ? -10 : 18), 0, 100);
   if (goneLegs(c)) c.stance = 2;
 
-  // Execute melee hit mid-swing
-  if (c.swing > 0 && !c.contact && c.swing <= c.duration * 0.48) {
-   c.contact = true;
-   const t = c._meleeTarget;
-   if (t && !t.dead && t.hp > 0 && dist(c, t) < 2.25) {
-    hit(t, 1, 28, true, false, null, c);
-    move(t, sin(c.yaw) * 0.3, -cos(c.yaw) * 0.3, 1.78);
+  // Check incoming grenades! Cowardly clones immediately panic & bolt away from grenades!
+  let grenadeThreat = null;
+  for (let gi = 0; gi < hazards.length; gi++) {
+   const g = hazards[gi];
+   if (dist(c, g.B) < 11.5 || dist(c, g.m.position) < 11.5) {
+    grenadeThreat = g.B;
+    c.panic = 100;
+    c.fear = 100;
+    break;
    }
   }
 
+  const nearThreat = _findNearestThreat(c);
   const best = c.targetUid ? livingByUid.get(c.targetUid) : null;
+  const activeThreat = (nearThreat.e && nearThreat.d < 12) ? nearThreat.e : best;
+  const threatDist = activeThreat ? dist(c, activeThreat) : 999;
+
+  // === SELF-HEALING / BANDAGING ===
+  // When wounded (HP < 78% or bleeding) and carrying bandages, scramble to safety or crouch/prone and bandage!
+  const needsHeal = (c.hp < c.maxHp * 0.78 || c.bleed > 0) && c.bandages > 0 && c.healCooldown <= 0;
+  if (c.healing > 0) {
+   c.healing -= dt;
+   c.press = 1;
+   c.aim = false;
+   c.running = false;
+   c.striding = 0;
+   c.stance = goneLegs(c) ? 2 : (threatDist < 16 ? 2 : 1); // Crouch or go prone while bandaging!
+   if (grenadeThreat) {
+    // Abort bandaging to flee a grenade
+    c.healing = 0;
+    c.press = 0;
+   } else if (c.healing <= 0) {
+    // Bandage finished! Stop bleeding and restore HP
+    c.healing = 0;
+    c.press = 0;
+    c.bandages--;
+    c.bleed = 0; c.bleedMinor = 0; c.bleedSerious = 0;
+    c.hp = min(c.maxHp, c.hp + 26);
+    c.injury = c.injury.map(v => max(0, v - 0.35));
+    c.healCooldown = 3.5;
+   } else {
+    continue;
+   }
+  } else {
+   c.press = 0;
+  }
+
+  // Start self-bandaging if wounded & either out of immediate point-blank range or taking cover
+  if (needsHeal && !grenadeThreat && (threatDist > 8.5 || c.cowerTimer > 0.2 || !c.losCache)) {
+   c.healing = 2.4;
+   c.press = 1;
+   c.mode = 'heal';
+   c.stance = goneLegs(c) ? 2 : 1;
+   c.striding = 0;
+   c.vx = 0; c.vz = 0;
+   continue;
+  }
+
   let moveX = 0, moveZ = 0, wantRun = false;
   c.aim = false;
 
-  if (best) {
+  if (grenadeThreat) {
+   // Flee straight away from incoming grenade!
+   c.mode = 'flee';
+   c.stance = goneLegs(c) ? 2 : 0;
+   const away = atan2(c.x - grenadeThreat.x, -(c.z - grenadeThreat.z));
+   moveX = sin(away); moveZ = -cos(away);
+   wantRun = true;
+  } else if (activeThreat && (threatDist < 10.5 || c.hp < c.maxHp * 0.48 || c.panic > 55)) {
+   // Cowardly retreat: enemies are too close or clone is hurt/panicking — fall back & crouch/prone!
+   c.mode = 'flee';
+   const away = atan2(c.x - activeThreat.x, -(c.z - activeThreat.z));
+   // Add lateral juke so they scatter away in cover instead of running in a straight line
+   const juke = away + c.flankSide * 0.45;
+   moveX = sin(juke); moveZ = -cos(juke);
+   wantRun = threatDist < 11.5;
+   c.stance = goneLegs(c) ? 2 : (wantRun ? 0 : (c.hp < 26 ? 2 : 1));
+   // If cornered or wounded at medium range, drop prone to hide
+   if (c.cowerTimer > 0.6 && threatDist > 9.5 && !wantRun) {
+    moveX = 0; moveZ = 0;
+    c.stance = 2;
+   }
+  } else if (best) {
    const d = dist(c, best);
    const angToEnemy = atan2(best.x - c.x, -(best.z - c.z));
 
-   // Throttled line-of-sight check
    c.losTimer -= dt;
    if (c.losTimer <= 0) {
-    c.losTimer = d < 20 ? 0.18 : 0.36;
-    c.losCache = d < 46 && safe(c, best, 1.32);
+    c.losTimer = d < 20 ? 0.20 : 0.40;
+    c.losCache = d < 44 && safe(c, best, 1.15);
    }
    const hasLos = c.losCache;
 
-   if (hasLos && d <= 2.05 && abs(c.y - best.y) < 1.3 && c.swing <= 0 && c.flinch <= 0.1) {
-    c.yaw = _smoothTurn(c.yaw, angToEnemy, 10);
-    c.facing = c.yaw;
-    _cloneMelee(c, best);
-   } else if (hasLos && d <= 28 && c.flinch <= 0.15) {
+   if (hasLos && d <= 32 && c.flinch <= 0.15) {
+    // Cautious crouched/prone opportunistic shooting from safe distance
     c.aim = !c.reload;
+    c.stance = goneLegs(c) ? 2 : (c.hp < 34 || c.fear > 45 ? 2 : 1);
     c.yaw = _smoothTurn(c.yaw, angToEnemy, 7.5);
     c.facing = c.yaw;
-    const angErr = abs(turn(angToEnemy - c.yaw));
-    if (c.round > 0 && c.trigger <= 0 && c.reload <= 0 && angErr < 0.18 && c.swing <= 0) {
+    if (d < c.standoff) {
+     // Back off cautiously while strafing
+     const back = angToEnemy + PI + c.flankSide * 0.55;
+     moveX = sin(back) * 0.72; moveZ = -cos(back) * 0.72;
+    } else if (d > c.standoff + 6) {
+     // Creep forward cautiously while crouched
+     const creep = angToEnemy + c.flankSide * 0.42;
+     moveX = sin(creep) * 0.55; moveZ = -cos(creep) * 0.55;
+    } else {
+     // Nervous lateral weave (never stand completely still!)
+     const strafeA = angToEnemy + c.flankSide * (PI * 0.5);
+     moveX = sin(strafeA) * 0.42 * sin(now * 1.4 + c.seq);
+     moveZ = -cos(strafeA) * 0.42 * sin(now * 1.4 + c.seq);
+    }
+    if (abs(turn(angToEnemy - c.yaw)) < 0.24 && c.round && c.reload <= 0) {
      _cloneShoot(c, best);
     }
-    // Fan out laterally while closing to preferred standoff distance
-    if (d > c.standoff) {
-     const fwdX = sin(angToEnemy), fwdZ = -cos(angToEnemy);
-     const latX = cos(angToEnemy) * c.flankSide * 0.38;
-     const latZ = sin(angToEnemy) * c.flankSide * 0.38;
-     moveX = fwdX + latX;
-     moveZ = fwdZ + latZ;
-     wantRun = d > 18 && c.reload > 0;
-    } else if (d < 5.0) {
-     moveX = cos(angToEnemy) * c.flankSide * 0.65;
-     moveZ = sin(angToEnemy) * c.flankSide * 0.65;
-    }
    } else {
-    // Advance via spread skirmish route toward target
+    // Cautiously navigate toward flanking standoff position
+    c.stance = goneLegs(c) ? 2 : (d < 22 ? 1 : 0);
     c.replan -= dt;
     if ((c.replan <= 0 || !c.path.length) && _cloneRouteBudget > 0) {
      _cloneRouteBudget--;
-     c.replan = d < 12 ? ran(0.45, 0.72) : ran(0.75, 1.35);
-     const goal = _skirmishGoal(c, best);
-     c.path = route(c, goal);
+     c.replan = ran(1.1, 1.9);
+     const perpX = -(best.z - c.z) / max(1, d);
+     const perpZ = (best.x - c.x) / max(1, d);
+     const gx = clamp(best.x + perpX * c.flankOffset * 1.35 - (best.x - c.x) / max(1, d) * c.standoff * 0.5, -34, 34);
+     const gz = clamp(best.z + perpZ * c.flankOffset * 1.35 - (best.z - c.z) / max(1, d) * c.standoff * 0.5, -182, 54);
+     c.path = route(c, { x: gx, z: gz });
     }
-    const wp = c.path[0] || _skirmishGoal(c, best);
-    const wdx = wp.x - c.x, wdz = wp.z - c.z, wd = hypot(wdx, wdz);
-    if (c.path.length && wd < 0.85) c.path.shift();
-    if (wd > 0.15) {
-     moveX = wdx / wd;
-     moveZ = wdz / wd;
-     c.yaw = _smoothTurn(c.yaw, atan2(moveX, -moveZ), 6.5);
-     c.facing = c.yaw;
-     wantRun = d > 9.5 && c.stamina > 18 && !goneLegs(c);
+    if (c.path.length) {
+     const wp = c.path[0];
+     const wd = hypot(wp.x - c.x, wp.z - c.z);
+     if (wd < 0.95) c.path.shift();
+     else { moveX = (wp.x - c.x) / wd; moveZ = (wp.z - c.z) / wd; }
+    } else {
+     moveX = (best.x - c.x) / max(0.1, d);
+     moveZ = (best.z - c.z) / max(0.1, d);
     }
+    wantRun = d > 26 && c.stamina > 30;
    }
   } else {
-   // Street patrol mode: known enemies are cleared — patrol streets just like enemy patrols
+   // Street patrol mode when all known enemies are eliminated
    c.mode = 'patrol';
-   // Passive close-range local visual contact ONLY (does NOT globally rush new waves)
+   c.stance = goneLegs(c) ? 2 : 1; // Cautious crouched street patrol
    c.scanTimer -= dt;
-   if (c.scanTimer <= 0 && living.length) {
-    c.scanTimer = ran(0.4, 0.65);
-    for (let j = 0; j < living.length; j++) {
-     const e = living[j];
-     const d = hypot(e.x - c.x, e.z - c.z);
-     if (d < 15.5) {
-      const ang = atan2(e.x - c.x, -(e.z - c.z));
-      if (abs(turn(ang - c.yaw)) < 1.15 && safe(c, e, 1.32)) {
-       if (e.uid) c.knownEnemies.add(e.uid);
-       break;
-      }
-     }
-    }
-   }
-
-   if (!c.patrolGoal) c.patrolGoal = _pickPatrolGoal(c);
-   const gd = hypot(c.patrolGoal.x - c.x, c.patrolGoal.z - c.z);
-   if (gd < 2.3) {
+   if (!c.patrolGoal || hypot(c.patrolGoal.x - c.x, c.patrolGoal.z - c.z) < 2.2) {
     c.patrolGoal = _pickPatrolGoal(c);
     c.path = [];
    }
    c.replan -= dt;
    if ((c.replan <= 0 || !c.path.length) && _cloneRouteBudget > 0) {
     _cloneRouteBudget--;
-    c.replan = ran(1.2, 2.0);
+    c.replan = ran(1.4, 2.4);
     c.path = route(c, c.patrolGoal);
    }
-   const wp = c.path[0] || c.patrolGoal;
-   const wdx = wp.x - c.x, wdz = wp.z - c.z, wd = hypot(wdx, wdz);
-   if (c.path.length && wd < 0.85) c.path.shift();
-   if (wd > 0.15) {
-    moveX = wdx / wd;
-    moveZ = wdz / wd;
-    c.yaw = _smoothTurn(c.yaw, atan2(moveX, -moveZ), 4.8);
+   if (c.path.length) {
+    const wp = c.path[0];
+    const wd = hypot(wp.x - c.x, wp.z - c.z);
+    if (wd < 0.95) c.path.shift();
+    else { moveX = (wp.x - c.x) / wd; moveZ = (wp.z - c.z) / wd; }
+   } else if (c.patrolGoal) {
+    const gd = hypot(c.patrolGoal.x - c.x, c.patrolGoal.z - c.z);
+    if (gd > 0.2) { moveX = (c.patrolGoal.x - c.x) / gd; moveZ = (c.patrolGoal.z - c.z) / gd; }
+   }
+  }
+
+  [moveX, moveZ] = _applyCloneSeparation(c, moveX, moveZ);
+  const mag = hypot(moveX, moveZ);
+  c.running = wantRun && mag > 0.2 && c.stance === 0 && !goneLegs(c);
+
+  if (mag > 0.05 && c.flinch <= 0.2) {
+   const nx = moveX / mag, nz = moveZ / mag;
+   const baseSpd = c.stance === 2 ? 0.92 : c.stance === 1 ? 1.65 : (c.running ? 3.55 : 2.15);
+   const spd = baseSpd * (1 - 0.35 * (c.injury[4] || 0));
+   const ox = c.x, oz = c.z;
+   move(c, nx * spd * dt, nz * spd * dt, [1.64, 1.23, 0.65][c.stance || 0]);
+   const moved = hypot(c.x - ox, c.z - oz);
+   c.vx = (c.x - ox) / max(dt, 0.001);
+   c.vz = (c.z - oz) / max(dt, 0.001);
+   c.striding = clamp(moved / max(0.001, spd * dt));
+   c.step += moved * 4.5;
+   if (!c.aim) {
+    const moveYaw = atan2(nx, -nz);
+    c.yaw = _smoothTurn(c.yaw, moveYaw, 7.5);
     c.facing = c.yaw;
-    wantRun = false; // calm street patrol pace
    }
-  }
-
-  // Strong boids-style ally separation ("врассыпную") so clones never bunch up or walk гуськом
-  let sepX = 0, sepZ = 0;
-  for (let j = 0; j < clones.length; j++) {
-   if (j === i) continue;
-   const o = clones[j];
-   if (o.dead) continue;
-   const sdx = c.x - o.x, sdz = c.z - o.z;
-   if (abs(sdx) > 2.5 || abs(sdz) > 2.5) continue;
-   const sd = hypot(sdx, sdz);
-   if (sd > 0.001 && sd < 2.45) {
-    const push = (2.45 - sd) / 2.45;
-    sepX += (sdx / sd) * push * 1.15;
-    sepZ += (sdz / sd) * push * 1.15;
+   if (moved < spd * dt * 0.14) {
+    c.path = [];
+    c.replan = 0;
    }
-  }
-  const pdx = c.x - p.x, pdz = c.z - p.z, pd = hypot(pdx, pdz);
-  if (pd > 0.001 && pd < 1.55) {
-   const push = (1.55 - pd) / 1.55;
-   sepX += (pdx / pd) * push * 0.85;
-   sepZ += (pdz / pd) * push * 0.85;
-  }
-
-  const rawX = moveX + sepX, rawZ = moveZ + sepZ;
-  const rawLen = hypot(rawX, rawZ);
-  if (rawLen > 0.08 && c.swing <= 0) {
-   const nx = rawX / max(1, rawLen), nz = rawZ / max(1, rawLen);
-   const speed = mudDrag(c) * [wantRun ? 3.91 : 2.38, 1.48, 0.82][c.stance] * (1 - c.injury[4] * 0.49) * (c.aim ? 0.62 : 1);
-   const mx = nx * speed * dt, mz = nz * speed * dt;
-   const oldX = c.x, oldZ = c.z;
-   move(c, mx, mz, [1.64, 1.23, 0.65][c.stance]);
-   const moved = hypot(c.x - oldX, c.z - oldZ);
-   c.running = wantRun && moved > 0.001;
-   c.striding = clamp(moved / max(0.001, speed * dt));
-   c.step += dt * speed * 4.5 * c.striding;
-   c.forward = 1; c.strafe = 0;
   } else {
-   c.running = false;
+   c.vx = 0; c.vz = 0;
    c.striding = 0;
   }
-
-  dirtTick(c);
-  advanceGait(c, c.model, dt);
  }
 }
+window.tickClones = tickClones;

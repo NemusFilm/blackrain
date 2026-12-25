@@ -107,7 +107,7 @@ function breatheTick(){
 }
 function startSim(save){
  hush();exhaleAt=vocalUntil=voiceTimer=0;voiceCue=-1;
- p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:38.1,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
+ p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:52.5,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
  if(save){
   Object.assign(p,save.p);p.press=0;p.striding=0;p.dodge=0;
   if(p.bleedMinor==null&&p.bleedSerious==null){p.bleedMinor=p.bleed||0;p.bleedSerious=0}if(p.urine==null)p.urine=0;if(p.diarrhea==null)p.diarrhea=0;
@@ -117,7 +117,7 @@ function startSim(save){
   for(let v of save.stains||[])stain(...v)
  }else{
   for(let n of nests)spawn(n.kind,n.x,n.z,n.y,{bearing:n.bearing??PI,yaw:n.bearing??PI});
-  for(let [x,z] of [[.2,12],[-21,7],[-13,-10],[22,-1],[10,10],[-12,30],[.2,-28],[12,-31]])spawn('soldier',x,z,0)
+  for(let [x,z] of [[.2,12],[-21,7],[-13,-10],[22,-1],[10,10],[-12,30],[.2,-28],[12,-31],[.5,-66],[-21,-88],[21,-102],[-10,-124],[12,-142],[0,-162]])spawn('soldier',x,z,0)
  }
  // Saves from 0.3 have no loading stage. Keep the chamber empty if the old
  // reload was unfinished, and never manufacture a round on opening a save.
@@ -127,7 +127,7 @@ function startSim(save){
  p.vx=p.vz=0;player.gait=null;prepareStep(p,player);
  p.facing??=p.yaw;p.shots??=0;p.fallenAt??=-20;
  now=p.time;updateItems();createGrid();
- (p.under?cellar:city).add(player.root);
+ city.add(player.root);
  applyLoss(player,p.loss);
  if(p.out&&!p.captive){p.out=1;startRag(p,player);loadPose(player,save?.pose,p.under)}
  for(let [i,a] of enemy.entries())if(a.dead){
@@ -148,7 +148,8 @@ function spawn(kind,x,z,y,state){
  kit(a);a.model=person(false,kind);city.add(a.model.root);enemy.push(a);return a
 }
 function collides(x,z,y,h,r=.28,floor=0){
- if(abs(x)>26.23||abs(z)>43.74)return true;
+ if(floor===1){if(abs(x)>25.5||z>42.0||z<-176.0)return true;}
+ else{if(abs(x)>36.8||z>58.1||z<-187.8)return true;}
  for(let b of solids[floor]){
   if(b.kind==='stair'&&abs(ramp(x,z,.29)-y)<.37)continue;
   if(b.kind==='floor'&&ramp(x,z,.04)>=0&&abs(ramp(x,z,.04)-y)<.27)continue;
@@ -172,9 +173,9 @@ function trace(A,B,floor=0){
  if(B.y<0)s=min(s,-A.y/dy);
  return s
 }
-const gw=55,gh=89,grid=new Uint8Array(gw*gh),queue=new Int32Array(gw*gh),paths=new Int32Array(gw*gh);
-function index(x,z){return Math.round(x)+27+(Math.round(z)+44)*gw}
-function point(i){return {x:i%gw-27,z:Math.floor(i/gw)-44}}
+const gw=39,gh=125,grid=new Uint8Array(gw*gh),queue=new Int32Array(gw*gh),paths=new Int32Array(gw*gh);
+function index(x,z){return clamp(Math.round((x+38)/2),0,gw-1)+clamp(Math.round((z+188)/2),0,gh-1)*gw}
+function point(i){return {x:(i%gw)*2-38,z:Math.floor(i/gw)*2-188}}
 function createGrid(){
  for(let i=0;i<grid.length;i++){let {x,z}=point(i);grid[i]=collides(x,z,0,1.78,.35)?0:1}
 }
@@ -371,11 +372,32 @@ function melee(){
 }
 function connect(){
  let best=p.hands?1.65:2.05,foe=null;
- if(!p.under)for(let a of enemy){
-  let d=dist(a,p),ang=abs(turn(atan2(a.x-p.x,p.z-a.z)-p.yaw));
-  if(a.hp>0&&abs(a.y-p.y)<1.6&&d<best&&ang<1.13&&safe(p,a)){foe=a;best=d}
+ const cl=typeof clones!=='undefined'?clones:[];
+ const cands=p.under?[]:[...enemy,...cl.filter(c=>c.dead||c.hp<=0)];
+ for(let a of cands){
+  const dead=a.hp<=0||a.dead;
+  let ax=a.x,az=a.z,ay=a.y;
+  if(dead&&liveRig(a)?.rag?.n?.[2]){const rp=liveRig(a).rag.n[2];ax=rp.x;az=rp.z;ay=rp.y;}
+  let d=hypot(ax-p.x,az-p.z),ang=abs(turn(atan2(ax-p.x,p.z-az)-p.yaw));
+  if(abs(ay-p.y)<1.7&&d<best&&ang<1.25&&(dead||safe(p,a))){foe=a;best=d}
  }
  if(foe){
+  if(foe.hp<=0||foe.dead){
+   const f=liveRig(foe);if(f)f._frozenPose=false;
+   const pt=f?.rag?.n?.[2]?f.rag.n[2].clone():facePoint(foe,.3);
+   const dir=V(sin(p.yaw),-.35,-cos(p.yaw)).normalize();
+   const mk={bone:2,x:0,y:1.15,z:0,_worldPt:pt.toArray(),_worldN:dir.clone().negate().toArray()};
+   if(typeof isArmoredMilitaryHit==='function'&&isArmoredMilitaryHit(foe,1,mk)){
+    if(typeof spawnMaterialImpact==='function')spawnMaterialImpact(pt,dir.clone().negate(),'metal',0,false,true);
+    sound('hit2',.48,foe,1.4);
+   }else{
+    wound(foe,1,false,mk);localTrauma(foe,mk,!!p.knife,true,p.knife?36:18);
+    if(typeof spray==='function')spray(pt,dir,p.knife?6:3,0);
+    if(typeof stain==='function')stain(pt.x,pt.z,.35,0);
+    sound('hit'+(Math.floor(rand()*3)),.45,foe);
+   }
+   return;
+  }
   let back=abs(turn(foe.yaw-p.yaw))<1.1&&foe.watch<.5,stunned=foe.flinch>.12;
   if(!p.loss&&p.hands&&best<1.48&&(back||stunned&&foe.hp<42)){
    pair={foe,t:0};p.swing=0;p.striding=foe.striding=0;foe.wind=0;clearTouch();return
@@ -479,9 +501,23 @@ function doUse(){
  if(a.kind==='gun'){getWeapon();return}
  if(a.kind==='evac'){finishStory();return}
  if(a.kind==='shaft'||a.kind==='ladder'){
+  if(p.climb)return;
   interruptReload();
-  p.vx=p.vz=0;p.under=1-p.under;p.x=a.x;p.z=a.z;p.y=0;p.v=0;p.aim=false;p.yaw=p.z< -20?PI:0;
-  (p.under?cellar:city).add(player.root);say(p.under?'Коллектор · выходы у лестниц':'Вы на поверхности');fx(300,.85,.49);
+  const goingUp=a.kind==='ladder';
+  p.vx=p.vz=0;p.v=0;p.aim=false;p.stance=0;p.press=0;
+  p.climb={
+   dir:goingUp?1:-1,
+   phase:'approach',
+   t:0,
+   ventX:a.x,
+   ventZ:a.z,
+   startX:p.x,
+   startZ:p.z,
+   startYaw:p.yaw,
+   worldY:goingUp?SEWER_Y:0,
+   rungPhase:0
+  };
+  buttons();fx(300,.45,.28);return;
  }else if(a.kind==='beacon'){
   p.beacons[a.id]=true;let n=p.beacons.filter(Boolean).length;
   fx(1000,.75,.23,true);bang(a.x,a.z,19);voice(n===3?10:7,true);
@@ -566,7 +602,7 @@ function pressWound(){
  }
 }
 function physiological(){
- const cover=insideRoom(p.x,p.z)&&!p.under,shelter=p.home>=0&&cover&&dist(p,rooms[p.home])<5.75;
+ const cover=insideRoom(p.x,p.z)&&!p.under,sr=p.home>=0?shelterRooms[p.home]:null,shelter=!!(sr&&cover&&abs(p.x-sr.x)<sr.w*.52&&abs(p.z-sr.z)<sr.d*.52&&abs(p.y-sr.y)<1.5);
  let under=p.under,safezone=shelter&&seen<.18;
  let C=(k,d)=>p[k]=clamp(p[k]+dt*d,0,100);
  if(!under&&!cover){p.dirt=max(0,(p.dirt||0)-dt*.0016);p.smeared=max(0,(p.smeared||0)-dt*.0011);p.blood=max(0,(p.blood||0)-dt*.0014)}
@@ -614,7 +650,80 @@ function physiological(){
  }
  if(p.hp<38||p.panic>32){if(beat<=0){beat=.7;fx(77,.29,.45,true);fx(62,.23,.31,true,.21)}}
 }
+
+function tickLadderClimb(){
+ const cl=p.climb;if(!cl)return false;
+ cl.t+=dt;
+ p.vx=p.vz=0;p.striding=0;p.aim=false;
+ const rungX=cl.ventX,rungZ=cl.ventZ+0.02;
+ if(cl.phase==='approach'){
+  const u=clamp(cl.t/0.35);
+  const s=u*u*(3-2*u);
+  p.x=mix(cl.startX,rungX,s);
+  p.z=mix(cl.startZ,rungZ,s);
+  p.yaw=turn(cl.startYaw+turn(0-cl.startYaw)*s);
+  p.facing=p.yaw;
+  p.striding=0.55*(1-u);
+  p.step+=dt*5;
+  if(u>=1){cl.phase='climb';cl.t=0;}
+ }else if(cl.phase==='climb'){
+  const dur=2.05;
+  const u=clamp(cl.t/dur);
+  const fromY=cl.dir>0?SEWER_Y:0;
+  const toY=cl.dir>0?0:SEWER_Y;
+  // Subtle rung-by-rung rhythmic speed modulation (weight pull & step up)
+  const rungWave=0.015*sin(u*8*TAU);
+  cl.worldY=clamp(mix(fromY,toY,u)+rungWave,SEWER_Y,0);
+  cl.rungPhase=u*8;
+  p.x=rungX;p.z=rungZ;p.yaw=0;p.facing=0;
+  p.under=cl.worldY<-1.55?1:0;
+  p.y=0;
+  if(u>=1){cl.phase='exit';cl.t=0;cl.exitStartX=p.x;cl.exitStartZ=p.z;}
+ }else{
+  const u=clamp(cl.t/0.36);
+  const s=u*u*(3-2*u);
+  const endZ=cl.ventZ+0.92;
+  p.x=mix(cl.exitStartX,cl.ventX,s);
+  p.z=mix(cl.exitStartZ,endZ,s);
+  p.under=cl.dir>0?0:1;
+  cl.worldY=cl.dir>0?0:SEWER_Y;
+  p.y=0;
+  p.striding=0.45*(1-u);
+  p.step+=dt*4.5;
+  if(u>=1){
+   p.climb=null;
+   p.y=0;
+   saveGame();
+  }
+ }
+ return true;
+}
+function tickDoors(){
+ if(!doors.length)return;
+ for(let i=0;i<doors.length;i++){
+  const d=doors[i];
+  let want=0;
+  if(p&&!p.under&&abs(p.y-d.y)<1.4&&hypot(p.x-d.x,p.z-d.z)<1.65)want=1;
+  if(!want){
+   for(let j=0;j<enemy.length;j++){
+    const e=enemy[j];if(!e.dead&&e.hp>0&&abs(e.y-d.y)<1.4&&hypot(e.x-d.x,e.z-d.z)<1.5){want=1;break;}
+   }
+  }
+  if(!want&&typeof clones!=='undefined'){
+   for(let j=0;j<clones.length;j++){
+    const c=clones[j];if(!c.dead&&c.hp>0&&abs(c.y-d.y)<1.4&&hypot(c.x-d.x,c.z-d.z)<1.5){want=1;break;}
+   }
+  }
+  d.target=want;
+  const next=mix(d.open,d.target,clamp(dt*7,0,1));
+  if(abs(next-d.open)>0.0005){
+   d.open=next;
+   d.pivot.rotation.y=d.baseRot+d.open*1.48;
+  }
+ }
+}
 function tickPlayer(){
+ if(p.climb){tickLadderClimb();return;}
  p.sinceHit=max(0,p.sinceHit-dt);p.cooldown=max(0,p.cooldown-dt);p.aid=max(0,p.aid-dt);
  if(goneLegs(p)&&p.stance!==2){p.stance=2;p.aim=false;buttons()}
  if(p.flee>0&&(abs(stick.x)>.08||abs(stick.z)>.08||keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD)){
@@ -677,6 +786,7 @@ function tick(){
   let a=enemy[i];npc(a);if(!a.dead){dirtTick(a);advanceGait(a,a.model,dt)}
  }
  if(typeof tickClones==='function')tickClones();
+ tickDoors();
  dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])])dangerous(a);grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
  p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}

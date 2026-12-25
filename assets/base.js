@@ -6,7 +6,8 @@ let seed=19873;
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),ran=(l,h)=>mix(l,h,rand()),pick=a=>a[Math.floor(rand()*a.length)],dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const prefs={mute:false,low:false}, textures={},loader=new T.TextureLoader();
 let renderer,camera,city,cellar,scene,stage,dt=0,now=0,clock=0,lightning=0,loaded=false,playing=false,started=false;
-let p,enemy=[],effects=[],zones=[],places=[],solids=[[],[]],dropped=[],marks=[],rooms=[],lights=[],hazards=[];
+const SEWER_Y=-3.4;
+let p,enemy=[],effects=[],zones=[],places=[],solids=[[],[]],dropped=[],marks=[],rooms=[],edgeRooms=[],shelterRooms=[],doors=[],lights=[],hazards=[];
 let hand,player,clouds,rain,road,reflectCam,reflection,wet,viewSun,tunnelLight,streetLight,shadowTex,glowTex;
 function group(parent,x=0,y=0,z=0){
  const g=new T.Group();parent.add(g);g.position.set(x,y,z);return g;
@@ -142,6 +143,8 @@ function makeRoad(){
  fragmentShader:`varying vec3 world;varying vec4 ref;uniform sampler2D mudField,aoMap,mirror,stoneMap,dirt,noiseMap,N;uniform float time,useMirror;uniform vec3 fogCol;
  void main(){
  vec2 uv=world.xz;vec2 a=uv*.24;
+ // Real open manhole cutouts at every vent shaft (x = -18.5, 2.5, 23.5; z = multiples of 40)
+ if(uv.y<42.&&uv.y>-165.&&min(min(abs(uv.x+18.5),abs(uv.x-2.5)),abs(uv.x-23.5))<.56&&abs(mod(uv.y+20.,40.)-20.)<.56)discard;
  float dist=length(world-cameraPosition);
  float g=texture2D(noiseMap,uv*.093).r;
  float n=texture2D(noiseMap,uv*.4).r;
@@ -193,7 +196,7 @@ function makeRoad(){
  makeTread();road=new T.Mesh(mudGrid(prefs.low),mat);road.userData.low=prefs.low;road.rotation.x=-PI/2;city.add(road)
 }
 function renderPuddles(){
- if(p.under)return;
+ if(p.under||p.climb)return;
  road.position.x=Math.round(p.x*16)/16;road.position.z=Math.round(p.z*16)/16;
  wet.time.value=now;wet.useMirror.value=prefs.low?0:1;
  if(prefs.low)return;
@@ -203,7 +206,7 @@ function renderPuddles(){
  rc.up.set(0,-1,0).applyQuaternion(camera.quaternion);rc.up.y*=-1;
  rc.lookAt(rc.position.clone().add(look));rc.updateMatrixWorld();
  wet.matrix.value.multiplyMatrices(rc.projectionMatrix,rc.matrixWorldInverse);
- road.visible=false;rain.visible=false;
+ const _hadCellar=cellar.visible;cellar.visible=false;road.visible=false;rain.visible=false;
  const hiddenClones=[];
  if(typeof clones!=='undefined'){
   for(let i=0;i<clones.length;i++){
@@ -221,7 +224,7 @@ function renderPuddles(){
  renderer.setRenderTarget(reflection);renderer.render(city,rc);renderer.setRenderTarget(null);
  for(let i=0;i<hiddenClones.length;i++)hiddenClones[i].visible=true;
  for(let i=0;i<hiddenEnemies.length;i++)hiddenEnemies[i].visible=true;
- road.visible=true;rain.visible=true;
+ road.visible=true;rain.visible=true;cellar.visible=_hadCellar;
 }
 function makeRain(){
  const g=new T.BufferGeometry(),pts=[];
@@ -262,16 +265,19 @@ function resize(){
 function setupWorld(){
  renderer=new T.WebGLRenderer({canvas:$('world'),antialias:!prefs.low,alpha:false,powerPreference:'high-performance'});
  camera=new T.PerspectiveCamera(66,1,.045,220);camera.rotation.order='YXZ';
- city=new T.Scene();cellar=new T.Scene();stage=new T.Scene();
- city.background=new T.Color(0x8298ab);cellar.background=new T.Color(0x0b1820);
- city.fog=new T.FogExp2(0x859bad,.0302);cellar.fog=new T.FogExp2(0x101e25,.093);
+ city=new T.Scene();stage=new T.Scene();
+ cellar=new T.Group();cellar.position.y=SEWER_Y;city.add(cellar);
+ city.background=new T.Color(0x8298ab);
+ city.fog=new T.FogExp2(0x859bad,.0302);
  shadowTex=glow([[0,1],[.35,.75],[.75,.21],[1,0]]);
  glowTex=glow([[0,1],[.075,.88],[.22,.33],[.53,.09],[1,0]]);
- for(let s of [city,cellar,stage]){
-   s.add(new T.HemisphereLight(0xcde6ff,0x706150,s===cellar?1.45:1.75));
+ for(let s of [city,stage]){
+   const hemi=new T.HemisphereLight(0xcde6ff,0x706150,1.75);
+   s.add(hemi);if(s===city)streetLight=hemi;
    let l=new T.DirectionalLight(0xe0f3ff,2);l.position.set(-3,7,-4);s.add(l);
    if(s===city)viewSun=l;
  }
+ tunnelLight=new T.HemisphereLight(0x8aa4b2,0x3c4347,1.35);tunnelLight.visible=false;city.add(tunnelLight);
  makeSky();buildDistrict();makeRoad();makeRain();buildTunnels();
  player=person(true);city.add(player.root);hand=firstGun();stage.add(hand);resize();
 }

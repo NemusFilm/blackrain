@@ -1,6 +1,34 @@
 'use strict';
 // Interior upgrades for 0.5. The exterior, four doorways, cots and cache positions stay in place.
 const slabTop=3.12,stairs=[],spikes=[];
+let _doorGeo=null,_doorMat=null,_doorHandleGeo=null,_doorHandleMat=null;
+function addDoor(x,y,z,rotY=0){
+ if(!_doorGeo){
+  _doorGeo=new T.BoxGeometry(.96,2.14,.055);
+  _doorGeo.translate(.48,1.07,0);
+  _doorMat=new T.MeshPhongMaterial({color:0x57483a,map:tex('Wood049'),shininess:14});
+  _doorHandleGeo=new T.BoxGeometry(.12,.04,.11);
+  _doorHandleMat=new T.MeshPhongMaterial({color:0x8e8b82,shininess:40});
+ }
+ const pivot=new T.Group();
+ pivot.position.set(x,y,z);
+ pivot.rotation.y=rotY;
+ const leaf=new T.Mesh(_doorGeo,_doorMat);
+ const handle=new T.Mesh(_doorHandleGeo,_doorHandleMat);
+ handle.position.set(.82,1.02,0);
+ leaf.add(handle);
+ pivot.add(leaf);
+ city.add(pivot);
+ doors.push({pivot,x:x+.48*cos(rotY),y,z:z-.48*sin(rotY),baseRot:rotY,open:0,target:0});
+}
+function registerShelterRoom(x,z,y,w,d,name){
+ const id=shelterRooms.length;
+ const sr={id,x,z,y,w,d,name};
+ shelterRooms.push(sr);
+ addPlace('home',x,z,id,0);
+ return sr;
+}
+
 function apartments(X,Z,id){
  const prev=seed;
  const slab=(x,z,w,d)=>block('grit',X+x,Z+z,w,d,.19,0x86878a,slabTop-.19,'floor');
@@ -48,6 +76,15 @@ function apartments(X,Z,id){
    if(s===1||y)wall(1.81,s*1.6,1.42,.18);
    for(let k of [-1,1])box('wood',X-3.64+k*.67,y+1.1,Z+1.6*s,.064,2.2,.249,0x5c5043);
    box('wood',X-3.64,y+2.24,Z+1.6*s,1.45,.09,.238,0x625448);
+   addDoor(X-4.12,y,Z+1.6*s,0);
+   if(!y){
+    wall(-3.1,s*4.9,.18,3.2);
+    if(typeof addFurniture==='function')addFurniture(X-4.55,Z+s*4.4,y,s>0?0:PI);
+    block('wood',X+1.55,Z+s*4.8,1.35,.64,1.76,0x56483b,y);
+    block('rust',X-.15,Z+s*5.5,.88,.72,.86,0x494b47,y);
+    registerShelterRoom(X-4.4,Z+s*4.2,y,3.1,4.6,'Комната '+(shelterRooms.length+1));
+    registerShelterRoom(X+1.3,Z+s*4.2,y,3.4,4.6,'Комната '+(shelterRooms.length+1));
+   }
    if(y){
     // Board beds and shelved cabinets upstairs.
     block('wood',X-(X>0&&s<0?3.35:4.85),Z+s*4.8,1.25,2.02,.41,0x5b544b,y);
@@ -160,10 +197,10 @@ function eject(a){
 const bodyRay=new T.Raycaster();
 function contactOnMesh(a,A,B){
  const f=a===p?player:a.model,d=delta(B,A),length=d.length();
- const near=facePoint(a,.82);
- if(!length||!f.rag&&new T.Line3(A,B).closestPointToPoint(near,true,V()).distanceToSquared(near)>3.24)return;
- bodyRay.set(A,d.normalize());bodyRay.far=length;
  f.root.updateMatrixWorld(true);
+ const near=(a.hp<=0||a.dead||f.rag)&&f.r?.[0]?f.r[0].getWorldPosition(V()):facePoint(a,.82);
+ if(!length||new T.Line3(A,B).closestPointToPoint(near,true,V()).distanceToSquared(near)>(f.rag||a.hp<=0?6.25:3.24))return;
+ bodyRay.set(A,d.normalize());bodyRay.far=length;
  let best;
  if(!f.hero&&!f.isFuse&&f.head.visible){
   const x=bodyRay.intersectObject(f.head,true)[0];
@@ -171,7 +208,8 @@ function contactOnMesh(a,A,B){
  }
  // The face uses its own UV chart and morph targets.
  for(let obj of f.hero&&f.head.visible?[f.skin,f.head.userData.face.mesh]:[f.skin]){
-  obj.boundingSphere=new T.Sphere(V(0,.84,0),2.9);
+  const _bsC=(f.rag||a.hp<=0)&&f.r?.[0]?obj.worldToLocal(f.r[0].getWorldPosition(V())):V(0,.84,0);
+  obj.boundingSphere=new T.Sphere(_bsC,3.4);
   const x=bodyRay.intersectObject(obj,false)[0];if(!x||best&&x.distance>=best.distance)continue;
   const face=obj!==f.skin,ids=[x.face.a,x.face.b,x.face.c],v=ids.map(i=>obj.getVertexPosition(i,V()));
   const bc=T.Triangle.getBarycoord(obj.worldToLocal(x.point.clone()),...v,V());if(!bc)continue;
@@ -240,13 +278,14 @@ function fastContactOnBody(a,A,B){
  _fAB.subVectors(B,A);
  const len=_fAB.length();
  if(!len)return null;
- const dx=a.x-A.x,dz=a.z-A.z,dirX=_fAB.x/len,dirY=_fAB.y/len,dirZ=_fAB.z/len;
- // Quick 2D broadphase reject (0 allocations)
- const proj=dx*dirX+dz*dirZ;
- if(proj<-1.2||proj>len+1.2)return null;
- const perpSq=(dx-dirX*proj)**2+(dz-dirZ*proj)**2;
- if(perpSq>1.45)return null;
  f.root.updateMatrixWorld(true);
+ let ax=a.x,az=a.z;
+ if((a.hp<=0||a.dead||f.rag)&&f.r?.[0]){f.r[0].getWorldPosition(_fP0);ax=_fP0.x;az=_fP0.z;}
+ const dx=ax-A.x,dz=az-A.z,dirX=_fAB.x/len,dirY=_fAB.y/len,dirZ=_fAB.z/len;
+ const proj=dx*dirX+dz*dirZ;
+ if(proj<-1.8||proj>len+1.8)return null;
+ const perpSq=(dx-dirX*proj)**2+(dz-dirZ*proj)**2;
+ if(perpSq>(a.hp<=0||a.dead?3.2:1.65))return null;
  let best=null,bestDist=len+1;
  for(let zi=0;zi<_fastZones.length;zi++){
   const z=_fastZones[zi],b0=z[0],b1=z[1],rad=z[2],region=z[3];
@@ -310,13 +349,16 @@ function fastContactOnBody(a,A,B){
 }
 function nearestBody(owner,A,B){
  let best;
- if(owner===p&&p.under)return;
+ const ownerU=owner?owner.under||0:0;
  const cl=typeof clones!=='undefined'?clones:[];
- const list=(owner===p||owner?.isClone)?enemy:owner?[p,...cl]:[p,...enemy,...cl];
- const useFast=!!(owner&&owner!==p);
+ const deadCl=cl.filter(c=>c.dead||c.hp<=0);
+ const list=(owner===p)?[...enemy,...deadCl]:(owner?.isClone)?enemy:owner?[p,...cl]:[p,...enemy,...cl];
  for(let a of list){
-  if(a.under||a.captive||a.hp<=0&&!liveRig(a).rag)continue;
-  const result=useFast?fastContactOnBody(a,A,B):contactOnMesh(a,A,B);
+  if((a.under||0)!==ownerU||a.captive)continue;
+  const f=liveRig(a);if(!f||!f.root)continue;
+  const useFast=(a!==p)&&((owner&&owner!==p)||(a.hp<=0||a.dead));
+  let result=useFast?fastContactOnBody(a,A,B):contactOnMesh(a,A,B);
+  if(!result&&(a.hp<=0||a.dead)&&owner===p)result=contactOnMesh(a,A,B);
   if(result&&(!best||result.distance<best.distance))best=result
  }
  return best
@@ -337,11 +379,30 @@ function flyRounds(){
   if(b.checkShot&&hitInfo){downHit(hitInfo,dir)}else if(hitInfo){
    let {a,mark,region}=hitInfo;
    a.impulseX=dir.x;a.impulseZ=dir.z;
-   if(a.hp<=0){
+   if(a.hp<=0||a.dead){
     if(a===p)downHit(hitInfo,dir);
     else{
-     wound(a,region,false,mark);localTrauma(a,mark,!fragment,true,fragment?10:31);
-     a.bleed=min(3.5,a.bleed+.15)
+     if(!fragment&&typeof isArmoredMilitaryHit==='function'&&isArmoredMilitaryHit(a,region,mark)){
+      const pt=mark?._worldPt?V(...mark._worldPt):hitInfo.point;
+      const nrm=mark?._worldN?V(...mark._worldN):dir.clone().negate();
+      if(typeof spawnMaterialImpact==='function')spawnMaterialImpact(pt,nrm,'metal',a.under||0,false,true);
+      sound('hit2',.48,a,ran(1.3,1.65));fx(2350,.085,.22);
+     }else{
+      const f=liveRig(a);
+      if(f)f._frozenPose=false;
+      wound(a,region,false,mark);
+      localTrauma(a,mark,!fragment,true,fragment?12:38);
+      if(typeof spray==='function')spray(hitInfo.point,dir,fragment?3:7,a.under||0);
+      if(typeof stain==='function')stain(hitInfo.point.x,hitInfo.point.z,ran(.26,.54),a.under||0);
+      sound('hit'+(Math.floor(rand()*3)),.42,a);
+      if(f?.rag?.n?.length){
+       let ni=0,bd=1e9;
+       for(let k=0;k<f.rag.n.length;k++){const dd=f.rag.n[k].distanceTo(hitInfo.point);if(dd<bd){bd=dd;ni=k;}}
+       f.rag.prev[ni].addScaledVector(dir,-.018);
+       f.rag.age=min(f.rag.age,3.1);f.rag.quiet=0;
+      }
+      a.bleed=min(3.5,(a.bleed||0)+.18);
+     }
     }
    }else hit(a,region,fragment?ran(5,16):(owner===p||owner?.isClone)?region===0?51:31:24,true,!fragment,mark,owner)
   }else if(w<1){

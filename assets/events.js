@@ -1,6 +1,6 @@
 'use strict';
 // World objects and campaign state. Only plain serializable data goes in p.
-const extraction={x:0,z:42.15,y:0};
+const extraction={x:-11.5,z:54.0,y:0};
 let evacuation,groundGun,post;
 function fasten(o,b,x,y,z,rx=0,ry=0,rz=0){
  if(o.parent!==b)b.add(o);
@@ -268,15 +268,12 @@ function scenarioStart(){
 }
 function openGate(){
  if(!evacuation){
-  evacuation=group(city,extraction.x,0,extraction.z+.76);
+  evacuation=group(city,extraction.x,0,extraction.z);
   for(let s of [-1,1]){
    rod(evacuation,0x565e5b,s*1.52,1.57,0,.066,3.14);
-   for(let k=0;k<6;k++)rod(evacuation,0xd4ad58,s*1.52,.36+.41*k,0,.069,.18);
-   sprite(evacuation,s*1.52,2.19,-.12,1.48,0x62ffbd);
-   cube(evacuation,0x85ecca,s*1.52,2.19,0,.17,.29,.17);
+   for(let k=0;k<6;k++)rod(evacuation,0x998755,s*1.52,.36+.41*k,0,.069,.18);
   }
   cube(evacuation,0x313d3b,0,2.95,0,3.3,.14,.12);
-  sign(evacuation,0,2.67,-.11,'ЭВАКУАЦИЯ',PI,2.92,.59,'#cbffe2','#185444');
   combine(evacuation)
  }
  evacuation.visible=true
@@ -288,7 +285,10 @@ function finishStory(){
  $('endingStats').textContent=Math.floor(p.time/60)+' МИН В ГОРОДЕ    /    ПАДЕНИЙ '+p.comeback+'    /    ПОБЕГОВ '+(p.breakouts||0)+'    /    ВСЕ МИССИИ ВЫПОЛНЕНЫ';
  sound('sky',.32,null,.67);fx(970,.35,.17,true);fx(1300,.51,.14,true,.32);
  if(evacuation)evacuation.visible=false;
- // Clear saved progress and automatically return to main menu for a fresh new game
+ // Clear saved progress completely and prevent any autosave/pagehide from re-writing it
+ if(typeof needFreshReset!=='undefined')needFreshReset=true;
+ if(typeof saveData!=='undefined')saveData=null;
+ if(typeof saved!=='undefined')saved=false;
  try{localStorage.removeItem(slot)}catch(e){}
  if(window._endingAutoTimer)clearTimeout(window._endingAutoTimer);
  window._endingAutoTimer=setTimeout(()=>{

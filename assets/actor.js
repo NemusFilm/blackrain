@@ -239,7 +239,7 @@ function suitCondition(a,f){
 }
 function animate(a,f){
  const {root,hero,r,gun,head}=f;applyLoss(f,a.loss);
- let stand=hero?a.stance:a.hold>now&&a.alert>0?1:0,dead=a.hp<=0,phase=a.step;
+ let stand=hero?a.stance:(a.stance!=null?a.stance:(a.hold>now&&a.alert>0?1:0)),dead=a.hp<=0,phase=a.step;
  const smooth=clamp(1-Math.exp(-max(dt,.001)*12));
  f.walk=mix(f.walk,a.striding||0,smooth);
  f.bend=mix(f.bend,stand===1?1:0,smooth);
@@ -258,7 +258,7 @@ function animate(a,f){
  const vaulting=hero?sin(PI*clamp((a.vault||0)/.63)):0;
  const sprint=hero&&a.running?(stride?.active??1):0;
  f.rush=mix(f.rush||0,sprint,smooth*.6);
- f.treat=mix(f.treat||0,hero&&a.press>0?1:0,smooth*.51);
+ f.treat=mix(f.treat||0,hero&&(a.press>0||a.healing>0)?1:0,smooth*.51);
  const recoil=clamp((a.flinch||0)/.42),impact=sin(PI*recoil**2);
  const pull=impact*(a.lastRegion===2?-.21:a.lastRegion===0?.34:.145);
  const flail=impact*clamp((a.impulseX||0)*cos(faceYaw)+(a.impulseZ||0)*sin(faceYaw),-1,1);
@@ -275,7 +275,8 @@ function animate(a,f){
   lean+=.082*prep-.047*recoilLag-stride.lean+.043*stride.lag;
   pelvis-=.047*prep+.022*recoilLag
  }
- root.position.set(a.x,a.y+(a.sole||0),a.z);root.rotation.set(0,-faceYaw,0);
+ const _worldBaseY=a.climb?a.climb.worldY:(a.under?SEWER_Y:0)+a.y;
+ root.position.set(a.x,_worldBaseY+(a.sole||0),a.z);root.rotation.set(0,-faceYaw,0);
  const S=hero?1:1.074;root.scale.setScalar(S);
  f.shadow.position.y=((a.under?.015:a.y>0?.013:insideRoom(a.x,a.z)?.074:bedY(a.x,a.z)+.018)-(a.sole||0))/S;
  f.shadow.scale.y=1+flat*.86;
@@ -412,6 +413,39 @@ function animate(a,f){
    fingers.lerp(target,load*.89)
   }
   r[h+2].quaternion.copy(poseDir(V(.43*s,-.68,-.81),fingers));
+ }
+
+ if(a.climb&&a.climb.phase==='climb'){
+  const ph=a.climb.rungPhase*PI;
+  const sw=sin(ph),cw=cos(ph);
+  // Natural upright climbing spine: pelvis leads with subtle lateral weight shift & vertical rhythm
+  const pelY=0.88+0.035*abs(cw);
+  anchor(r[0],V(sw*0.045,pelY,0.02),rotation(-0.08,sw*0.06,-sw*0.05));
+  anchor(r[1],V(0,0.135,0.008),rotation(0.05,-sw*0.03,0),r[0]);
+  anchor(r[2],V(0,0.21,0.005),rotation(0.06,sw*0.04,0),r[1]);
+  anchor(r[3],V(0,0.22,-0.005),rotation(a.climb.dir>0?-0.22:0.24,0,0),r[2]);
+  anchor(r[4],V(0,0.095,-0.005),rotation(a.climb.dir>0?-0.18:0.22,0,0),r[3]);
+  // Shoulders & hips positioned at standard anatomical offsets from chest (r[2]) and pelvis (r[0])
+  for(const s of [-1,1]){
+   const arm=s<0?8:14,leg=s<0?5:11;
+   anchor(r[arm],V(s*0.175,0.165,0),rotation(0,0,0),r[2]);
+   anchor(r[leg],V(s*0.095,-0.035,0),rotation(0,0,0),r[0]);
+   const aPh=s<0?ph:ph+PI;
+   const lPh=s<0?ph+PI:ph;
+   // Alternating hands gripping ladder rungs in front (-z) and above shoulders
+   const hY=pelY+0.48+0.26*max(0,sin(aPh));
+   const hZ=-0.34+0.04*max(0,cos(aPh));
+   bend(r,arm,V(s*0.24,hY,hZ),V(s*0.7,-0.4,0.35));
+   // Alternating feet stepping rung-by-rung below pelvis with knees pointing forward (-z) toward ladder
+   const fY=0.14+0.28*max(0,sin(lPh));
+   const fZ=-0.22+0.04*max(0,cos(lPh));
+   bend(r,leg,V(s*0.14,fY,fZ),V(s*0.15,0.1,-1));
+  }
+  gun.visible=false;
+  if(f.blade)f.blade.visible=false;
+  if(hero)driveSkeleton(f,a,0,true,0,0,breathe,mood);
+  equipment(f,a);componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
+  return;
  }
  if(dead&&f.rag){root.updateMatrixWorld(true);applyRag(a,f)}else if(hero&&f.rise)riseBlend(a,f);
  captivePose(a,f);constrainFrame(r);
