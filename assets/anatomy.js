@@ -311,7 +311,7 @@ function separatePart(f,l,origin,u){
  for(let i=0;i<vertices.length;i+=max(1,Math.floor(vertices.length/24)))samples.push(vertices[i]);
  if(l.group==='head')samples.push(V(0,.118,0),V(0,-.077,0),V(.087,0,0),V(-.087,0,0));
  looseParts.push({root,u,velocity:out,spin:V(ran(-9,9),ran(-8,8),(l.side||1)*ran(7,11)),samples,age:0,life:56,contact:false});
- if(looseParts.length>14)removePart(looseParts.shift())
+ if(looseParts.length>200)removePart(looseParts.shift())
 }
 function loseLimb(a,l,origin){
  if(!l||missing(a,l))return false;

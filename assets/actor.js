@@ -191,8 +191,9 @@ function suitCondition(a,f){
  U.amount.value.set(a.dirt||0,a.smeared||0,.25+(a.wet||12)*.0075,!prefs.less&&a.holes?.length?1:0);
  U.mov.value=now*.48;
  if(f.hero)f.skin.material.reflectivity=.128+(a.wet||0)*.00128;
+ const _bodyHoles=(a.holes||[]).filter(h=>h&&!h.edge&&!h.face&&!h.uv&&!h.headHit&&h.bone!==4);
  for(let j=0;j<24;j++){
-  const h=a.holes?.[j];U.drain.value[j]=clamp((now-(h?.time??-10))*.44);if(h&&!h.edge&&!h.face)U.damageP.value[j].set(h.x,h.y,h.z,h.r);else U.damageP.value[j].set(0,-2,0,.001)
+  const h=_bodyHoles[j];U.drain.value[j]=clamp((now-(h?.time??-10))*.44);if(h)U.damageP.value[j].set(h.x,h.y,h.z,h.r);else U.damageP.value[j].set(0,-2,0,.001)
  }
 }
 function animate(a,f){
@@ -205,7 +206,7 @@ function animate(a,f){
  let faceYaw=hero?(a.flee?a.autoYaw:(a.facing??a.yaw)):a.yaw;
  const stride=!dead&&a.stance!==2&&!(a.vault>0)&&!f.gait?.air?(f.gait||prepareStep(a,f)):null;
  const hurt=a.pain||0,fear=a.fear||0;
- const mood=hero?expression():0,shrink=mood===4||mood===6,stress=mood===5;
+ const mood=a===p?expression():0,shrink=mood===4||mood===6,stress=mood===5;
  f.sob=mix(f.sob||0,shrink?1:0,smooth*.49);
  const hitch=f.sob*(.5+.5*sin(now*7+sin(now*3)));
 
@@ -389,7 +390,7 @@ function animate(a,f){
   for(const cap of f.caps)cap.userData.refresh()
  }
  equipment(f,a);componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
- if(hero&&!dead&&demoMood<0)firstPose(a,strike,breathe,leg)
+ if(a===p&&!dead&&demoMood<0)firstPose(a,strike,breathe,leg)
 }
 function firstPose(a,strike,breathe,leg){
  let stride=player.rush||0;

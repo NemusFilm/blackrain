@@ -155,23 +155,23 @@ function eject(a){
  city.add(model);port.getWorldPosition(model.position);port.getWorldQuaternion(model.quaternion);
  const velocity=V(ran(1.5,2.66),ran(1.1,2.2),.27).applyQuaternion(model.quaternion);
  looseCases.push({model,velocity,u:0,spin:V(23,ran(-19,19),ran(-24,24)),age:0,bounces:0,resting:false});
- if(looseCases.length>48)looseCases.shift().model.removeFromParent()
+ if(looseCases.length>256)looseCases.shift().model.removeFromParent()
 }
 const bodyRay=new T.Raycaster();
 function contactOnMesh(a,A,B){
  const f=a===p?player:a.model,d=delta(B,A),length=d.length();
- const near=facePoint(a,.85);
- if(!length||!f.rag&&new T.Line3(A,B).closestPointToPoint(near,true,V()).distanceToSquared(near)>2.25)return;
+ const near=facePoint(a,.82);
+ if(!length||!f.rag&&new T.Line3(A,B).closestPointToPoint(near,true,V()).distanceToSquared(near)>3.24)return;
  bodyRay.set(A,d.normalize());bodyRay.far=length;
  f.root.updateMatrixWorld(true);
  let best;
- if(!f.hero&&f.head.visible){
+ if(!f.hero&&!f.isFuse&&f.head.visible){
   const x=bodyRay.intersectObject(f.head,true)[0];
-  if(x)best={a,point:x.point,distance:x.distance,region:0,mark:{bone:4,x:0,y:1.48,z:-.02,face:f.head.worldToLocal(x.point.clone()).toArray()}}
+  if(x)best={a,point:x.point,distance:x.distance,region:0,mark:{bone:4,headHit:true,x:0,y:1.48,z:-.02,face:f.head.worldToLocal(x.point.clone()).toArray()}}
  }
  // The face uses its own UV chart and morph targets.
  for(let obj of f.hero&&f.head.visible?[f.skin,f.head.userData.face.mesh]:[f.skin]){
-  if(!obj.boundingSphere)obj.boundingSphere=new T.Sphere(V(0,.84,0),2.4);
+  obj.boundingSphere=new T.Sphere(V(0,.84,0),2.9);
   const x=bodyRay.intersectObject(obj,false)[0];if(!x||best&&x.distance>=best.distance)continue;
   const face=obj!==f.skin,ids=[x.face.a,x.face.b,x.face.c],v=ids.map(i=>obj.getVertexPosition(i,V()));
   const bc=T.Triangle.getBarycoord(obj.worldToLocal(x.point.clone()),...v,V());if(!bc)continue;
@@ -188,6 +188,19 @@ function contactOnMesh(a,A,B){
   const bone=face?4:score.indexOf(Math.max(...score));
   const region=face||bone===4?0:bone>=14||bone>=8&&bone<=10?3:bone>=5?4:bind.y>1.105?1:2;
   const mark={x:bind.x,y:bind.y,z:bind.z,bone,ids,weights};
+  if(face||bone===4){
+   mark.headHit=true;
+   const hParent=f.isFuse?f.r[4]:f.head;
+   mark.face=hParent.worldToLocal(x.point.clone()).toArray();
+   if(x.face?.normal){
+    const wn=x.face.normal.clone().transformDirection(obj.matrixWorld);
+    const invH=new T.Matrix3().getNormalMatrix(hParent.matrixWorld).invert();
+    mark.faceN=wn.applyMatrix3(invH).normalize().toArray();
+   }
+  }else if(f.isFuse){
+   const bParent=f.r[bone]||f.r[0];
+   mark.boneLocal=bParent.worldToLocal(x.point.clone()).toArray();
+  }
   if(face){mark.uv=x.uv.toArray();mark.y=-2}
   best={a,point:x.point,distance:x.distance,region,mark}
  }
@@ -196,7 +209,9 @@ function contactOnMesh(a,A,B){
 function nearestBody(owner,A,B){
  let best;
  if(owner===p&&p.under)return;
- for(let a of owner===p?enemy:owner?[p]:[p,...enemy]){
+ const cl=typeof clones!=='undefined'?clones:[];
+ const list=(owner===p||owner?.isClone)?enemy:owner?[p,...cl]:[p,...enemy,...cl];
+ for(let a of list){
   if(a.under||a.captive||a.hp<=0&&!liveRig(a).rag)continue;
   const result=contactOnMesh(a,A,B);
   if(result&&(!best||result.distance<best.distance))best=result
@@ -212,7 +227,9 @@ function flyRounds(){
  for(let j=inFlight.length-1;j>=0;j--){
   let b=inFlight[j],{m,owner,dir,u,fragment}=b;
   const A=m.position,B=b.start.clone().lerp(b.aimPoint,clamp((b.t+=dt)/b.travel));
-  const w=trace(A,B,u);if(w<1)B.lerpVectors(A,B,w);
+  const wHit=typeof traceHit==='function'?traceHit(A,B,u):null;
+  const w=wHit?wHit.t:trace(A,B,u);
+  if(w<1)B.lerpVectors(A,B,w);
   const hitInfo=b.checkShot?(p.out&&!p.captive?contactOnMesh(p,A,B):null):nearestBody(owner,A,B);
   if(b.checkShot&&hitInfo){downHit(hitInfo,dir)}else if(hitInfo){
    let {a,mark,region}=hitInfo;
@@ -223,9 +240,11 @@ function flyRounds(){
      wound(a,region,false,mark);localTrauma(a,mark,!fragment,true,fragment?10:31);
      a.bleed=min(3.5,a.bleed+.15)
     }
-   }else hit(a,region,fragment?ran(5,16):owner===p?region===0?51:31:24,true,!fragment,mark)
+   }else hit(a,region,fragment?ran(5,16):(owner===p||owner?.isClone)?region===0?51:31:24,true,!fragment,mark,owner)
   }else if(w<1){
-   if(!fragment){
+   if(wHit&&typeof spawnMaterialImpact==='function'){
+    spawnMaterialImpact(wHit.point,wHit.normal,wHit.matKind,u,fragment);
+   }else if(!fragment){
     const flash=sprite(u?cellar:city,B.x,B.y,B.z,.25,0xffcb89);
     effects.push({mesh:flash,t:.074,fade:true})
    }

@@ -232,3 +232,16 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 #content .guide{font-size:2.62rem}
 #content:has(.guide){overflow-y:auto;align-items:start;touch-action:pan-y}
 .guide,.guide *{touch-action:pan-y}
+
+/* v0.15: Summon Ethan clone button (top-left, always accessible) */
+#hud #cloneBtn{
+ position:absolute;top:2.4%;left:3%;z-index:8;
+ min-height:7.6rem;padding:0 2.1rem;
+ font:2.55rem os;letter-spacing:.06em;
+ background:#102536c8;border:1px solid #88d8f588;color:#e8f7ff;
+ border-radius:1rem;opacity:.88;transition:opacity .25s ease,transform .12s ease;
+ text-shadow:0 1px 3px #000;
+}
+#hud #cloneBtn:active{transform:scale(.95);background:#1b4564e0;color:#ffd299}
+#hud #cloneBtn.full{opacity:.42;border-color:#8899a644;color:#a0b0ba;pointer-events:none}
+#hud.quiet #cloneBtn{opacity:.52}

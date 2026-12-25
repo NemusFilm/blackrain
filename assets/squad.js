@@ -26,30 +26,48 @@ function inform(a){
  }
  if(listeners&&dist(p,a)<22&&chatterTimer<2){sub('Патруль  /  Вижу его! Прикройте!');chatterTimer=3}
 }
-function perceive(a,d,sn,mg){
- const quiet=p.under||p.out||p.guard>0||a.hold>now&&a.alert>0;
- const rel=abs(turn(atan2(p.x-a.x,a.z-p.z)-a.yaw));
- const range=(sn?49:mg?35:28)*[1,.76,.44][p.stance]*(insideRoom(p.x,p.z)?.82:1);
+function _targetEye(t){
+ return t===p?eye():facePoint(t,t.stance===2?.39:1.48);
+}
+function _pickEnemyTarget(a){
+ let best=null,bestD=1e9;
+ if(!p.under&&!p.out&&p.guard<=0){best=p;bestD=dist(a,p)}
+ if(typeof clones!=='undefined'){
+  for(let i=0;i<clones.length;i++){
+   const c=clones[i];
+   if(c.dead||c.hp<=0||c.under)continue;
+   const cd=dist(a,c);
+   if(cd<bestD){best=c;bestD=cd}
+  }
+ }
+ return best||p;
+}
+function perceive(a,d,sn,mg,tgt=p){
+ const isP=tgt===p;
+ const quiet=(isP&&(p.under||p.out||p.guard>0))||(!isP&&(tgt.dead||tgt.hp<=0))||(a.hold>now&&a.alert>0);
+ const rel=abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-a.yaw));
+ const range=(sn?49:mg?35:28)*[1,.76,.44][tgt.stance||0]*(insideRoom(tgt.x,tgt.z)?.82:1);
+ const tEye=_targetEye(tgt);
  if(a.check<=0){
   a.check=.087+rand()*.064;
-  const inView=d<range*(a.watch>.65?1.18:1)&&(rel<(a.watch>.7?1.57:sn?.8:1.12)||d<2);
-  a.see=!quiet&&inView&&trace(facePoint(a),eye())>.997;
-  if(!quiet&&!a.see&&p.striding>.18&&d<(p.running?10:[6,2.9,1.3][p.stance])&&a.alert<1.6){
-   let audible=abs(a.y-p.y)<1.9&&(d<3||trace(facePoint(a),eye())>.95);
-   if(audible)contact(a,{x:p.x+ran(-1,1),y:p.y,z:p.z+ran(-1,1)},4,false)
+  const inView=d<range*(a.watch>.65?1.18:1)&&(rel<(a.watch>.7?1.57:sn?.8:1.12)||d<2.5);
+  a.see=!quiet&&inView&&trace(facePoint(a),tEye)>.997;
+  if(!quiet&&!a.see&&(tgt.striding||0)>.18&&d<(tgt.running?11:[6,2.9,1.3][tgt.stance||0])&&a.alert<1.6){
+   let audible=abs(a.y-tgt.y)<1.9&&(d<3||trace(facePoint(a),tEye)>.95);
+   if(audible)contact(a,{x:tgt.x+ran(-1,1),y:tgt.y,z:tgt.z+ran(-1,1)},4,false)
   }
  }
  if(quiet)a.see=false;
  if(a.see){
-  contact(a,p,9.5,true);
-  a.watch=clamp(a.watch+dt*(d<4?3.5:1.39)*(p.stance===2?.71:1));a.notice+=dt;
+  contact(a,tgt,9.5,true);
+  a.watch=clamp(a.watch+dt*(d<4?3.5:1.39)*((tgt.stance||0)===2?.71:1));a.notice+=dt;
   a.exposed+=dt;
   if(a.watch>=.92&&a.notice>.78)inform(a)
  }else{
   a.notice=0;a.watch=max(0,a.watch-dt*.24);a.alert=max(0,a.alert-dt);
   a.exposed=max(0,a.exposed-dt*1.6)
  }
- if(!quiet)seen=max(seen,a.watch);
+ if(isP&&!quiet)seen=max(seen,a.watch);
  if(a.alert>0){
   const bearing=atan2(a.lastX-a.x,a.z-a.lastZ);
   a.yaw+=turn(bearing-a.yaw+(!a.see&&now-a.fixAt>1.3?.83*sin(now*1.56+a.uid):0))*min(1,dt*(a.see?8:4));
@@ -199,14 +217,19 @@ function patrol(a,gunner,sn,mg,d){
 }
 function npc(a){
  if(pair?.foe===a)return;
- if(a.hp<=0){a.life-=dt;return}
- a.hp-=a.bleed*dt;a.bleed=max(0,a.bleed-.011*dt);
+ // v0.15: corpses NEVER despawn
+ if(a.hp<=0||a.dead){return}
+ // v0.15: enemies NEVER heal or clot bleeding
+ a._minHp=min(a._minHp??a.hp,a.hp);
+ a.hp=a._minHp;
+ if(a.bleed>0){a.hp=max(0,a.hp-a.bleed*dt);a._minHp=a.hp}
  if(a.hp<=0){kill(a);return}
- let d=dist(p,a),mg=a.kind==='mg',sn=a.kind==='sniper',gunner=sn||mg;
+ const tgt=_pickEnemyTarget(a);
+ let d=dist(tgt,a),mg=a.kind==='mg',sn=a.kind==='sniper',gunner=sn||mg;
  a.striding=0;a.throwTime=max(0,(a.throwTime||0)-dt);a.fire-=dt;a.grenade-=dt;a.swing=max(0,a.swing-dt);a.flinch=max(0,a.flinch-dt);a.check-=dt;
  a.close=false;
- if(downDuty(a,d))return;
- let rel=perceive(a,d,sn,mg);
+ if(tgt===p&&downDuty(a,d))return;
+ let rel=perceive(a,d,sn,mg,tgt);
  if(throwUpdate(a))return;
  if(a.alert<=0){a.wind=0;patrol(a,gunner,sn,mg,d);return}
  if(a.flinch>.22)return;
@@ -214,28 +237,28 @@ function npc(a){
  takeCover(a);
  if(!gunner)tactics(a,d);
  if(a.see&&a.watch>.92&&a.flinch<.1){
-  if(d<1.83&&!sn&&abs(a.y-p.y)<.9&&safe(a,p)){
+  if(d<1.83&&!sn&&abs(a.y-tgt.y)<.9&&safe(a,tgt)){
    if(!enemy.some(b=>b!==a&&b.close&&b.hp>0)){
-    fight(a,d);return
+    fight(a,d,tgt);return
    }
   }
   a.wind=0;
-  if(sn&&a.fire<1.1)warn='БЛИК ПРИЦЕЛА';
-  if(!gunner&&a.grenade<=0&&a.notice>2.65&&d>=12&&d<=21&&p.striding<.26&&a.stock&&now>=(p.nextThrow||0)){
+  if(tgt===p&&sn&&a.fire<1.1)warn='БЛИК ПРИЦЕЛА';
+  if(tgt===p&&!gunner&&a.grenade<=0&&a.notice>2.65&&d>=12&&d<=21&&p.striding<.26&&a.stock&&now>=(p.nextThrow||0)){
    a.grenade=3.4;
    if(!a.burst&&rand()<.36&&toss(a))return
   }
   if(a.fire<=0&&rel<.22&&d>1.9){
-   if(lineSafe(a,a.model.gun.userData.muzzle.getWorldPosition(V()),eye()))hostileFire(a,d);
+   if(lineSafe(a,a.model.gun.userData.muzzle.getWorldPosition(V()),_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
   }
  }else a.wind=0;
  if(gunner||a.throwTime>0)return;
  if(a.see&&d<6.9){
-  const dir=atan2(a.x-p.x,a.z-p.z),x=sin(dir)*dt*2.35,z=cos(dir)*dt*2.35;
+  const dir=atan2(a.x-tgt.x,a.z-tgt.z),x=sin(dir)*dt*2.35,z=cos(dir)*dt*2.35;
   if(safeStep(a,a.x+x,a.z+z)){
-   const last=dist(a,p);move(a,x,z,1.78);
-   if(dist(a,p)>last+.001){a.step+=dt*8;a.striding=.84;return}
+   const last=dist(a,tgt);move(a,x,z,1.78);
+   if(dist(a,tgt)>last+.001){a.step+=dt*8;a.striding=.84;return}
   }
  }
  if(!a.see||a.role!=='cover'||!a.burst&&a.fire>.47||d>17)march(a,a.role==='flank'?2.45:a.see?1.9:1.55)

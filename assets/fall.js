@@ -197,8 +197,13 @@ function stain(x,z,size,u=0,isPool=false,y=0){
    c.beginPath();c.arc(64+cos(t)*d,64+sin(t)*d,max(.9,18-d*.61)*ran(.27,1.3),0,TAU);c.fill()
   }
  });
- let m=decal(u?cellar:city,x,levelAt(x,z,y,u)+.013,z,size,size*.74,0x680610,.94,sprayTex);
- m.rotation.z=ran(0,TAU);addMark(m,[x,z,size,u,false,y])
+ if(typeof addPersistentBlood==='function'){
+  addPersistentBlood(x,levelAt(x,z,y,u)+.013,z,size,u);
+  if(marks.length<400)marks.push({spot:{visible:true},v:[x,z,size,u,false,y],field:null});
+ }else{
+  let m=decal(u?cellar:city,x,levelAt(x,z,y,u)+.013,z,size,size*.74,0x680610,.94,sprayTex);
+  m.rotation.z=ran(0,TAU);addMark(m,[x,z,size,u,false,y])
+ }
 }
 function feedPool(x,z,u,amount,y=0){
  // v0.13: Giant blood pools removed — only small localized contact splashes where flowing blood lands
@@ -282,8 +287,10 @@ function wallTrace(drop,pos){
  spot.add(streak);streak.scale.set(.104,0,1);
  const floor=levelAt(pos.x,pos.z,pos.y,u);
  runs.push({spot,streak,t:0,u,limit:n.y?0:max(0,pos.y-floor)});
- if(runs.length>32){
-  let m=runs.shift();m.spot.removeFromParent();m.spot.material.dispose();m.streak.material.dispose()
+ if(runs.length>128){
+  let m=runs.shift();
+  if(typeof commitPersistentWallBlood==='function')commitPersistentWallBlood(m.spot,m.streak,m.u);
+  m.spot.removeFromParent();m.spot.material.dispose();m.streak.material.dispose()
  }
 }
 function dropAt(pos,u,hard,drip=false,arterial=false){
@@ -315,7 +322,18 @@ function wound(a,i,hard,exact=null){
    near.push({time:now,x:q.x,y:q.y,z:q.z,r:a.trauma?.119:hard?.063:ran(.034,.047),bone:G.skinIndex.getX(id)})
   }
   a.holes.unshift(...near)
- }else a.holes.unshift({x:-.055,y:1.485,z:-.082,r:.04,bone:4});
+ }else{
+  const _hfSpots=[
+   [-.038,.055,-.096],[.036,.058,-.095],[.0,.068,-.098],[-.052,.024,-.091],[.052,.022,-.091],
+   [.0,.012,-.106],[-.046,-.018,-.094],[.046,-.016,-.094],[-.068,.032,-.064],[.068,.032,-.064],
+   [-.034,-.054,-.086],[.034,-.054,-.086],[.0,-.072,-.088],[.0,-.032,-.098],[-.042,.084,-.062],[.042,.084,-.062]
+  ];
+  const idx=(a._headWoundIdx=(a._headWoundIdx||0)+1)-1;
+  const sp=_hfSpots[idx%_hfSpots.length];
+  const faceLocal=[sp[0]+ran(-.006,.006),sp[1]+ran(-.006,.006),sp[2]];
+  const nVec=V(faceLocal[0],faceLocal[1]*.4,faceLocal[2]).normalize();
+  a.holes.unshift({x:faceLocal[0],y:1.50+faceLocal[1],z:faceLocal[2],r:hard?.036:.026,bone:4,headHit:true,face:faceLocal,faceN:nVec.toArray(),time:now});
+ }
  // Minimal mode suppresses rendering only, never the damage history.
  if(prefs.less)return;
  if(a.holes[0]?.deep)fragmentTissue(a,f,a.holes[0]);
@@ -348,11 +366,12 @@ function bleedPos(a,f){
 }
 function physicsTick(){
  partTick();
- for(let a of [p,...enemy]){
+ const _cl=typeof clones!=='undefined'?clones:[];
+ for(let a of [p,...enemy,..._cl]){
   let f=a===p?player:a.model;
   if((a.hp<=0||(a===p&&p.out))&&!a.captive){
    if(!f.rag)startRag(a,f);
-   ragStep(a,f);syncBodyPosition(a,f.rag)
+   if(f.rag.age<=4){ragStep(a,f);syncBodyPosition(a,f.rag)}
   }
  }
  if(typeof tickBloodStreams==='function')tickBloodStreams();

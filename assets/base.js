@@ -91,11 +91,14 @@ function bake(parent,dim=1){
  }
  staticBins.clear()
 }
-function solid(x,z,w,d,top,base=0,kind='wall',floor=0){
- let o={x,z,w,d,l:x-w/2,r:x+w/2,n:z-d/2,s:z+d/2,top,base,kind};solids[floor].push(o);return o;
+function _surfMat(t){
+ return t==='red'?'brick':t==='rust'?'metal':t==='dry'?'wood':'concrete';
+}
+function solid(x,z,w,d,top,base=0,kind='wall',floor=0,mat='concrete'){
+ let o={x,z,w,d,l:x-w/2,r:x+w/2,n:z-d/2,s:z+d/2,top,base,kind,mat};solids[floor].push(o);return o;
 }
 function block(t,x,z,w,d,h,c=0xffffff,base=0,kind='wall',floor=0){
- box(t,x,base+h*.5,z,w,h,d,c);return solid(x,z,w,d,h+base,base,kind,floor);
+ box(t,x,base+h*.5,z,w,h,d,c);return solid(x,z,w,d,h+base,base,kind,floor,_surfMat(t));
 }
 function makeSky(){
  const sphere=new T.SphereGeometry(140,24,12);

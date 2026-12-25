@@ -10,7 +10,7 @@ function surfaceShader(shader){
 function releaseWounds(f){
  for(const m of f.interior||[]){
   m.removeFromParent();
-  m.traverse(c=>{if(c.isMesh&&!c.userData.borrowed){c.geometry.dispose();c.material.dispose()}})
+  m.traverse(c=>{if(c.isMesh&&!c.userData.borrowed){if(!c.userData.borrowedGeo&&c.geometry!==quad)c.geometry.dispose();c.material.dispose()}})
  }
  f.interior=[];f.trailKey=null;
  const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
@@ -377,6 +377,85 @@ function woundMesh(f,base,skin,history,face){
  if(skin.geometry!==base)skin.geometry.dispose();
  skin.geometry=geo
 }
+
+let _headWoundTex=null,_headStreakTex=null;
+function _getHeadWoundTex(){
+ if(!_headWoundTex)_headWoundTex=canvasTex(128,128,c=>{
+  c.clearRect(0,0,128,128);
+  // Realistic bruised dark-crimson laceration / bullet entry hole
+  const g=c.createRadialGradient(64,64,6,64,64,54);
+  g.addColorStop(0,'rgba(16,1,3,0.98)');
+  g.addColorStop(0.28,'rgba(68,5,9,0.94)');
+  g.addColorStop(0.55,'rgba(108,12,16,0.68)');
+  g.addColorStop(0.80,'rgba(72,14,20,0.26)');
+  g.addColorStop(1,'rgba(48,8,12,0)');
+  c.fillStyle=g;c.beginPath();c.arc(64,64,54,0,TAU);c.fill();
+  c.fillStyle='#140102';c.beginPath();
+  for(let i=0;i<=14;i++){
+   const a=(i/14)*TAU,r=15+Math.sin(i*3.7)*5+(i%3?2:-3);
+   const x=64+cos(a)*r,y=64+sin(a)*r;
+   i===0?c.moveTo(x,y):c.lineTo(x,y);
+  }
+  c.closePath();c.fill();
+ });
+ return _headWoundTex;
+}
+function _getHeadStreakTex(){
+ if(!_headStreakTex)_headStreakTex=canvasTex(64,128,c=>{
+  c.clearRect(0,0,64,128);
+  const g=c.createLinearGradient(0,0,0,128);
+  g.addColorStop(0,'rgba(102,6,11,0.92)');
+  g.addColorStop(0.55,'rgba(82,5,9,0.72)');
+  g.addColorStop(1,'rgba(54,3,6,0)');
+  c.fillStyle=g;
+  c.beginPath();c.moveTo(28,0);c.quadraticCurveTo(33,44,30,128);c.lineTo(25,128);c.quadraticCurveTo(23,50,26,0);c.fill();
+  c.beginPath();c.moveTo(35,4);c.quadraticCurveTo(39,36,36,88);c.lineTo(32,88);c.quadraticCurveTo(32,40,34,4);c.fill();
+ });
+ return _headStreakTex;
+}
+function _uprightQuat(nrm){
+ const z=nrm.clone().normalize();
+ let up=V(0,1,0);
+ if(abs(z.dot(up))>0.95)up=V(0,0,-1);
+ const x=V().crossVectors(up,z).normalize();
+ const y=V().crossVectors(z,x).normalize();
+ return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+}
+function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f){
+ const pos=V(posArr[0],posArr[1],posArr[2]);
+ const nrm=normArr?V(normArr[0],normArr[1],normArr[2]).normalize():pos.clone().normalize();
+ if(nrm.lengthSq()<0.01)nrm.set(0,0,-1);
+ const sz=clamp(radius*0.92,0.018,0.036);
+ const uq=_uprightQuat(nrm);
+ const wMat=new T.MeshBasicMaterial({
+  map:_getHeadWoundTex(),transparent:true,opacity:0.95,
+  depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3
+ });
+ const wMesh=new T.Mesh(quad,wMat);
+ wMesh.userData.borrowedGeo=true;
+ wMesh.position.copy(pos).addScaledVector(nrm,0.005);
+ wMesh.quaternion.copy(uq);
+ wMesh.scale.set(sz,sz*0.92,1);
+ wMesh.renderOrder=4;
+ parent.add(wMesh);
+ f.interior.push(wMesh);
+ if(withStreak){
+  const sMat=new T.MeshBasicMaterial({
+   map:_getHeadStreakTex(),transparent:true,opacity:0.84,
+   depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2
+  });
+  const sMesh=new T.Mesh(quad,sMat);
+  sMesh.userData.borrowedGeo=true;
+  const sLen=sz*2.1;
+  sMesh.position.copy(pos).addScaledVector(nrm,0.0038).add(V(0,-sLen*0.44,0));
+  sMesh.quaternion.copy(uq);
+  sMesh.scale.set(sz*0.56,sLen,1);
+  sMesh.renderOrder=3;
+  parent.add(sMesh);
+  f.interior.push(sMesh);
+ }
+}
+
 function updateDamage(a,f){
  const marks=a.holes||[],first=marks[0];
  const evCount=marks.reduce((n,h)=>n+(h.evisc||h.open?1:0),0);
@@ -388,16 +467,49 @@ function updateDamage(a,f){
   }
   f.lastMark=first;f.trailKey=key;f.interior??=[];
   if(!prefs.less&&marks.length){
-   if(!f.isFuse)woundMesh(f,f.baseGeo||(f.hero?mainSuit:skinGeo),f.skin,marks.filter(h=>!h.uv&&!h.face&&!h.edge),false);
+   if(!f.isFuse)woundMesh(f,f.baseGeo||(f.hero?mainSuit:skinGeo),f.skin,marks.filter(h=>!h.uv&&!h.face&&!h.edge&&!h.headHit&&h.bone!==4),false);
    if(f.hero&&f.head.visible){
     const face=f.head.userData.face.mesh;
     f.faceBase??=face.geometry;
-    woundMesh(f,f.faceBase,face,marks.filter(h=>h.uv),true)
+    woundMesh(f,f.faceBase,face,marks.filter(h=>h.uv),true);
    }
-   if(!f.hero&&f.head.visible)for(const h of marks)if(h.face){
-    const dot=oval(f.head,0x540c0c,...h.face,h.r*.84,h.r*.79,h.r*.67);
-    dot.geometry=dot.geometry.clone();dot.material=dot.material.clone();
-    f.interior.push(dot)
+   // v0.15: Up to 16 simultaneous crisp 3D head & face wounds + blood streaks (Ethan, clones, AND Fuse soldiers)
+   const headMarks=marks.filter(h=>!h.edge&&(h.headHit||h.uv||h.face||h.bone===4)).slice(0,16);
+   if(f.head.visible&&headMarks.length){
+    const hParent=f.isFuse?f.r[4]:f.head;
+    for(const h of headMarks){
+     let fp=h.face;
+     if(!fp){
+      if(f.hero&&h.ids&&h.weights&&h.uv&&f.faceBase){
+       const srcP=f.faceBase.attributes.position,q=V();
+       for(let k=0;k<3;k++)q.addScaledVector(V().fromBufferAttribute(srcP,h.ids[k]),h.weights[k]);
+       fp=[q.x,q.y,q.z];
+      }else{
+       const ref=rest[4]||V(0,1.50,0);
+       fp=[h.x-ref.x,h.y-ref.y,h.z-ref.z];
+      }
+     }
+     _attachWoundDecal(hParent,fp,h.faceN,h.r||0.032,true,f);
+    }
+   }
+   // v0.15: Crisp 3D body/pelvis/groin/buttocks/leg wound decals on Fuse soldiers (up to 24) & lower-body emphasis on Ethan/clones
+   const bodyMarks=marks.filter(h=>!h.edge&&!h.headHit&&!h.uv&&!h.face&&h.bone!==4);
+   if(f.isFuse){
+    for(const h of bodyMarks.slice(0,24)){
+     const bIdx=clamp(h.bone||0,0,16);
+     const bParent=f.r[bIdx]||f.r[0];
+     const lp=h.boneLocal||[h.x-(rest[bIdx]?.x||0),h.y-(rest[bIdx]?.y||0),h.z-(rest[bIdx]?.z||0)];
+     _attachWoundDecal(bParent,lp,null,h.r||0.038,true,f);
+    }
+   }else{
+    // Extra crisp decals on pelvis/groin/buttocks (bone 0) and legs (bones 5..7, 11..13) so hits there are unmistakably visible
+    const lowerMarks=bodyMarks.filter(h=>h.bone===0||h.bone===5||h.bone===6||h.bone===7||h.bone===11||h.bone===12||h.bone===13).slice(0,16);
+    for(const h of lowerMarks){
+     const bIdx=h.bone||0;
+     const bParent=f.r[bIdx]||f.r[0];
+     const lp=[h.x-(rest[bIdx]?.x||0),h.y-(rest[bIdx]?.y||0),h.z-(rest[bIdx]?.z||0)];
+     _attachWoundDecal(bParent,lp,null,h.r||0.038,true,f);
+    }
    }
   }
  }
@@ -422,6 +534,6 @@ function fragmentTissue(a,f,h){
   geo.computeVertexNormals();
   root.add(new T.Mesh(geo,new T.MeshPhongMaterial({color:j%2?0x702120:0x521210,shininess:53})));
   looseParts.push({root,u:a.under||0,velocity:V(ran(-1.9,1.9),ran(.71,2.7),ran(-1.9,1.9)),spin:V(5,3,8),samples:[V()],age:0,life:15,contact:false,small:true});
-  if(looseParts.length>28)removePart(looseParts.shift())
+  if(looseParts.length>200)removePart(looseParts.shift())
  }
 }

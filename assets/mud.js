@@ -84,11 +84,8 @@ function footprint(a,angle,point=null){
  const k=atGround(x,z),depth=soil[k+1]-soil[k],soft=soil[k+3]/255,wetness=max(soil[k],soil[k+1])/255;
  if(wetness<.03)return;
  const track=[x,z,angle,belly?1:0,belly?.72:1,Math.floor(now),hero?1:0];
- if(!belly){pressSoil(track);steps.push(track);updateTreads()}
- if(steps.length>500||now-lastTrackReset>25){
-  lastTrackReset=now;
-  restoreTracks(steps.filter(t=>now-t[5]<(t[6]?240:90)).slice(-420))
- }
+ if(!belly){pressSoil(track);steps.push(track);if(steps.length>10000)steps.shift();updateTreads()}
+ if(typeof addPersistentFootprint==='function')addPersistentFootprint(x,levelAt(x,z,a.y||0,a.under||0),z,angle,belly,a.under||0);
  if(hero){
   p.dirt=clamp((p.dirt||0)+soft*wetness*(belly?.47:.105));
   if(belly)p.smeared=clamp((p.smeared||0)+.14+soft*.18);

@@ -32,7 +32,7 @@ function facade(x,z,dir,length,floors,t,c,open){
     const offY=clamp((y-.5*h)/3.05)*.246+.002;
     scenery('ruin',unit,X,y,Z,w,h,d,0xd3d7db,0,dir,0,[row, .5+(u-.5*w)/length,offY,w/length,.245*h/3.05])
   }else box(mat,X,y,Z,w,h,d,tint,0,dir);
-  if(collide)solid(X,Z,abs(dx*w)+abs(dz*d),abs(dx*d)+abs(dz*w),y+h*.5,y-h*.5,kind)
+  if(collide)solid(X,Z,abs(dx*w)+abs(dz*d),abs(dx*d)+abs(dz*w),y+h*.5,y-h*.5,kind,0,_surfMat(mat))
  }
  const count=5,step=length/count,r=ran(-2,2);
  for(let i=0;i<count;i++){
@@ -181,7 +181,7 @@ function wreck(x,z,angle=0){
   box('rust',x,.41,z+i*2.24,1.96,.17,.11,0x353537);
   box('grit',x+.38*i,1,z-.47,.65,.59,.2,0x302929,-.1);
  }
- solid(x,z,2.1,4.6,1.42,0,'vault');scatter(x,z,3.4,24,.6);
+ solid(x,z,2.1,4.6,1.42,0,'vault',0,'metal');scatter(x,z,3.4,24,.6);
  decal(city,x,.032,z,4.6,7.8);if(rand()<.64)bonfire(x+.55,z+1.5,1)
 }
 function bonfire(x,z,y){

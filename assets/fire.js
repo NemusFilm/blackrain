@@ -65,7 +65,7 @@ function drum(x,z){
  for(let j=0;j<6;j++)drumPart('wood',0x482519,x+.073*sin(j),.85+.023*cos(j),z+.083*cos(j),.04,.398,.04,0,j*1.7,PI/2+.24*sin(j),pipe);
  for(let j=0;j<40;j++)drumPart(j%3?'dry':'lit',j%3?0x342018:0xff5d1a,x+.192*sin(j*2.4),.811+.029*sin(j),z+.192*cos(j*2.4),.091,.066,.081,j,.3,j,stone);
  for(let j=0;j<9;j++)drumPart('lit',0xff7a31,x+.301*sin(.698*j),.714,z+.301*cos(.698*j),.012,.041,.008,0,.698*j);
- solid(x,z,.56,.56,.9,0,'drum');decal(city,x,.11,z,1.8,1.8,0x0d0a09)
+ solid(x,z,.56,.56,.9,0,'drum',0,'metal');decal(city,x,.11,z,1.8,1.8,0x0d0a09)
 }
 function source(x,y,z,kind,actor=null){
  if(kind==='drum')drum(x,z);

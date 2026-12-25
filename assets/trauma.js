@@ -29,7 +29,7 @@ function removePart(c){
 function partTick(){
  for(let i=looseParts.length-1;i>=0;i--){
   let c=looseParts[i],{root,spin,velocity:v,u}=c;
-  if((c.life-=dt)<=0||prefs.less){removePart(c);looseParts.splice(i,1);continue}
+  if(prefs.less){removePart(c);looseParts.splice(i,1);continue}
   if((c.age+=dt)>3.6)continue;
   const n=Math.ceil(dt*90),h=dt/n,q=root.position;
   for(let j=0;j<n;j++){

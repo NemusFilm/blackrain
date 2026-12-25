@@ -294,7 +294,7 @@ function spawnBoneShards(pos,under=0,count=7,impulse=1){
    spin:V(ran(-18,18),ran(-18,18),ran(-18,18)),
    samples:[V()],age:0,life:18,contact:false,small:true,boneShard:true
   });
-  if(looseParts.length>36)removePart(looseParts.shift())
+  if(looseParts.length>200)removePart(looseParts.shift())
  }
 }
 

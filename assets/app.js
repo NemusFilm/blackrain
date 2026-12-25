@@ -25,7 +25,7 @@ if(saveData)$('play').firstChild.textContent='ПРОДОЛЖИТЬ';
 function saveGame(){
  if(!p)return;
  try{
-  localStorage.setItem(slot,JSON.stringify({p,mud:saveMud(),pose:savePose(player),bodies:enemy.map(a=>savePose(a.model)),tracks:steps,enemies:enemy.map(({model,...a})=>a),stains:marks.map(a=>a.v)}));saved=true
+  localStorage.setItem(slot,JSON.stringify({p,mud:saveMud(),pose:savePose(player),bodies:enemy.map(a=>savePose(a.model)),tracks:steps.slice(-400),enemies:enemy.map(({model,...a})=>a),stains:marks.map(a=>a.v)}));saved=true
  }catch(e){saved=false}
 }
 function buttons(){
@@ -38,6 +38,7 @@ function buttons(){
  $('hands').innerHTML=icon(p.knife?'knife':p.hands?'fist':'rifle');
  $('view').textContent=p.third?'3Л':'1Л';
  $('aim').classList.toggle('on',p.aim);
+ if(typeof updateCloneButton==='function')updateCloneButton();
 }
 let closeOrbit=false,zooming=0,awakeHud=0,tapAt=-1000,tapX=0,tapY=0;
 function faceForward(){
@@ -81,8 +82,24 @@ function cameraTick(){
  hand.userData.fists.visible=p.hands;
  injuredFirstPerson();
  for(let a of enemy){
-  a.model.root.visible=!p.under&&dist(a,p)<54;
-  if(a.model.root.visible)animate(a,a.model)
+  a.model.root.visible=!p.under&&dist(a,p)<72;
+  if(a.model.root.visible){
+   const settled=a.dead&&a.model.rag&&a.model.rag.age>4;
+   if(!settled||!a.model._frozenPose){
+    animate(a,a.model);
+    if(settled)a.model._frozenPose=true;
+   }
+  }
+ }
+ if(typeof clones!=='undefined')for(let c of clones){
+  c.model.root.visible=!p.under&&dist(c,p)<72;
+  if(c.model.root.visible){
+   const settled=c.dead&&c.model.rag&&c.model.rag.age>4;
+   if(!settled||!c.model._frozenPose){
+    animate(c,c.model);
+    if(settled)c.model._frozenPose=true;
+   }
+  }
  }
 }
 function draw(){
@@ -220,7 +237,7 @@ for(let ev of ['pointercancel','pointerup'])window.addEventListener(ev,e=>{
  }
  touches.delete(e.pointerId)
 });
-const actions={fire,aim:toggleAim,punch:melee,dodge,crouchBtn:crouchToggle,proneBtn:proneToggle,view:toggleView,hands:toggleHands,aid:pressWound,bandageBtn:quickBandage,jump:vault,use:doUse,skip:awake,restore:recoverBody,regrow:recoverBody};
+const actions={fire,aim:toggleAim,punch:melee,dodge,crouchBtn:crouchToggle,proneBtn:proneToggle,cloneBtn:summonClone,view:toggleView,hands:toggleHands,aid:pressWound,bandageBtn:quickBandage,jump:vault,use:doUse,skip:awake,restore:recoverBody,regrow:recoverBody};
 for(let k in actions)$(k).onpointerdown=e=>{e.preventDefault();if(playing&&(!p.flee||k==='view'))actions[k]()};
 $('ammo').onpointerdown=e=>{
  e.preventDefault();
@@ -339,7 +356,7 @@ window.onkeydown=e=>{
  if(!playing)return;
  if(p.out&&['Space','KeyE'].includes(e.code)){if(p.captive){pulling=true;struggle()}else awake();return}
  if(p.flee&&!['KeyV','KeyM','KeyI'].includes(e.code))return;keys[e.code]=true;
- let f={KeyG:recoverBody,KeyZ:zoomFace,KeyV:toggleView,KeyC:crouchToggle,KeyL:proneToggle,KeyQ:dodge,KeyE:doUse,KeyB:pressWound,KeyT:quickBandage,KeyR:reload,KeyF:melee,KeyH:toggleHands,KeyM:pauseGame,KeyI:()=>panel('health'),Space:vault,KeyX:toggleAim,Enter:fire}[e.code];
+ let f={KeyG:recoverBody,KeyK:summonClone,KeyZ:zoomFace,KeyV:toggleView,KeyC:crouchToggle,KeyL:proneToggle,KeyQ:dodge,KeyE:doUse,KeyB:pressWound,KeyT:quickBandage,KeyR:reload,KeyF:melee,KeyH:toggleHands,KeyM:pauseGame,KeyI:()=>panel('health'),Space:vault,KeyX:toggleAim,Enter:fire}[e.code];
  if(f)f()
 };
 window.onkeyup=e=>{delete keys[e.code];if(['KeyE','Space'].includes(e.code))pulling=false};

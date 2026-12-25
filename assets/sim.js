@@ -224,8 +224,8 @@ function particles(){
   if(o.t<=0||m.position.y<0){m.removeFromParent();if(o.fade)m.material.dispose();effects.splice(i,1)}
  }
 }
-function hit(a,i,power,bloody=true,bullet=false,mark=null){
- let dmg=power*dmgScale[i],me=a===p;
+function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
+ let dmg=power*dmgScale[i],me=a===p,isCl=!!a.isClone;
  if(a.hp<=0||me&&(p.out>0||p.guard>0))return;
  if(me&&bullet){
   p.shots++;
@@ -248,8 +248,8 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null){
  }
  const severed=localTrauma(a,mark,bullet,bloody,power);
  if(severed){
-  if(!me||vital(p))a.hp=0;
-  else{p.hp=max(20,p.hp);if(goneLegs(p)){p.stance=2;p.aim=false;buttons()}}
+  if((!me&&!isCl)||vital(a))a.hp=0;
+  else{a.hp=max(20,a.hp);if(goneLegs(a)){a.stance=2;a.aim=false;if(me)buttons()}}
  }
  const newestHole=a.holes?.[0];
  const seriousHit=severed||!!(newestHole&&(newestHole.deep||newestHole.open||newestHole.evisc||newestHole.fractured||newestHole.edge))||power>=36;
@@ -263,11 +263,19 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null){
   say('Ранение · '+woundsRU[i]+(p.bleedSerious>0?'  /  СЕРЬЁЗНАЯ КРОВЬ · БИНТ':p.bleedMinor>0?'  /  мелкая кровь':''));
   voice(2);p.alert=.52;
   if(p.hp<=0)knockOut();
+ }else if(isCl){
+  a.pain=clamp((a.pain||0)+dmg*1.05,0,100);
+  if(bloody){
+   if(seriousHit)addBleed(a,0,bullet?.62+power*.012:.85+power*.018);
+   else addBleed(a,bullet?.18:.24+power*.005,0);
+  }
+  if(a.hp<=0&&typeof killClone==='function')killClone(a);
  }else{
-  a.watch=1;contact(a,p,8,true);a.replan=0;
+  a._minHp=min(a._minHp??100,a.hp);a.hp=a._minHp;
+  a.watch=1;contact(a,attacker||p,8,true);a.replan=0;
   if(bloody)addBleed(a,seriousHit?0:.35,seriousHit?1.15:0);
   else addBleed(a,.04,0);
-  hitMark=.16;if(!a.hp)kill(a)
+  if(!attacker||attacker===p)hitMark=.16;if(!a.hp)kill(a)
  }
 }
 function kill(a){
@@ -360,35 +368,42 @@ function grenades(){
   }
  }
 }
-function hostileFire(a,d){
+function hostileFire(a,d,tgt=p){
  const mg=a.kind==='mg',sn=a.kind==='sniper';
+ const tf=tgt===p?player:tgt.model;
  if(!a.burst)a.burst=sn?1:mg?9:3;
  a.burst--;a.fire=a.burst>0?(mg?.108:.175):ran(1.8,3)+(sn?1.25:0);
- let chance=clamp((sn?.82:mg?.44:.55)-d*(sn?.006:.011)-p.striding*.12-p.stance*.085,.077,.93);
- let i=rand()<(sn?.077:.018)?0:pick([1,1,1,1,2,2,3,3,4,4]),land=rand()<chance;
+ let chance=clamp((sn?.82:mg?.46:.58)-d*(sn?.006:.011)-(tgt.striding||0)*.12-(tgt.stance||0)*.085,.12,.93);
+ // v0.15: Full-body aim distribution (head/face, chest, abdomen, pelvis/groin/buttocks, arms, thighs/knees/shins)
+ const roll=rand();
+ const boneIdx=roll<(sn?.22:.14)?4:roll<.38?2:roll<.52?1:roll<.68?0:roll<.78?pick([8,9,14,15]):pick([5,6,7,11,12,13]);
+ const land=rand()<chance;
  const gun=a.model.gun;
  a.model.root.updateMatrixWorld(true);
- const A=gun.userData.muzzle.getWorldPosition(V()),B=eye();
- const node=player.r[[4,2,1,rand()<.5?8:14,rand()<.5?6:12][i]];
+ tf.root.updateMatrixWorld(true);
+ const A=gun.userData.muzzle.getWorldPosition(V()),B=V();
+ const node=tf.r[boneIdx];
  node.getWorldPosition(B);
- if(!land){B.x+=ran(-1.46,1.46);B.z+=ran(-1.46,1.46);B.y+=ran(-.71,.71)}
+ if(boneIdx===0){B.y+=ran(-.06,.05);B.x+=ran(-.07,.07);B.z+=ran(-.07,.07)}
+ else if(boneIdx===4){B.y+=ran(-.04,.07);B.x+=ran(-.04,.04)}
+ if(!land){B.x+=ran(-1.25,1.25);B.z+=ran(-1.25,1.25);B.y+=ran(-.65,.55)}
  const end=A.clone().addScaledVector(delta(B,A).normalize(),75);
- spark(A,null);eject(a);sound(sn?'scope':'auto',clamp(5/d,.11,.73),a,mg?.86:1,0,true);
+ spark(A,null);eject(a);sound(sn?'scope':'auto',clamp(5/max(1,dist(a,p)),.09,.73),a,mg?.86:1,0,true);
  if(lineSafe(a,A,B))ordnance(patrolAmmo('5.56-bullet'),a,A,end,0,sn?830:720);
- if(!land){p.fear=min(100,p.fear+6);p.stress=min(100,p.stress+2);fx(2400,.18,.1)}
+ if(!land&&tgt===p){p.fear=min(100,p.fear+6);p.stress=min(100,p.stress+2);fx(2400,.18,.1)}
 }
-function fight(a,d){
- a.close=true;a.yaw=atan2(p.x-a.x,a.z-p.z);
+function fight(a,d,tgt=p){
+ a.close=true;a.yaw=atan2(tgt.x-a.x,a.z-tgt.z);
  if(a.wind>0){
-  a.wind-=dt;warn='УДАР  ·  УКЛОНИТЕСЬ';
+  a.wind-=dt;if(tgt===p)warn='УДАР  ·  УКЛОНИТЕСЬ';
   if(a.wind<=0){
    a.swing=.39;a.duration=.39;a.chain=(a.chain+1)%3;a.attack=a.chain?'fist':'kick';
-   if(d<1.94&&p.dodge<=0&&a.flinch<=.06){
-    const zone=pick(a.chain?[0,0,1,2]:[0,1,2]);
-    if(zone===0)bruise(a.chain===2?-1:1,a.chain?1:1.26);
-    hit(p,zone,a.chain===0?23:13,false);
-    move(p,.34*sin(a.yaw),-.34*cos(a.yaw),moverHeight())
-   }else if(p.dodge>0&&d<3.4){a.flinch=.75;a.fire=1;say('Окно для контратаки',.77)}
+   if(d<1.94&&(tgt.dodge||0)<=0&&a.flinch<=.06){
+    const zone=pick(a.chain?[0,0,1,2,4]:[0,1,2,4]);
+    if(zone===0&&tgt===p)bruise(a.chain===2?-1:1,a.chain?1:1.26);
+    hit(tgt,zone,a.chain===0?23:13,false,false,null,a);
+    move(tgt,.34*sin(a.yaw),-.34*cos(a.yaw),tgt===p?moverHeight():[1.64,1.23,.65][tgt.stance||0])
+   }else if(tgt===p&&p.dodge>0&&d<3.4){a.flinch=.75;a.fire=1;say('Окно для контратаки',.77)}
    a.fire=max(a.fire,a.chain===0?1.24:.23);
   }
  }else if(a.fire<=0&&a.flinch<=0)a.wind=a.chain?.34:.6;
@@ -611,10 +626,10 @@ function tick(){
  if(nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
  if(pair)advancePair();else if(!p.out)tickPlayer();scenarioTick();
  for(let i=enemy.length-1;i>=0;i--){
-  let a=enemy[i];npc(a);dirtTick(a);advanceGait(a,a.model,dt);
-  if(a.dead&&a.life<=0){releaseWounds(a.model);applyLoss(a.model,0);a.model.root.removeFromParent();a.model.root.traverse(m=>{if(m.isMesh&&m.geometry!==skinGeo&&m.geometry!==soldierGeo&&m.geometry!==quad&&m.geometry!==ball&&m.geometry!==unit&&m.geometry!==pipe)m.geometry.dispose()});if(Array.isArray(a.model.skin.material))a.model.skin.material.forEach(m=>m.dispose());else a.model.skin.material.dispose();a.model.skin.skeleton.dispose();enemy.splice(i,1)}
+  let a=enemy[i];npc(a);if(!a.dead){dirtTick(a);advanceGait(a,a.model,dt)}
  }
- dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy])dangerous(a);grenades();tickOrdnance();particles();physicsTick();
+ if(typeof tickClones==='function')tickClones();
+ dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])])dangerous(a);grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
  p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
  if(notice>0&&(notice-=dt)<=0)$('note').textContent='';
