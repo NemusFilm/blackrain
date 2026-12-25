@@ -554,7 +554,7 @@ function woundWorldPos(a, f, h) {
  return null;
 }
 
-function spawnBloodCard(pos, vel, u, width, height, life, splash = false) {
+function spawnBloodCard(pos, vel, u, width, height, life, splash = false, kind = null) {
  if (prefs.less) return;
  if (bloodCards.length >= MAX_BLOOD_CARDS) {
   const old = bloodCards.shift();
@@ -562,9 +562,10 @@ function spawnBloodCard(pos, vel, u, width, height, life, splash = false) {
   old.mesh.material.dispose();
  }
  if (!bloodCardGeo) bloodCardGeo = new T.PlaneGeometry(1, 1);
- const variant = splash ? (rand() < 0.5 ? 1 : 3) : Math.floor(rand() * 4);
+ const k = kind || (splash ? 'impact' : 'drop');
+ const variant = k === 'impact' ? (rand() < 0.5 ? 1 : 3) : (rand() < 0.5 ? 0 : 2);
  const mat = getBloodCardMat(variant).clone();
- mat.opacity = splash ? 0.78 : 0.88;
+ mat.opacity = k === 'impact' ? 0.72 : 0.92;
  const mesh = new T.Mesh(bloodCardGeo, mat);
  mesh.frustumCulled = false;
  mesh.renderOrder = 4;
@@ -576,135 +577,142 @@ function spawnBloodCard(pos, vel, u, width, height, life, splash = false) {
   vel: vel.clone(),
   w0: width, h0: height,
   age: 0, life,
-  splash,
-  grow: splash ? 1.85 : 1.45,
+  splash: k === 'impact',
+  kind: k,
+  grow: k === 'impact' ? 1.45 : 1.0,
  });
 }
 
-function emitWoundBloodStream(a, f, h, severity, isArterial, pulse) {
- const o = woundWorldPos(a, f, h);
- if (!o) return;
- const u = a.under || 0;
- // Outward direction from body core so blood pours realistically out and down
- const core = f.r[h.bone || 1].getWorldPosition(V());
- const out = delta(o, core);
- if (out.lengthSq() < 1e-4) out.set(ran(-1, 1), 0.1, ran(-1, 1));
- out.y = clamp(out.y, -0.25, 0.45);
- out.normalize();
-
- // Scale velocity, sheet dimensions, and count strictly by wound severity
- const baseSpeed = isArterial ? (0.85 + severity * 0.42 + pulse * 0.85) : (0.14 + severity * 0.22);
- const vel = out.multiplyScalar(baseSpeed * ran(0.7, 1.35));
- vel.x += ran(-0.22, 0.22) * (0.4 + severity * 0.4);
- vel.z += ran(-0.22, 0.22) * (0.4 + severity * 0.4);
- vel.y += isArterial ? ran(0.15, 0.85) * (0.5 + pulse * 0.7) : ran(-0.48, -0.06);
-
- const w = (isArterial ? 0.058 : 0.034) + severity * 0.020 + ran(0, 0.022);
- const hh = (isArterial ? 0.105 : 0.065) + severity * 0.032 + ran(0, 0.035);
- const life = isArterial ? ran(0.85, 1.45) : ran(0.65, 1.15);
- spawnBloodCard(o, vel, u, w, hh, life, false);
+// v0.14 — impact burst ONLY: brief (~0.22–0.34 s) fine flat textured spray at the moment of a hit.
+function bloodStreamBurst(pos, u, count = 10, arterial = true) {
+ if (prefs.less || !pos) return;
+ const n = prefs.low ? Math.ceil(count * 0.55) : count;
+ for (let j = 0; j < n; j++) {
+  const sp = arterial ? ran(0.55, 1.7) : ran(0.25, 0.9);
+  const ang = ran(0, TAU);
+  const vel = V(cos(ang) * sp, ran(0.05, arterial ? 1.05 : 0.5), sin(ang) * sp);
+  const w = arterial ? ran(0.016, 0.034) : ran(0.012, 0.024);
+  const h = arterial ? ran(0.022, 0.046) : ran(0.016, 0.032);
+  spawnBloodCard(pos, vel, u, w, h, ran(0.22, 0.34), true, 'impact');
+ }
 }
 
-function bloodStreamBurst(pos, u, count = 14, arterial = true) {
+// v0.14 — continuous bleeding is a fine vertical drop / thin trickle falling straight down
+// from the point where the body rivulet leaves the skin (or from a severed stump).
+function spawnBloodDrip(pos, u, sev, stream) {
  if (prefs.less || !pos) return;
- const n = prefs.low ? Math.ceil(count * 0.5) : count;
- for (let j = 0; j < n; j++) {
-  const sp = arterial ? ran(0.9, 2.7) : ran(0.35, 1.25);
-  const ang = ran(0, TAU);
-  const vel = V(cos(ang) * sp, ran(0.2, arterial ? 1.8 : 0.8), sin(ang) * sp);
-  const w = arterial ? ran(0.06, 0.12) : ran(0.038, 0.07);
-  const h = arterial ? ran(0.13, 0.24) : ran(0.08, 0.15);
-  spawnBloodCard(pos, vel, u, w, h, ran(0.75, 1.35), false);
- }
+ const w = stream ? clamp(0.022 + sev * 0.005, 0.024, 0.038) : clamp(0.016 + sev * 0.004, 0.018, 0.030);
+ const h = stream ? clamp(0.06 + sev * 0.02, 0.07, 0.13) : clamp(0.028 + sev * 0.006, 0.03, 0.05);
+ const vel = V(ran(-0.035, 0.035), stream ? ran(-0.45, -0.22) : ran(-0.18, -0.05), ran(-0.035, 0.035));
+ const o = pos.clone();
+ o.y -= 0.012;
+ // step the drop slightly off the suit so the falling streak stays visible beside the rivulet
+ const away = Math.hypot(o.x - (p?.x||0), o.z - (p?.z||0));
+ if (away > 0.01) { o.x += (o.x - p.x) / away * 0.035; o.z += (o.z - p.z) / away * 0.035; }
+ spawnBloodCard(o, vel, u, w, h, stream ? 1.15 : 1.45, false, stream ? 'stream' : 'drop');
+}
+
+function woundSeverityOf(h, ser, minB) {
+ const hard = !!(h && (h.deep || h.open || h.evisc || h.fractured || h.edge));
+ const art = !!(h && (h.edge || h.open || h.evisc || (ser >= 1.1 && hard)));
+ if (art) return { sev: clamp(1.2 + ser * 0.45, 1.2, 3.0), art: true, hard };
+ if (hard || ser > 0) return { sev: clamp(0.8 + ser * 0.35, 0.8, 2.0), art: false, hard };
+ return { sev: clamp(0.25 + minB * 0.45, 0.2, 0.85), art: false, hard };
 }
 
 function tickBloodStreams() {
- // 1. Emit flat textured flowing liquid streams directly from each active bleeding wound
+ // 1. Grow glossy rivulets down the body, then drip from their actual runoff tips.
  for (const a of [p, ...enemy]) {
   const f = a === p ? player : a.model;
   if (!f || a.captive || prefs.less || !a.holes?.length) continue;
+  if (dist(a, p) > 26) continue;
   const ser = a.bleedSerious || 0, minB = a.bleedMinor || 0, totB = a.bleed || 0;
-  if (!(totB > 0) && a.hp > 0) continue;
-  if (a.hp <= 0 && (a.deadBleed == null ? (a.deadBleed = 8) : (a.deadBleed -= dt)) <= 0) continue;
-  if (dist(a, p) > 24) continue;
-
-  f.streamAcc = (f.streamAcc || 0) + dt;
-  const pulse = 0.5 + 0.5 * sin(now * (7.8 + ser * 1.4));
-  // Rate scales strictly by actual damage severity
-  const activeRate = ser > 0
-   ? clamp(10 + ser * 7.5 + pulse * ser * 4.5, 10, 38)
-   : clamp(3.5 + minB * 4.5, 3, 10);
-  const interval = (prefs.low ? 1.65 : 1.0) / activeRate;
-
-  if (f.streamAcc >= interval) {
-   f.root.updateMatrixWorld(true);
-   const maxWounds = min(a.holes.length, ser > 0 ? 5 : 2);
-   let emitted = 0;
-   while (f.streamAcc >= interval && emitted < 4) {
-    f.streamAcc -= interval;
-    emitted++;
-    const h = a.holes[Math.floor(rand() * maxWounds)];
-    const isHard = !!(h.deep || h.open || h.evisc || h.fractured || h.edge);
-    const isArt = !!(h.edge || h.open || h.evisc || (ser >= 1.1 && isHard));
-    const sev = isArt ? clamp(1.2 + ser * 0.45, 1.2, 3.0) : isHard ? clamp(0.8 + ser * 0.35, 0.8, 2.0) : clamp(0.25 + minB * 0.45, 0.2, 0.85);
-    emitWoundBloodStream(a, f, h, sev, isArt, pulse);
-   }
-   if (f.streamAcc > 0.2) f.streamAcc = 0;
+  // Pressing a minor wound stops its drips. A serious wound keeps bleeding until bandaged.
+  const pressedMinor = a === p && p.press > 0 && !(ser > 0);
+  let bleeding = totB > 0 && !pressedMinor;
+  if (a.hp <= 0 && bleeding) {
+   if (a.deadBleed == null) a.deadBleed = 8;
+   else a.deadBleed -= dt;
+   if (a.deadBleed <= 0) bleeding = false;
   }
+  f.root.updateMatrixWorld(true);
+  if (bleeding) {
+   bloodFlow(a, f);
+  } else if (f.runoffTips && f.runoffTips.length && !pressedMinor && totB > 0) {
+   // keep last tips
+  }
+  if (!bleeding) continue;
+
+  const tips = (f.runoffTips || []).slice();
+  if (!tips.length) {
+   const o = bleedPos(a, f);
+   if (o) tips.push({ pos: o, h: a.holes[0], edge: false, len: 0 });
+  }
+  if (!tips.length) continue;
+
+  const pulse = 0.5 + 0.5 * sin(now * (7.8 + ser * 1.4));
+  let rate;
+  if (ser > 0) {
+   const arterial = tips.some(t => t.edge || t.h?.open || t.h?.evisc);
+   rate = arterial ? clamp(12 + ser * 4.5 + pulse * 3, 12, 28) : clamp(4 + ser * 2.4, 4, 14);
+  } else {
+   rate = clamp(0.55 + minB * 1.3, 0.55, 2.4);
+  }
+  if (prefs.low) rate *= 0.6;
+  const interval = 1 / rate;
+  f.dripAcc = (f.dripAcc || 0) + dt;
+  let emitted = 0;
+  while (f.dripAcc >= interval && emitted < 3) {
+   f.dripAcc -= interval;
+   emitted++;
+   const t = tips[Math.floor(rand() * tips.length)];
+   const sv = woundSeverityOf(t.h, ser, minB);
+   const stream = sv.art || t.edge || (ser >= 1.4 && rand() < 0.55);
+   spawnBloodDrip(t.pos, a.under || 0, sv.sev, stream);
+  }
+  if (f.dripAcc > 0.35) f.dripAcc = 0;
  }
 
- // 2. Integrate flowing liquid cards under gravity, billboard along velocity, and splash on environment contact
+ // 2. Integrate cards under gravity. Impact spray is short-lived and never becomes a slab.
  if (camera) camera.getWorldPosition(_bCamPos);
  for (let i = bloodCards.length - 1; i >= 0; i--) {
   const c = bloodCards[i];
   c.age += dt;
   const u01 = c.age / c.life;
-  if (prefs.less || u01 >= 1) {
-   c.mesh.removeFromParent();
-   c.mesh.material.dispose();
-   bloodCards.splice(i, 1);
-   continue;
-  }
-  if (!c.splash) {
+  const kill = () => { c.mesh.removeFromParent(); c.mesh.material.dispose(); bloodCards.splice(i, 1); };
+  if (prefs.less || u01 >= 1) { kill(); continue; }
+  if (c.kind === 'impact') {
+   c.pos.addScaledVector(c.vel, dt);
+   c.vel.y -= 6.2 * dt;
+   c.vel.multiplyScalar(1 - 3.4 * dt);
+  } else {
    const next = c.pos.clone().addScaledVector(c.vel, dt);
    c.vel.y -= 9.81 * dt;
-   c.vel.multiplyScalar(1 - 0.52 * dt);
+   c.vel.x *= 1 - 3.2 * dt;
+   c.vel.z *= 1 - 3.2 * dt;
    const floorY = levelAt(next.x, next.z, c.pos.y, c.u);
    const hitT = trace(c.pos, next, c.u);
-   if (hitT < 1 || next.y <= floorY + 0.01) {
+   if (hitT < 1 || next.y <= floorY + 0.008) {
     const contact = c.pos.clone().lerp(next, min(1, hitT));
     if (hitT < 1 && contact.y > floorY + 0.025) {
      wallTrace({ u: c.u, velocity: c.vel }, contact);
-    } else {
-     // Small realistic impact splash/streak at exact landing spot (NO giant 2.1m pools!)
-     const spSize = clamp(c.w0 * ran(1.35, 2.45), 0.065, 0.22);
+    } else if (rand() < (c.kind === 'stream' ? 0.5 : 0.75)) {
+     const spSize = c.kind === 'stream' ? ran(0.018, 0.036) : ran(0.012, 0.026);
      stain(contact.x, contact.z, spSize, c.u, false, floorY);
-     // Brief flat splash card right at ground impact
-     if (bloodCards.length < MAX_BLOOD_CARDS - 8 && rand() < 0.45) {
-      spawnBloodCard(V(contact.x, floorY + 0.045, contact.z), V(ran(-0.22, 0.22), ran(0.18, 0.42), ran(-0.22, 0.22)), c.u, spSize * 0.72, spSize * 0.55, 0.26, true);
-     }
     }
-    c.mesh.removeFromParent();
-    c.mesh.material.dispose();
-    bloodCards.splice(i, 1);
+    kill();
     continue;
    }
    c.pos.copy(next);
-  } else {
-   c.pos.addScaledVector(c.vel, dt);
-   c.vel.y -= 5.2 * dt;
-   c.vel.multiplyScalar(1 - 2.4 * dt);
   }
 
   c.mesh.position.copy(c.pos);
-  // Velocity-aligned camera-facing billboard (flat textured sheet stretching along fall vector)
   _bToCam.subVectors(_bCamPos, c.pos);
   if (_bToCam.lengthSq() < 1e-5) _bToCam.set(0, 0, 1);
   else _bToCam.normalize();
 
-  if (!c.splash && c.vel.lengthSq() > 0.01) {
+  if (c.kind !== 'impact' && c.vel.lengthSq() > 0.01) {
    _bUp.copy(c.vel).normalize();
-   // Project velocity onto camera plane
    _bUp.addScaledVector(_bToCam, -_bUp.dot(_bToCam));
    if (_bUp.lengthSq() < 1e-4) _bUp.set(0, 1, 0);
    else _bUp.normalize();
@@ -718,12 +726,17 @@ function tickBloodStreams() {
   _bMat.makeBasis(_bRight, _bUp, _bFwd);
   c.mesh.quaternion.setFromRotationMatrix(_bMat);
 
-  const spd = c.vel.length();
-  const stretch = c.splash ? (1 + u01 * 0.55) : clamp(0.80 + spd * 0.24, 0.80, 1.55);
-  const expand = 1 + u01 * (c.grow - 1);
-  c.mesh.scale.set(c.w0 * expand, c.h0 * stretch * (0.85 + u01 * 0.4), 1);
-  // Smooth fade-in and fade-out like textured smoke, staying rich dark crimson
-  const fade = u01 < 0.12 ? (u01 / 0.12) : (1 - Math.pow((u01 - 0.12) / 0.88, 1.65));
-  c.mesh.material.opacity = (c.splash ? 0.72 : 0.90) * clamp(fade, 0, 1);
+  if (c.kind === 'impact') {
+   const expand = 1 + u01 * (c.grow - 1);
+   c.mesh.scale.set(c.w0 * expand, c.h0 * expand * (1 + u01 * 0.25), 1);
+   const fade = u01 < 0.12 ? u01 / 0.12 : 1 - Math.pow((u01 - 0.12) / 0.88, 1.25);
+   c.mesh.material.opacity = 0.7 * clamp(fade, 0, 1);
+  } else {
+   const spd = c.vel.length();
+   const stretch = c.kind === 'stream' ? clamp(0.9 + spd * 0.1, 0.9, 1.4) : clamp(0.9 + spd * 0.16, 0.9, 1.5);
+   c.mesh.scale.set(c.w0, c.h0 * stretch, 1);
+   c.mesh.material.opacity = 0.98 * (u01 > 0.85 ? (1 - u01) / 0.15 : 1);
+   c.mesh.material.color.setHex(0xff2a32);
+  }
  }
 }

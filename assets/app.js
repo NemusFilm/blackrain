@@ -30,8 +30,10 @@ function saveGame(){
 }
 function buttons(){
  if(!p)return;
- $('stance').innerHTML=icon(['crouch','crawl','stand'][p.stance]);
- $('stance').classList.toggle('on',!!p.stance);
+ $('crouchBtn').querySelector('.stanceIco').innerHTML=icon('crouch');
+ $('proneBtn').querySelector('.stanceIco').innerHTML=icon('crawl');
+ $('crouchBtn').classList.toggle('on',p.stance===1);
+ $('proneBtn').classList.toggle('on',p.stance===2);
  $('fire').innerHTML=icon(p.knife?'knife':p.hands?'fist':'fire');
  $('hands').innerHTML=icon(p.knife?'knife':p.hands?'fist':'rifle');
  $('view').textContent=p.third?'3Л':'1Л';
@@ -125,7 +127,7 @@ function ui(){
  $('aim').hidden=$('ammo').hidden=!!(p.lostGun||goneArms(p));
  $('jump').hidden=!!p.loss;$('dodge').hidden=!!goneLegs(p);
  $('hands').hidden=goneArms(p)===3;
- $('stance').hidden=!!goneLegs(p);
+ $('crouchBtn').hidden=$('proneBtn').hidden=!!goneLegs(p);
  if(goneArms(p)===3){$('aid').hidden=true;$('bandageBtn').hidden=true}
  if(p.out){
   text('injuryText',p.captive?p.captive.phase==='carry'?'В плену · Итан обезоружен':'Удерживайте кнопку или нажимайте несколько раз':vital(p)?lossName(p)+' · раны сохранятся':p.duty?.id?p.duty.kind==='take'?'Патруль приближается':'Опасность · стрелок рядом':p.lostGun?'Винтовка выпала · отметка на карте':p.loss?lossName(p):'Тяжёлое ранение');
@@ -218,7 +220,7 @@ for(let ev of ['pointercancel','pointerup'])window.addEventListener(ev,e=>{
  }
  touches.delete(e.pointerId)
 });
-const actions={fire,aim:toggleAim,punch:melee,dodge,stance,view:toggleView,hands:toggleHands,aid:pressWound,bandageBtn:quickBandage,jump:vault,use:doUse,skip:awake,restore:recoverBody,regrow:recoverBody};
+const actions={fire,aim:toggleAim,punch:melee,dodge,crouchBtn:crouchToggle,proneBtn:proneToggle,view:toggleView,hands:toggleHands,aid:pressWound,bandageBtn:quickBandage,jump:vault,use:doUse,skip:awake,restore:recoverBody,regrow:recoverBody};
 for(let k in actions)$(k).onpointerdown=e=>{e.preventDefault();if(playing&&(!p.flee||k==='view'))actions[k]()};
 $('ammo').onpointerdown=e=>{
  e.preventDefault();
@@ -337,7 +339,7 @@ window.onkeydown=e=>{
  if(!playing)return;
  if(p.out&&['Space','KeyE'].includes(e.code)){if(p.captive){pulling=true;struggle()}else awake();return}
  if(p.flee&&!['KeyV','KeyM','KeyI'].includes(e.code))return;keys[e.code]=true;
- let f={KeyG:recoverBody,KeyZ:zoomFace,KeyV:toggleView,KeyC:stance,KeyQ:dodge,KeyE:doUse,KeyB:pressWound,KeyT:quickBandage,KeyR:reload,KeyF:melee,KeyH:toggleHands,KeyM:pauseGame,KeyI:()=>panel('health'),Space:vault,KeyX:toggleAim,Enter:fire}[e.code];
+ let f={KeyG:recoverBody,KeyZ:zoomFace,KeyV:toggleView,KeyC:crouchToggle,KeyL:proneToggle,KeyQ:dodge,KeyE:doUse,KeyB:pressWound,KeyT:quickBandage,KeyR:reload,KeyF:melee,KeyH:toggleHands,KeyM:pauseGame,KeyI:()=>panel('health'),Space:vault,KeyX:toggleAim,Enter:fire}[e.code];
  if(f)f()
 };
 window.onkeyup=e=>{delete keys[e.code];if(['KeyE','Space'].includes(e.code))pulling=false};

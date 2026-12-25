@@ -136,11 +136,16 @@ function bloodFlow(a,f){
  const g=f.baseGeo||(f.hero?mainSuit:skinGeo),adj=runoffGraph(g),mask=cutRegions(g,f.hero),skin=f.skin;
  const world=i=>skin.getVertexPosition(i,V()).applyMatrix4(skin.matrixWorld);
  let tip;
+ const tips=[];
  for(const h of marks.slice(0,6)){
   if(h.uv||h.face||h.y<0)continue;
   if(h.edge){
    const cap=f.caps?.find(m=>m.userData.region===h.edge);
-   if(cap&&!tip)tip=cap.localToWorld(V().fromBufferAttribute(cap.geometry.attributes.position,2));
+   if(cap){
+    const c=cap.localToWorld(V().fromBufferAttribute(cap.geometry.attributes.position,2));
+    if(!tip)tip=c.clone();
+    tips.push({pos:c,h,edge:true,len:0})
+   }
    continue
   }
   if(!h.path){
@@ -169,8 +174,23 @@ function bloodFlow(a,f){
    h.path.push(next);layer.array[next]=226+Math.floor(rand()*29);
    A=point;index=next;layer.needsUpdate=true
   }
-  if(!tip||rand()<.24)tip=A
+  if(!tip||rand()<.24)tip=A;
+  // v0.14: the runoff tip is where this rivulet leaves the body and drips straight down
+  // Prefer the lowest runoff point that is still clearly above the ground,
+  // so drops have a visible fall instead of spawning inside the boot sole.
+  let drip=A.clone();
+  const floor=levelAt(A.x,A.z,A.y,a.under||0);
+  if(drip.y < floor+0.11 && h.path.length>2){
+   let best=null;
+   for(let pi=h.path.length-1;pi>=0;pi--){
+    const q=world(h.path[pi]);
+    if(q.y>=floor+0.11){best=q.clone();break}
+   }
+   if(best)drip=best;
+  }
+  tips.push({pos:drip,h,edge:false,len:h.path.length})
  }
+ f.runoffTips=tips;
  return tip||bleedPos(a,f)
 }
 // Shorten reach near scenery before the visible skeleton is driven. Filtering nearby

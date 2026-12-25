@@ -65,7 +65,13 @@ em{width:6rem;height:.5rem;background:var(--gold)}
 #fire svg{width:10rem;height:10rem}
 #aim{right:calc(5% + 2rem);bottom:45%}
 #jump{right:calc(5% + 23rem);bottom:24%}
-#stance{left:calc(6% + 33rem);bottom:6%}
+#crouchBtn{left:calc(6% + 31.5rem);bottom:5.5%;width:15.2rem;height:15.2rem}
+#proneBtn{left:calc(6% + 48.2rem);bottom:5.5%;width:15.2rem;height:15.2rem}
+.stanceBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;padding:0}
+.stanceBtn .stanceIco{display:grid;place-items:center}
+.stanceBtn svg{width:5.6rem;height:5.6rem}
+.stanceBtn b{font:1.85rem os,Arial;letter-spacing:.04em;font-weight:400;line-height:1}
+.stanceBtn.on{color:var(--gold);border-color:var(--gold);background:#3a2c0d99}
 #ammo{right:5%;bottom:5%;font-size:3.5rem;letter-spacing:0;background:#06121b9e;min-height:11rem;padding:0 3.5rem;border-bottom:2px solid var(--gold);min-width:26rem}
 #ammo b{font:5rem os}
 #ammo.empty{color:var(--gold);font-size:3rem}

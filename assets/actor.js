@@ -381,6 +381,9 @@ function animate(a,f){
  }
  if(!dead&&!a.captive&&(a===p||a.kind)&&!pair)wallReach(a,f);
  if(hero)driveSkeleton(f,a,action,guard,load,strike,breathe,mood);
+ if(hero&&typeof gripHands==='function')gripHands(a,f,guard,load);
+ // v0.14: death pose is applied last so later pose code cannot stand Ethan back up
+ if(hero||a.kind)holdDeathPose(a,f,action,guard,load,strike,breathe,mood);
  if(f.loss){
   root.updateMatrixWorld(true);
   for(const cap of f.caps)cap.userData.refresh()

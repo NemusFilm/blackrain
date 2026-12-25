@@ -287,15 +287,9 @@ function wallTrace(drop,pos){
  }
 }
 function dropAt(pos,u,hard,drip=false,arterial=false){
+ // v0.14: leftover callers only drop fine vertical drops, never giant chunks
  if(prefs.less||!pos)return;
- if(typeof spawnBloodCard==='function'){
-  const v=arterial?V(ran(-2.1,2.1),ran(.25,2.1),ran(-2.1,2.1)).multiplyScalar(hard?1.2:.85)
-   :drip?V(ran(-.14,.14),-.52,ran(-.14,.14))
-   :V(ran(-1.5,1.5),ran(-.35,1.5),ran(-1.5,1.5)).multiplyScalar(hard?1.15:.72);
-  const w=arterial?ran(.065,.12):drip?ran(.036,.058):ran(.042,.08);
-  const h=arterial?ran(.14,.25):drip?ran(.08,.13):ran(.09,.17);
-  spawnBloodCard(pos,v,u,w,h,arterial?1.25:.9,false);
- }
+ if(typeof spawnBloodDrip==='function')spawnBloodDrip(pos,u,arterial?1.5:.5,!!arterial&&!drip);
 }
 function bloodBurst(pos,u,count=36,arterial=true){
  if(prefs.less||!pos)return;
@@ -356,7 +350,7 @@ function physicsTick(){
  partTick();
  for(let a of [p,...enemy]){
   let f=a===p?player:a.model;
-  if(a.hp<=0&&!a.captive){
+  if((a.hp<=0||(a===p&&p.out))&&!a.captive){
    if(!f.rag)startRag(a,f);
    ragStep(a,f);syncBodyPosition(a,f.rag)
   }
@@ -402,4 +396,31 @@ function physicsTick(){
   for(let g of pools)if(g.age<9){g.age+=poolTime;flow(g)}
   poolTime=0
  }
+}
+
+
+// v0.14 — keep a dead / knocked-out Ethan in the solved ragdoll.
+// Applied at the end of animate so constrainFrame, captivePose, grip and the
+// procedural stance cannot restore the last living pose.
+function holdDeathPose(a,f,action,guard,load,strike,breathe,mood){
+ const down=(a.hp<=0||(a===p&&p.out))&&!a.captive;
+ if(!down)return;
+ if(!f.rag){
+  if(f.startingRag)return;
+  f.startingRag=true;
+  try{startRag(a,f)}finally{f.startingRag=false}
+ }
+ if(!f.rag)return;
+ if(!f.rag.omit)updateRagMask(f);
+ if(!f.rag.walls)contactsNear(f.rag,a.under||0);
+ try{
+  f.root.updateMatrixWorld(true);
+  applyRag(a,f);
+ }catch(err){
+  const inv=f.root.matrixWorld.clone().invert();
+  for(let i=0;i<f.r.length;i++)if(f.rag.n[i])f.r[i].position.copy(f.rag.n[i]).applyMatrix4(inv);
+ }
+ if(f.hero&&f.arm)driveSkeleton(f,a,action,guard,load,strike,breathe,mood);
+ f.rise=null;
+ f.gun.visible=false;
 }

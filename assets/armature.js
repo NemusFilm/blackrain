@@ -156,3 +156,138 @@ function driveSkeleton(f,a,act,guard,load,hit,breathe,mood){
  }
  animateFaceBones(a,f,mood)
 }
+
+
+// v0.14 — hands and fingers actually wrap the rifle, knife, wound and ground.
+const gripBind={
+ R:{finger:V(-0.289,-0.630,-0.721).normalize(),palm:V(0.937,-0.030,-0.349).normalize(),palmOff:V(-0.021,-0.027,-0.036)},
+ L:{finger:V(0.289,-0.630,-0.721).normalize(),palm:V(-0.937,-0.030,-0.349).normalize(),palmOff:V(0.021,-0.027,-0.036)}
+};
+function gripBasis(fwd,palm){
+ const f=fwd.clone().normalize();
+ const u=palm.clone().addScaledVector(f,-palm.dot(f));
+ if(u.lengthSq()<1e-8)u.set(0,1,0);
+ u.normalize();
+ const r=new T.Vector3().crossVectors(f,u).normalize();
+ u.crossVectors(r,f).normalize();
+ return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(f,u,r));
+}
+function gripBlend(cur,target,rate){
+ return cur+(target-cur)*(1-Math.exp(-max(dt,.001)*rate));
+}
+function gripHands(a,f,guard,load){
+ if(!f.hero||!f.arm||a.hp<=0||(a===p&&p.out))return;
+ const {bones}=f.arm;
+ f.gripState??={R:{curl:.3,thumb:.25,spread:0},L:{curl:.3,thumb:.25,spread:0}};
+ f.root.updateMatrixWorld(true);
+ const flat=f.fold||0,treat=f.treat||0;
+ for(let side=0;side<2;side++){
+  const suffix=side?'.L':'.R',s=side?1:-1,key=side?'L':'R';
+  const st=f.gripState[key];
+  const bone=n=>bones[mhIndex[n+suffix]];
+  const wrist=bone('wrist');
+  if(!wrist)continue;
+  const holdingRifle=!guard&&!a.lostGun;
+  const holdingKnife=!!guard&&!!a.knife&&f.blade&&f.blade.parent===(side?f.r[16]:f.r[10]);
+  const crawling=flat>.35;
+  const pressing=treat>.3;
+  let mode='relaxed';
+  if(crawling)mode='crawl';
+  else if(pressing)mode='press';
+  else if(holdingKnife)mode='knife';
+  else if(guard)mode='empty';
+  else if(holdingRifle)mode=side?'rifleForend':'rifleGrip';
+  st.mode=mode;
+
+  let curlTarget=.32,thumbTarget=.26,spread=0;
+  if(mode==='rifleGrip'){curlTarget=1.05;thumbTarget=.9}
+  else if(mode==='rifleForend'){curlTarget=1.02;thumbTarget=.86}
+  else if(mode==='knife'){curlTarget=1.08;thumbTarget=.92}
+  else if(mode==='empty'){curlTarget=.38;thumbTarget=.28}
+  else if(mode==='press'){curlTarget=.08;thumbTarget=.06;spread=.4}
+  else if(mode==='crawl'){curlTarget=.06;thumbTarget=.04;spread=.5}
+  st.curl=gripBlend(st.curl,curlTarget,10);
+  st.thumb=gripBlend(st.thumb,thumbTarget,10);
+  st.spread=gripBlend(st.spread,spread,10);
+
+  let obj=null,axisLocal=null,radius=.028;
+  if(mode==='rifleGrip'||mode==='rifleForend'){obj=f.gun;axisLocal=V(0,0,1);radius=mode==='rifleGrip'?.026:.032}
+  else if(mode==='knife'){obj=f.blade;axisLocal=V(0,1,0);radius=.016}
+
+  if(obj){
+   obj.updateMatrixWorld(true);
+   wrist.updateMatrixWorld(true);
+   const wq=wrist.getWorldQuaternion(new T.Quaternion());
+   const bind=gripBind[key];
+   const fingerDir=bind.finger.clone().applyQuaternion(wq).normalize();
+   const palmN=bind.palm.clone().applyQuaternion(wq).normalize();
+   const wristPos=wrist.getWorldPosition(new T.Vector3());
+   const palmPos=wristPos.clone().add(bind.palmOff.clone().applyQuaternion(wq));
+   const axis=axisLocal.clone().transformDirection(obj.matrixWorld).normalize();
+   const objPos=obj.getWorldPosition(new T.Vector3());
+   // closest point on the object axis to the palm
+   const rel=palmPos.clone().sub(objPos);
+   const along=rel.dot(axis);
+   const axisPt=objPos.clone().addScaledVector(axis,along);
+   const radial=palmPos.clone().sub(axisPt);
+   radial.addScaledVector(axis,-radial.dot(axis));
+   if(radial.lengthSq()<1e-6)radial.copy(palmN).multiplyScalar(-1);
+   radial.normalize();
+   // seat the palm on the near surface of the grip / handle
+   const wantPalm=axisPt.clone().addScaledVector(radial,radius+.006);
+   const shift=wantPalm.sub(palmPos);
+   if(shift.length()>0.09)shift.setLength(0.09);
+   const parent=wrist.parent;
+   const parentQ=parent.getWorldQuaternion(new T.Quaternion());
+   wrist.position.add(shift.applyQuaternion(parentQ.clone().invert()));
+   wrist.updateMatrixWorld(true);
+
+   const wq2=wrist.getWorldQuaternion(new T.Quaternion());
+   const fingerNow=bind.finger.clone().applyQuaternion(wq2).normalize();
+   const palmNow=bind.palm.clone().applyQuaternion(wq2).normalize();
+   const wantPalmN=radial.clone().multiplyScalar(-1);
+   let wantFinger=new T.Vector3().crossVectors(axis,radial);
+   if(wantFinger.lengthSq()<1e-6)wantFinger.copy(fingerNow);
+   wantFinger.normalize();
+   if(wantFinger.dot(fingerNow)<0)wantFinger.negate();
+   const from=gripBasis(fingerNow,palmNow),to=gripBasis(wantFinger,wantPalmN);
+   const rot=to.multiply(from.invert());
+   const partial=new T.Quaternion().slerp(rot,1);
+   const targetWorld=partial.multiply(wq2);
+   const pq=wrist.parent.getWorldQuaternion(new T.Quaternion());
+   wrist.quaternion.copy(pq.invert().multiply(targetWorld));
+   wrist.updateMatrixWorld(true);
+  }else if(mode==='crawl'){
+   const wq=wrist.getWorldQuaternion(new T.Quaternion());
+   const palmN=gripBind[key].palm.clone().applyQuaternion(wq).normalize();
+   const rot=new T.Quaternion().setFromUnitVectors(palmN,V(0,-1,0));
+   const partial=new T.Quaternion().slerp(rot,.72*clamp(flat));
+   const targetWorld=partial.multiply(wq);
+   const pq=wrist.parent.getWorldQuaternion(new T.Quaternion());
+   wrist.quaternion.copy(pq.invert().multiply(targetWorld));
+   wrist.updateMatrixWorld(true);
+  }
+
+  for(let j=1;j<=5;j++){
+   const isThumb=j===1;
+   let curl=isThumb?st.thumb:st.curl*(1+(j-3)*.025);
+   if(!isThumb&&mode==='rifleGrip'&&j===2)curl*=.62; // index stays nearer the trigger
+   if(!isThumb&&st.spread>0)curl*=1-st.spread*.7;
+   if(j>1){
+    const meta=bone('metacarpal'+(j-1));
+    if(meta)meta.rotation.z=-s*.03*(j-2)*(isThumb?0:st.curl)+(st.spread?s*.055*(j-3)*st.spread:0);
+   }
+   for(let ph=1;ph<=3;ph++){
+    const q=bone('finger'+j+'-'+ph);
+    if(!q)continue;
+    const amount=curl*[0,.9,1.18,.82][ph];
+    if(isThumb){
+     const opp=(mode==='rifleGrip'||mode==='rifleForend'||mode==='knife')?1:.55;
+     q.rotation.set(-.7*amount*opp,s*amount*.42*opp,-s*amount*.5*opp,'ZXY');
+    }else{
+     q.rotation.set(-.34*amount,s*amount*.5,-s*amount*.78,'ZXY');
+    }
+   }
+  }
+ }
+}

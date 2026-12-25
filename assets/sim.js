@@ -457,6 +457,22 @@ function useBag(key,stayInGame=false){
  p[key]--;fx(1100,.51,.23);saveGame();if(!stayInGame&&controlMode==='panel')panel('health');return true
 }
 function quickBandage(){return useBag('bandage',true)}
+// v0.14: separate crouch and prone controls
+function setStance(n){
+ if(collides(p.x,p.z,p.y,[1.64,1.23,.65][n],.27,p.under)){say('Низкий потолок');return}
+ p.stance=n;p.aim=false;buttons()
+}
+function crouchToggle(){
+ if(!playing||p.out)return;
+ if(goneLegs(p)){p.stance=2;p.aim=false;buttons();say('Без ноги можно только ползти');return}
+ // From prone, crouch rises into a crouch; otherwise toggle stand <-> crouch
+ setStance(p.stance===1?0:1)
+}
+function proneToggle(){
+ if(!playing||p.out)return;
+ if(goneLegs(p)){p.stance=2;p.aim=false;buttons();say('Без ноги можно только ползти');return}
+ setStance(p.stance===2?0:2)
+}
 function stance(){
  if(!playing||p.out)return;
  if(goneLegs(p)){p.stance=2;p.aim=false;buttons();say('Без ноги можно только ползти');return}
