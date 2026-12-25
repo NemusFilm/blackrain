@@ -194,14 +194,17 @@ function person(hero,kind='soldier',isClone=false){
  const f={root,r,skin,head,hero,isFuse,isClone:!!isClone,baseGeo,gun,shadow,collar,kit,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1,sharedSuit:!!(hero&&isClone)};
  if(hero){buildArmature(f);if(!isClone&&typeof attachFluidOverlays==='function')attachFluidOverlays(f)}
  if(!isClone&&typeof buildInternalSkeleton==='function')buildInternalSkeleton(f);
+ if(isClone)root.traverse(o=>{if(o.isMesh)o.castShadow=false});
  return f
+}
+function prewarmCloneMaterials(){
+ if(!_cloneCleanSuitMat)_cloneCleanSuitMat=fleshMaterial(true);
 }
 function suitCondition(a,f){
  if(f.hero&&typeof updateFluidOverlays==='function')updateFluidOverlays(a,f);
- if(f.sharedSuit){
-  if((a.holes&&a.holes.length)||(a.burns>0)||(a.dirt>0.05)){
-   f.skin.material=fleshMaterial(true);f.sharedSuit=false;
-  }else return;
+ if(f.sharedSuit||f.isClone){
+  // Keep clones permanently on shared suit material to prevent WebGL shader/material churn!
+  return;
  }
  if(a.holes?.length&&!prefs.less&&!f.isFuse)streamLayer(a,f);
  const mat0=Array.isArray(f.skin.material)?f.skin.material[0]:f.skin.material;

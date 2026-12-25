@@ -201,8 +201,28 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 #pinboard{width:min(88vh,46vw);height:min(88vh,46vw);border:1px solid #ffffff24}
 #blackout{background:linear-gradient(transparent 73%,#040c1366);justify-content:end;padding-bottom:8vh;pointer-events:none}
 #skip{min-width:32rem;pointer-events:auto;justify-content:center}
-#hud.sighted>*{opacity:0!important}
-#hud.sighted>*:not(#aim):not(#fire):not(#ammo):not(#stick){pointer-events:none}
+/* v0.17: Keep aiming HUD visible & responsive + show crisp reticle */
+#reticle{
+ position:absolute;left:50%;top:50%;width:0;height:0;
+ pointer-events:none;z-index:6;opacity:0;transition:opacity .15s ease;
+}
+#hud.sighted #reticle{opacity:1!important;transition:none!important}
+#reticle b{
+ position:absolute;left:-.32rem;top:-.32rem;width:.64rem;height:.64rem;border-radius:50%;
+ background:#ffdf9e;box-shadow:0 0 4px #000,0 0 8px rgba(255,210,120,.65);
+}
+#reticle i{
+ position:absolute;background:#f0f8ff;box-shadow:0 0 3px #000;
+}
+#reticle i:nth-child(1){left:-.15rem;top:-3.3rem;width:.3rem;height:1.8rem}
+#reticle i:nth-child(2){left:-.15rem;top:1.5rem;width:.3rem;height:1.8rem}
+#reticle i:nth-child(3){top:-.15rem;left:-3.3rem;height:.3rem;width:1.8rem}
+#reticle i:nth-child(4){top:-.15rem;left:1.5rem;height:.3rem;width:1.8rem}
+#hud.sighted #aim,#hud.sighted #fire,#hud.sighted #ammo,#hud.sighted #stick,#hud.sighted #crouchBtn,#hud.sighted #proneBtn,#hud.sighted #cloneBtn,#hud.sighted #topBtns{opacity:.92!important;pointer-events:auto!important;transition:none!important}
+#hud.sighted #miniMap{pointer-events:none!important;opacity:.84!important;transition:none!important}
+#hud.sighted #aim{border-color:#ffca82;color:#ffca82;background:#3c2a10b8}
+/* v0.17: Suppress all enemy subtitles, hit-zone text, and popup notifications */
+#hud #note,#hud #sub,#hud #danger{display:none!important}
 #hud.down>*:not(#blackout):not(#topBtns){display:none}
 #links{gap:3rem;max-width:68vw;flex-wrap:wrap;row-gap:0}
 #photoTitle,#removeFace{color:#ffc18e!important}

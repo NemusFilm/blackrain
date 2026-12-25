@@ -6,6 +6,34 @@ const soil=new Uint8Array(bedW*bedH*4),soilMap=new T.DataTexture(soil,bedW,bedH)
 let pristine,steps=[],washers=[],ripples=[],suitMaterials=[],lastTrackReset=0;
 const stampPixels=new Uint8Array(12*12*4),stampMap=new T.DataTexture(stampPixels,12,12);
 const waterFx=new T.MeshBasicMaterial({color:0x9fb8c0,transparent:true,opacity:.68}),siltFx=new T.MeshBasicMaterial({color:0x514034});
+const ringFx=new T.MeshBasicMaterial({color:0xc6e4ed,transparent:true,opacity:.48,side:T.DoubleSide,depthWrite:false});
+const _dirtySoilTiles=new Map(),_stampPos=new T.Vector2();
+let _treadsDirty=false,_lastSoilFlush=0,_lastTreadFlush=0;
+function queueSoilTile(ix,iz){
+ if(ix<0||iz<0||ix+12>bedW||iz+12>bedH)return;
+ _dirtySoilTiles.set((iz<<12)|ix,[ix,iz]);
+}
+function flushSoilUpdates(force=false){
+ const t=performance.now();
+ if(_dirtySoilTiles.size&&(force||t-_lastSoilFlush>=90)){
+  _lastSoilFlush=t;
+  let budget=force?16:4;
+  for(const [key,coord] of _dirtySoilTiles){
+   _dirtySoilTiles.delete(key);
+   const ix=coord[0],iz=coord[1];
+   for(let j=0;j<12;j++){
+    const p0=4*((iz+j)*bedW+ix);
+    stampPixels.set(soil.subarray(p0,p0+48),j*48);
+   }
+   _stampPos.set(ix,iz);
+   renderer.copyTextureToTexture(_stampPos,stampMap,soilMap);
+   if(--budget<=0)break;
+  }
+ }
+ if(_treadsDirty&&(force||t-_lastTreadFlush>=100)){
+  _lastTreadFlush=t;_treadsDirty=false;updateTreads();
+ }
+}
 function makeSoil(){
  soilMap.minFilter=soilMap.magFilter=T.LinearFilter;
  for(let j=0;j<bedH;j++){
@@ -66,11 +94,11 @@ function pressSoil(track,upload=true){
     soil[k]=min(255,max(soil[k],orig+Math.round(rim*soft*30*pressure)))
    }
   }
-  if(upload)stampPixels.set(soil.subarray(p0,p0+48),j*48);
  }
- if(upload)renderer.copyTextureToTexture(new T.Vector2(ix,iz),stampMap,soilMap)
+ if(upload)queueSoilTile(ix,iz);
 }
 function restoreTracks(saved){
+ _dirtySoilTiles.clear();_treadsDirty=false;
  steps=saved||[];soil.set(pristine);restoreDents();
  for(let s of steps)pressSoil(s,false);
  soilMap.needsUpdate=true;updateTreads()
@@ -84,7 +112,8 @@ function footprint(a,angle,point=null){
  const k=atGround(x,z),depth=soil[k+1]-soil[k],soft=soil[k+3]/255,wetness=max(soil[k],soil[k+1])/255;
  if(wetness<.03)return;
  const track=[x,z,angle,belly?1:0,belly?.72:1,Math.floor(now),hero?1:0];
- if(!belly){pressSoil(track);steps.push(track);if(steps.length>10000)steps.shift();updateTreads()}
+ const nearHero=hero||dist(a,p)<=8;
+ if(!belly&&(!a.isClone||nearHero)){pressSoil(track);steps.push(track);if(steps.length>10000)steps.shift();_treadsDirty=true}
  if(typeof addPersistentFootprint==='function')addPersistentFootprint(x,levelAt(x,z,a.y||0,a.under||0),z,angle,belly,a.under||0);
  if(hero){
   p.dirt=clamp((p.dirt||0)+soft*wetness*(belly?.47:.105));
@@ -92,14 +121,13 @@ function footprint(a,angle,point=null){
   if(depth>5)p.wet=clamp(p.wet+(belly?11:1.7),0,100);
   if(depth>1)sound(rand()>.5?'splash1':'splash2',.13+.159*wetness,a,.87)
  }
- if(dist(a,p)>8)return;
+ if(!nearHero||effects.length>40)return;
  if(depth>0){
-  let mat=new T.MeshBasicMaterial({color:0xc6e4ed,transparent:true,opacity:.51,side:T.DoubleSide,depthWrite:false});
-  let circle=new T.Mesh(ringMesh,mat);
+  let circle=new T.Mesh(ringMesh,ringFx);
   circle.position.set(x,soil[k+1]*scaleY+.006,z);circle.rotation.x=-PI/2;circle.scale.setScalar(.04);city.add(circle);
-  effects.push({mesh:circle,t:.66,ring:true,fade:true})
+  effects.push({mesh:circle,t:.66,ring:true,fade:false})
  }
- if(wetness>.12)for(let i=0;i<(prefs.low?4:10);i++){
+ if(wetness>.12)for(let i=0;i<(prefs.low?3:6);i++){
   const splash=new T.Mesh(stone,depth>0?waterFx:siltFx);
   let t=ran(0,TAU),r=ran(.4,1.44);
   splash.position.set(x+.09*sin(t),wetness*.15,z+.09*cos(t));

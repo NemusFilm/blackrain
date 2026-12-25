@@ -185,12 +185,15 @@ function drawMiniMap(){
  c.beginPath();c.moveTo(0,-7.5);c.lineTo(5,5.5);c.lineTo(0,3);c.lineTo(-5,5.5);c.closePath();c.fill();c.stroke();
  c.restore();
 }
+let _lastMiniMapMs=0;
 function draw(){
- updateCoat();cameraTick();mudContact();scene=p.under?cellar:city;
+ updateCoat();cameraTick();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
+ scene=p.under?cellar:city;
  if(!p.under)animateWeather();flameTick();renderPuddles();
  renderer.render(scene,camera);
  if(hand.visible){renderer.autoClear=false;renderer.clearDepth();stage.position.copy(camera.position);stage.quaternion.copy(camera.quaternion);renderer.render(stage,camera);renderer.autoClear=true}
- if((frame%3)===0)drawMiniMap();
+ const nowMs=performance.now();
+ if(nowMs-_lastMiniMapMs>=100){_lastMiniMapMs=nowMs;drawMiniMap();}
  frame++;
 }
 function ui(){
@@ -198,7 +201,7 @@ function ui(){
  $('hud').classList.toggle('afraid',p.flee>0);
 
  const text=(k,v)=>{if($(k).textContent!==String(v))$(k).textContent=v};
- text('danger',p.flee>0?'ПАНИКА · ИТАН ИЩЕТ УКРЫТИЕ · '+Math.ceil(p.flee)+' с':warn||(p.panic>52?'ПАНИКА':p.cold>80?'ПЕРЕОХЛАЖДЕНИЕ':''));
+ text('danger','');text('note','');text('sub','');
  $('aim').classList.toggle('on',p.aim);
  $('hud').classList.toggle('quiet',!!p.out||(!p.striding&&p.time>awakeHud&&!p.aim));
  $('hurt').style.opacity=clamp(p.alert*1.8+(1-p.hp/100)*.38);
@@ -249,7 +252,7 @@ function loop(ms){
  dt=delta;
  draw();
  ui();
- checkpoint+=delta;if(checkpoint>4.5){checkpoint=0;saveGame()}
+ checkpoint+=delta;if(checkpoint>12){checkpoint=0;saveGame()}
  requestAnimationFrame(loop)
 }
 function resume(){
@@ -316,7 +319,15 @@ function play(){
  }
  loading=true;$('load').textContent='ЗАГРУЗКА КВАРТАЛА…';
  setTimeout(()=>{
-  try{setupWorld();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);draw();ui();loaded=true;loading=false;resume();if(!saveData)voice(0)}
+  try{setupWorld();if(typeof prewarmCloneMaterials==='function')prewarmCloneMaterials();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);
+   // Pre-warm shaders for imprints, puddle splashes/rings, and persistent impact pools so first step/shot has zero stall
+   if(typeof imprints!=='undefined'&&imprints&&imprints.count===0){imprints.count=1;mat4.makeScale(0,0,0);imprints.setMatrixAt(0,mat4);imprints.instanceMatrix.needsUpdate=true;}
+   const _warmMeshes=[new T.Mesh(ringMesh,ringFx),new T.Mesh(stone,waterFx),new T.Mesh(stone,siltFx)];
+   for(const wm of _warmMeshes){wm.scale.setScalar(.0001);city.add(wm);}
+   renderer.compile(city,camera);
+   for(const wm of _warmMeshes)wm.removeFromParent();
+   if(typeof imprints!=='undefined'&&imprints&&steps.length===0)imprints.count=0;
+   draw();ui();loaded=true;loading=false;resume();if(!saveData)voice(0)}
   catch(e){console.error(e);$('load').textContent='Ошибка 3D · '+e.message;loading=false}
  },40)
 }

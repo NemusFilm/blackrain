@@ -2,8 +2,9 @@ const keys={},stick={x:0,z:0};
 const woundsRU=['голова','грудь','живот','рука','нога'],dmgScale=[2.1,1.22,1,.62,.75];
 let notice=0,caption=0,voiceTimer=0,chatterTimer=0,reminder=0,seen=0,closeEnemy,pressed=false,target,guardTime=0,checkpoint=0,hitMark=0,warn='',call=0,sway=0,bloodTex,stepTime=0,aimDir=V(),compassAngle=0;
 let audio,wind,volume,noiseBuf,track,beat=0,nextStorm=8;
-const say=(text,t=2.5)=>{$('note').textContent=text;notice=t};
-const sub=(text,t=2.3)=>{$('sub').textContent=text;caption=t};
+// v0.17: Enemy subtitles, hit-zone text, and popup notifications disabled
+const say=()=>{};
+const sub=()=>{};
 function soundStart(){
  if(audio){audio.resume();return}
  if(!window.AudioContext)return;
@@ -41,7 +42,8 @@ function sound(name,gain=1,where=null,rate=1,delay=0,echo=false){
   filter.type='lowpass';filter.frequency.value=1850;tap.delayTime.value=p.under?.095:.164;
   reflection.gain.value=p.under?.44:.26;
   g.connect(tap).connect(filter).connect(reflection).connect(volume);
-  reflection.connect(tap)
+  reflection.connect(tap);
+  setTimeout(()=>{try{reflection.disconnect();tap.disconnect();filter.disconnect();g.disconnect();}catch(e){}},1600);
  }
  source.start(audio.currentTime+delay+d/345);return source
 }

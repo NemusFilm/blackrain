@@ -65,11 +65,11 @@ function flee(){
   say('Управление вернулось',1.9);voice(4,true)
  }
 }
-let skinMap,_faceGeoCache=null,_cloneFaceMat=null,_cloneFaceU=null;
+let skinMap,_faceGeoCache=null,_cloneFaceGeoCache=null,_cloneFaceMat=null,_cloneFaceU=null;
 function facialMesh(head,isClone=false){
- let geo=_faceGeoCache;
+ let geo=isClone?_cloneFaceGeoCache:_faceGeoCache;
  if(!geo){
- const points=[],uv=[],idx=[],slices=98,rows=102;
+ const points=[],uv=[],idx=[],slices=isClone?24:98,rows=isClone?24:102;
  const profile=[[-.114,.016,-.075],[-.107,.039,-.053],[-.085,.062,-.026],[-.052,.085,-.011],[-.018,.095,-.003],[.025,.095,.001],[.085,.092,.006],[.118,.061,.009],[.138,.01,.01]];
  for(let j=0;j<=rows;j++){
   let y=mix(-.114,.138,j/rows),hi=profile.findIndex(r=>r[0]>=y);
@@ -88,20 +88,26 @@ function facialMesh(head,isClone=false){
   }
  }
  geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
- // Three relative morph targets move the jaw, the inner eyebrows and the cheeks.
- geo.morphTargetsRelative=true;
- geo.morphAttributes.position=[0,1,2].map(n=>{
-  const out=[];
-  for(let i=0;i<points.length;i+=3){
-   let x=points[i],y=points[i+1],z=points[i+2];
-   const peak=(X,Y,W,H)=>Math.exp(-(((abs(x)-X)/W)**2+((y-Y)/H)**2))*clamp(-z*16);
-   let k=n===0?peak(0,-.097,.081,.037):n===1?peak(.022,.035,.024,.016):peak(.043,-.004,.025,.02);
-   out.push(0,k*[-.012,.006,.003][n],k*[.006,-.003,-.002][n])
-  }
-  return new T.Float32BufferAttribute(out,3)
- });
- scarAttribute(geo);
- _faceGeoCache=geo;
+ if(!isClone){
+  // Three relative morph targets move the jaw, the inner eyebrows and the cheeks.
+  geo.morphTargetsRelative=true;
+  geo.morphAttributes.position=[0,1,2].map(n=>{
+   const out=[];
+   for(let i=0;i<points.length;i+=3){
+    let x=points[i],y=points[i+1],z=points[i+2];
+    const peak=(X,Y,W,H)=>Math.exp(-(((abs(x)-X)/W)**2+((y-Y)/H)**2))*clamp(-z*16);
+    let k=n===0?peak(0,-.097,.081,.037):n===1?peak(.022,.035,.024,.016):peak(.043,-.004,.025,.02);
+    out.push(0,k*[-.012,.006,.003][n],k*[.006,-.003,-.002][n])
+   }
+   return new T.Float32BufferAttribute(out,3)
+  });
+  scarAttribute(geo);
+  _faceGeoCache=geo;
+ }else{
+  geo.setAttribute('clay',new T.Uint8BufferAttribute(new Uint8Array(points.length/3),1,true));
+  scarAttribute(geo);
+  _cloneFaceGeoCache=geo;
+ }
  }
  if(!skinMap){skinMap=loader.load('portrait.png');skinMap.colorSpace=T.SRGBColorSpace;skinMap.anisotropy=4}
  let skin,U;
@@ -172,13 +178,14 @@ function facialMesh(head,isClone=false){
  };
  if(isClone){_cloneFaceMat=skin;_cloneFaceU=U}
  }
- let mesh=new T.SkinnedMesh(geo,skin);head.add(mesh);head.userData.face={U,mesh};
+ let mesh=isClone?new T.Mesh(geo,skin):new T.SkinnedMesh(geo,skin);if(isClone)mesh.castShadow=false;head.add(mesh);head.userData.face={U,mesh};
  for(let s of [-1,1]){
   oval(head,0xb48778,s*.092,-.019,.003,.015,.029,.014);
   oval(head,0x86594f,s*.1,-.016,-.006,.006,.017,.008)
  }
 }
 function emote(a,f){
+ if(f.isClone||!f.head?.userData?.face?.mesh?.morphTargetInfluences)return;
  let {U,mesh}=f.head.userData.face,i=expression();
  U.bruises.value.fromArray(a.brush||[0,0,0]);
  const at=!prefs.less&&a.holes?.find(h=>h.uv);U.faceHit.value.set(...(at?.uv||[-1,-1]));

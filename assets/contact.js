@@ -1,6 +1,6 @@
 'use strict';
 // Persist surface coverage per vertex, independent of pose, camera, and visibility.
-let nextSurface=-1,nextRinse=0;
+let nextSurface=-1,nextRinse=0,_lowerSuitIdx=null;
 const patches=[],dents=new Map();
 const bytesAttr=n=>new T.Uint8BufferAttribute(new Uint8Array(n),1,true).setUsage(T.DynamicDrawUsage);
 function loadMud(data){
@@ -51,37 +51,61 @@ function restoreDents(){
 }
 function mudContact(){
  if(!patches.length||now<nextSurface)return;
- nextSurface=now+(p.out||p.stance===2?.092:.119);
+ const low=p.out||p.stance===2||player.rise||player.fold>.36;
+ nextSurface=now+(low?.16:.25);
  const outdoors=!p.under&&p.y<.2&&!p.captive&&!insideRoom(p.x,p.z);
  if(!outdoors)return;
  const rinse=now>nextRinse;
- if(rinse)nextRinse=now+1.6;
+ if(rinse)nextRinse=now+2.2;
+ if(!low&&!rinse&&(p.striding||0)<.05)return;
  player.root.updateMatrixWorld(true);
  const q=V(),G=mainSuit.attributes.position,mask=cutRegions(mainSuit,true);
- const low=p.out||p.stance===2||player.rise||player.fold>.36;
+ if(!_lowerSuitIdx){
+  const tmp=[];for(let i=0;i<G.count;i++)if(G.getY(i)<.38)tmp.push(i);
+  _lowerSuitIdx=new Uint32Array(tmp);
+ }
  const presses=new Map();
  for(const o of patches){
   const {m,type,attr,bone}=o;
   if(m===player.skin&&m.geometry.attributes.clay!==attr)m.geometry.setAttribute('clay',attr);
   if(bone&&!player.r[bone].visible)continue;
-  let changed=false;
+  // Never iterate 10,197 face vertices while standing/walking upright
+  if(type==='face'&&!low&&!rinse)continue;
   const lifted=bone&&player.r[bone].getWorldPosition(q).y>.32;
   if(lifted&&!rinse)continue;
-  for(let i=0;i<attr.count;i++){
-   let old=attr.array[i],v=rinse?max(0,old-3):old;
-   if(!lifted&&(type!=='suit'||(!(p.loss&mask[i])&&(low||G.getY(i)<.38)))){
+  let changed=false;
+  if(type==='suit'&&!low&&!rinse){
+   for(let idx=0;idx<_lowerSuitIdx.length;idx++){
+    const i=_lowerSuitIdx[idx];
+    if(p.loss&mask[i])continue;
+    let old=attr.array[i],v=old;
     m.getVertexPosition(i,q);q.applyMatrix4(m.matrixWorld);
     if(q.y<=.162){
      let k=atGround(q.x,q.z),depth=soil[k]*scaleY,soft=soil[k+3]/255;
-     // Water without suspended sediment cannot paint the suit.
      if(soft>.055&&depth>.003&&q.y<=depth+.005){
       const weight=clamp((depth+.005-q.y)*19+.28);
       v=max(v,Math.round(255*clamp(.44+.46*weight+.22*soft)));
-      if(low)presses.set(k,max(presses.get(k)||0,weight))
      }
     }
+    if(v!==old){attr.array[i]=v;changed=true}
    }
-   if(v!==old){attr.array[i]=v;changed=true}
+  }else{
+   const stride=type==='face'?4:1;
+   for(let i=0;i<attr.count;i+=stride){
+    let old=attr.array[i],v=rinse?max(0,old-3):old;
+    if(!lifted&&(type!=='suit'||(!(p.loss&mask[i])&&(low||G.getY(i)<.38)))){
+     m.getVertexPosition(i,q);q.applyMatrix4(m.matrixWorld);
+     if(q.y<=.162){
+      let k=atGround(q.x,q.z),depth=soil[k]*scaleY,soft=soil[k+3]/255;
+      if(soft>.055&&depth>.003&&q.y<=depth+.005){
+       const weight=clamp((depth+.005-q.y)*19+.28);
+       v=max(v,Math.round(255*clamp(.44+.46*weight+.22*soft)));
+       if(low)presses.set(k,max(presses.get(k)||0,weight))
+      }
+     }
+    }
+    if(v!==old){attr.array[i]=v;changed=true}
+   }
   }
   if(changed)attr.needsUpdate=true
  }
@@ -101,10 +125,7 @@ function compactMud(presses){
  }
  if(dents.size>3300)for(const key of dents.keys()){dents.delete(key);if(dents.size<=3000)break}
  for(let offset of tiles){
-  for(let j=0;j<12;j++){
-   let k=(offset+j*bedW)*4;stampPixels.set(soil.subarray(k,k+48),48*j)
-  }
-  renderer.copyTextureToTexture(new T.Vector2(offset%bedW,Math.floor(offset/bedW)),stampMap,soilMap)
+  queueSoilTile(offset%bedW,Math.floor(offset/bedW))
  }
 }
 // Follow a surface downhill in its current world pose, leaving a material-space stain.

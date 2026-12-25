@@ -14,7 +14,7 @@ function buildArmature(f){
  const sk=new T.Skeleton(bones);
  skin.bind(sk);if(!skin.geometry._normDone){skin.normalizeSkinWeights();skin.geometry._normDone=true}
  const face=head.userData.face.mesh;
- bindExpression(face,sk);
+ if(face&&face.isSkinnedMesh)bindExpression(face,sk);
  f.arm={sk,bones,angles:new Float32Array(3*bones.length),world:bones.map(()=>new T.Quaternion()),pos:bones.map(()=>V())}
 }
 // The custom portrait has a different topology from hm08. Fit bands of influence
@@ -57,6 +57,7 @@ function bindExpression(mesh,sk){
  mesh.bind(sk,mesh.matrixWorld.clone());if(!geo._normDone){mesh.normalizeSkinWeights();geo._normDone=true}mesh.frustumCulled=false
 }
 function animateFaceBones(a,f,mood){
+ if(f.isClone)return;
  const {bones,angles}=f.arm;
  const U=f.head.userData.face.U,M=U.mimic.value,E=U.emotion.value;
  angles.fill(0);

@@ -197,13 +197,30 @@ function renderPuddles(){
  road.position.x=Math.round(p.x*16)/16;road.position.z=Math.round(p.z*16)/16;
  wet.time.value=now;wet.useMirror.value=prefs.low?0:1;
  if(prefs.low)return;
+ if((frame%3)!==0)return;
  let rc=reflectCam;rc.copy(camera,false);rc.position.y=.09-rc.position.y;
  let look=camera.getWorldDirection(V());look.y*=-1;
  rc.up.set(0,-1,0).applyQuaternion(camera.quaternion);rc.up.y*=-1;
  rc.lookAt(rc.position.clone().add(look));rc.updateMatrixWorld();
  wet.matrix.value.multiplyMatrices(rc.projectionMatrix,rc.matrixWorldInverse);
  road.visible=false;rain.visible=false;
+ const hiddenClones=[];
+ if(typeof clones!=='undefined'){
+  for(let i=0;i<clones.length;i++){
+   const r=clones[i].model?.root;
+   if(r&&r.visible){r.visible=false;hiddenClones.push(r);}
+  }
+ }
+ const hiddenEnemies=[];
+ if(typeof enemy!=='undefined'){
+  for(let i=0;i<enemy.length;i++){
+   const e=enemy[i],r=e.model?.root;
+   if(r&&r.visible&&dist(e,p)>16){r.visible=false;hiddenEnemies.push(r);}
+  }
+ }
  renderer.setRenderTarget(reflection);renderer.render(city,rc);renderer.setRenderTarget(null);
+ for(let i=0;i<hiddenClones.length;i++)hiddenClones[i].visible=true;
+ for(let i=0;i<hiddenEnemies.length;i++)hiddenEnemies[i].visible=true;
  road.visible=true;rain.visible=true;
 }
 function makeRain(){
@@ -239,7 +256,7 @@ function resize(){
  if(road&&road.userData.low!==prefs.low){road.geometry.dispose();road.geometry=mudGrid(prefs.low);road.userData.low=prefs.low}
  const w=innerWidth,h=innerHeight;
  camera.aspect=w/h;camera.updateProjectionMatrix();
- renderer.setPixelRatio(min(devicePixelRatio,(prefs.low?850:1380)/w,(prefs.low?490:780)/h));
+ renderer.setPixelRatio(min(devicePixelRatio||1,1.5,(prefs.low?850:1380)/w,(prefs.low?490:780)/h));
  renderer.setSize(w,h,false);
 }
 function setupWorld(){

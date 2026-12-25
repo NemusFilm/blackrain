@@ -206,14 +206,93 @@ function contactOnMesh(a,A,B){
  }
  return best
 }
+const _fastZones=[
+ // [boneA, boneB, radius, region, bindY] — full-body coverage: head, chest, abdomen/groin/buttocks, arms, thighs/knees/shins
+ [4, 4, .145, 0, 1.56],
+ [2, 3, .195, 1, 1.24],
+ [0, 1, .190, 2, .94],
+ [0, 5, .140, 4, .76],
+ [5, 6, .115, 4, .58],
+ [6, 7, .095, 4, .28],
+ [0, 11, .140, 4, .76],
+ [11, 12, .115, 4, .58],
+ [12, 13, .095, 4, .28],
+ [8, 9, .092, 3, 1.20],
+ [9, 10, .080, 3, .98],
+ [14, 15, .092, 3, 1.20],
+ [15, 16, .080, 3, .98]
+];
+const _fP0=new T.Vector3(),_fP1=new T.Vector3(),_fAB=new T.Vector3(),_fSeg=new T.Vector3(),_fTmp=new T.Vector3(),_fClosest=new T.Vector3();
+function fastContactOnBody(a,A,B){
+ const f=a===p?player:a.model;
+ if(!f||!f.r)return null;
+ _fAB.subVectors(B,A);
+ const len=_fAB.length();
+ if(!len)return null;
+ const dx=a.x-A.x,dz=a.z-A.z,dirX=_fAB.x/len,dirY=_fAB.y/len,dirZ=_fAB.z/len;
+ // Quick 2D broadphase reject (0 allocations)
+ const proj=dx*dirX+dz*dirZ;
+ if(proj<-1.2||proj>len+1.2)return null;
+ const perpSq=(dx-dirX*proj)**2+(dz-dirZ*proj)**2;
+ if(perpSq>1.45)return null;
+ f.root.updateMatrixWorld(true);
+ let best=null,bestDist=len+1;
+ for(let zi=0;zi<_fastZones.length;zi++){
+  const z=_fastZones[zi],b0=z[0],b1=z[1],rad=z[2],region=z[3];
+  if(!f.r[b0]||!f.r[b0].visible)continue;
+  f.r[b0].getWorldPosition(_fP0);
+  if(b0===b1){
+   const vx=_fP0.x-A.x,vy=_fP0.y-A.y,vz=_fP0.z-A.z;
+   const t=clamp(vx*dirX+vy*dirY+vz*dirZ,0,len);
+   const cx=A.x+dirX*t,cy=A.y+dirY*t,cz=A.z+dirZ*t;
+   const d2=(cx-_fP0.x)**2+(cy-_fP0.y)**2+(cz-_fP0.z)**2;
+   if(d2<=rad*rad&&t<bestDist){
+    bestDist=t;
+    best={bone:b0,region,pt:new T.Vector3(cx,cy,cz),n:new T.Vector3(cx-_fP0.x,cy-_fP0.y,cz-_fP0.z).normalize(),bindY:z[4]};
+   }
+  }else{
+   if(!f.r[b1]||!f.r[b1].visible)continue;
+   f.r[b1].getWorldPosition(_fP1);
+   // Midpoint & endpoints fast capsule check
+   for(let s=0;s<=2;s++){
+    const u=s*.5;
+    const px=_fP0.x+(_fP1.x-_fP0.x)*u,py=_fP0.y+(_fP1.y-_fP0.y)*u,pz=_fP0.z+(_fP1.z-_fP0.z)*u;
+    const vx=px-A.x,vy=py-A.y,vz=pz-A.z;
+    const t=clamp(vx*dirX+vy*dirY+vz*dirZ,0,len);
+    const cx=A.x+dirX*t,cy=A.y+dirY*t,cz=A.z+dirZ*t;
+    const d2=(cx-px)**2+(cy-py)**2+(cz-pz)**2;
+    if(d2<=rad*rad&&t<bestDist){
+     bestDist=t;
+     best={bone:u<.5?b0:b1,region,pt:new T.Vector3(cx,cy,cz),n:new T.Vector3(cx-px,cy-py,cz-pz).normalize(),bindY:z[4]};
+    }
+   }
+  }
+ }
+ if(!best)return null;
+ const bone=best.bone,region=best.region,pt=best.pt;
+ const rb=rest[bone]||V(0,best.bindY,0);
+ const bParent=f.r[bone]||f.r[0];
+ const loc=bParent.worldToLocal(pt.clone());
+ const mark={x:rb.x+clamp(loc.x,-.18,.18),y:rb.y+clamp(loc.y,-.22,.22),z:rb.z+clamp(loc.z,-.16,.16),bone};
+ if(bone===4){
+  mark.headHit=true;
+  const hParent=f.isFuse?f.r[4]:f.head;
+  mark.face=hParent.worldToLocal(pt.clone()).toArray();
+  mark.faceN=[best.n.x,best.n.y,best.n.z];
+ }else if(f.isFuse){
+  mark.boneLocal=loc.toArray();
+ }
+ return {a,point:pt,distance:bestDist,region,mark};
+}
 function nearestBody(owner,A,B){
  let best;
  if(owner===p&&p.under)return;
  const cl=typeof clones!=='undefined'?clones:[];
  const list=(owner===p||owner?.isClone)?enemy:owner?[p,...cl]:[p,...enemy,...cl];
+ const useFast=!!(owner&&owner!==p);
  for(let a of list){
   if(a.under||a.captive||a.hp<=0&&!liveRig(a).rag)continue;
-  const result=contactOnMesh(a,A,B);
+  const result=useFast?fastContactOnBody(a,A,B):contactOnMesh(a,A,B);
   if(result&&(!best||result.distance<best.distance))best=result
  }
  return best
