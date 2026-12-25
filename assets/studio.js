@@ -73,17 +73,18 @@ function examineTarget(h){
  if(!h)return V(0,.84,0);
  if(h.edge){
   const cap=standIn.caps.find(c=>c.userData.region===h.edge);
-  if(cap)return cap.localToWorld(V().fromBufferAttribute(cap.geometry.attributes.position,2));
+  if(cap?.localToWorld&&cap.geometry?.attributes?.position)return cap.localToWorld(V().fromBufferAttribute(cap.geometry.attributes.position,2));
  }
- const obj=h.uv?standIn.head.userData.face.mesh:standIn.skin;
- if(h.ids&&h.weights){
+ const obj=h.uv?standIn.head?.userData?.face?.mesh:standIn.skin;
+ if(obj?.getVertexPosition&&obj.localToWorld&&h.ids&&h.weights){
   const v=V();
   for(let j=0;j<3;j++)v.addScaledVector(obj.getVertexPosition(h.ids[j],V()),h.weights[j]);
   return obj.localToWorld(v)
  }
  if(h.uv)return standIn.head.getWorldPosition(V());
- const b=h.bone??0;
- return standIn.r[b].localToWorld(V(h.x||0,h.y??rest[b].y,h.z||0).sub(rest[b]))
+ const b=clamp(h.bone??0,0,(standIn.r?.length||1)-1);
+ if(standIn.r?.[b]?.localToWorld&&rest?.[b])return standIn.r[b].localToWorld(V(h.x||0,h.y??rest[b].y,h.z||0).sub(rest[b]));
+ return V(0,.84,0)
 }
 function reviewUI(){
  $('inspectMode').classList.toggle('selected',injuryView);

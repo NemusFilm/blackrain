@@ -33,8 +33,31 @@ function saveGame(){
   saveData=null;saved=false;saved=false;return;
  }
  try{
-  localStorage.setItem(slot,JSON.stringify({p,mud:saveMud(),pose:savePose(player),bodies:enemy.map(a=>savePose(a.model)),tracks:steps.slice(-400),enemies:enemy.map(({model,...a})=>a),stains:marks.map(a=>a.v)}));saved=true
- }catch(e){saved=false}
+  const payload={
+   p,
+   mud:saveMud(),
+   pose:savePose(player),
+   bodies:enemy.map(a=>savePose(a.model)),
+   tracks:steps.slice(-400),
+   enemies:enemy.map(({model,...a})=>a),
+   stains:marks.slice(-120).map(a=>a.v),
+   clones:typeof saveClonesState==='function'?saveClonesState():[],
+   bloodPuddles:typeof saveBloodState==='function'?saveBloodState():[],
+   impacts:typeof saveImpactsState==='function'?saveImpactsState():null
+  };
+  localStorage.setItem(slot,JSON.stringify(payload));saved=true
+ }catch(e){
+  try{
+   // Compact fallback if storage quota is tight
+   localStorage.setItem(slot,JSON.stringify({
+    p,pose:savePose(player),bodies:enemy.map(a=>savePose(a.model)),
+    tracks:steps.slice(-200),enemies:enemy.map(({model,...a})=>a),
+    clones:typeof saveClonesState==='function'?saveClonesState():[],
+    bloodPuddles:typeof saveBloodState==='function'?saveBloodState():[],
+    impacts:typeof saveImpactsState==='function'?saveImpactsState():null
+   }));saved=true
+  }catch(e2){saved=false}
+ }
 }
 function buttons(){
  if(!p)return;
@@ -109,7 +132,8 @@ function cameraTick(){
   // v0.20: Anchor 1st-person & ADS camera directly to Ethan's animated head bone, cleanly forward of chest/collar!
   player.root.updateMatrixWorld(true);
   const hd=player.r[4].getWorldPosition(V());
-  camera.position.set(hd.x+sin(p.yaw)*0.155,hd.y+0.045,hd.z-cos(p.yaw)*0.155);
+  const fwdOff=p.pitch<-0.55?0.19:0.15;
+  camera.position.set(hd.x+sin(p.yaw)*fwdOff,hd.y+0.052,hd.z-cos(p.yaw)*fwdOff);
  }
  const wantNear=third?0.08:0.055;
  if(camera.fov!==fov||camera.near!==wantNear){camera.fov=fov;camera.near=wantNear;camera.updateProjectionMatrix()}
@@ -122,11 +146,10 @@ function cameraTick(){
  if(player.collar)player.collar.visible=third;
  if(player.skel?.parts){for(const k in player.skel.parts){if(!third)player.skel.parts[k].visible=false;}}
  if(player.interior){for(let m of player.interior)m.visible=third?(m.userData?.isHeadWound?showHead:true):false;}
- const armScale=(third||p.climb)?1:0.0001;
- for(const bi of [8,9,10,14,15,16])if(player.r[bi])player.r[bi].scale.setScalar(armScale);
- if(player.gun)player.gun.visible=third&&!p.lostGun;
- hand.visible=!third&&!p.climb;
- hand.userData.fists.visible=p.hands;
+ // v0.21: True single-body 1st-person view — NO separate viewmodel! Same 3rd-person arms, hands, weapon & controls.
+ for(const bi of [8,9,10,14,15,16])if(player.r[bi])player.r[bi].scale.setScalar(1);
+ if(player.gun)player.gun.visible=!p.lostGun&&!p.hands&&!p.out&&!p.climb;
+ hand.visible=false;
  injuredFirstPerson();
  for(let a of enemy){
   a.model.root.visible=!p.under&&dist(a,p)<72;
@@ -213,8 +236,9 @@ function ui(){
  $('ammo').classList.toggle('empty',!p.round&&!p.hands);
  syncBleed(p);
  const canUseHand=goneArms(p)!==3;
- $('aid').hidden=!!p.out||!canUseHand||(!p.bleed&&!p.press);
- text('aid',p.press?'ПРИЖАТИЕ · '+Math.ceil(p.press):p.bleedMinor>0?'ПРИЖАТЬ РАНУ':'ПРИЖАТЬ (НУЖЕН БИНТ)');
+ const showAid=!p.out&&canUseHand&&(p.press>0||p.bleedMinor>0||(p.bleedSerious>0&&!p.bandage));
+ $('aid').hidden=!showAid;
+ text('aid',p.press?'ПРИЖАТИЕ · '+Math.ceil(p.press):p.bleedMinor>0?'ПРИЖАТЬ РАНУ':'ПРИЖАТЬ РАНУ (НЕТ БИНТА)');
  const showBandage=!p.out&&canUseHand&&(p.bleedSerious>0||(p.bleed>0&&p.bandage>0));
  $('bandageBtn').hidden=!showBandage;
  $('bandageBtn').classList.toggle('empty',!p.bandage);
@@ -276,6 +300,7 @@ function resetWorldForNewGame(){
  if(typeof clearClones==='function')clearClones();
  // Clear persistent impacts (bullet holes, casings, blood, tracks, VFX)
  if(typeof clearPersistentImpacts==='function')clearPersistentImpacts();
+ if(typeof clearBloodState==='function')clearBloodState();
  // Clear dynamic world arrays
  for(let i=marks.length-1;i>=0;i--){if(marks[i].spot)marks[i].spot.removeFromParent()}
  marks.length=0;

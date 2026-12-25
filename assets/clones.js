@@ -141,7 +141,7 @@ function summonClone() {
   knownEnemies,
   flankSide,
   flankOffset: flankSide * (3.5 + flankRank * 1.8),
-  standoff: 14.5 + (seq % 5) * 2.1, // Cautious long standoff!
+  standoff: 11.0 + (seq % 5) * 1.8, // Cautious long standoff!
   path: [],
   replan: (seq % 6) * 0.08,
   targetUid: 0,
@@ -248,8 +248,9 @@ function tickClones() {
  for (let i = 0; i < enemy.length; i++) {
   const e = enemy[i];
   if (!e.dead && e.hp > 0) {
+   if (!e.uid) e.uid = p.nextUid++;
    living.push(e);
-   if (e.uid) livingByUid.set(e.uid, e);
+   livingByUid.set(e.uid, e);
   }
  }
 
@@ -270,7 +271,19 @@ function tickClones() {
  for (let i = 0; i < clones.length; i++) {
   const c = clones[i];
   if (c.dead || c.hp <= 0) continue;
-  if (!c.knownEnemies || c.knownEnemies.size === 0) {
+  if (!c.knownEnemies) c.knownEnemies = new Set();
+  c.scanTimer = (c.scanTimer || 0) - dt;
+  if (c.knownEnemies.size === 0 || c.scanTimer <= 0) {
+   c.scanTimer = ran(0.9, 1.8);
+   for (let ei = 0; ei < living.length; ei++) {
+    const e = living[ei];
+    const ed = dist(c, e);
+    if (ed < 95 || c.knownEnemies.size < 3 || e.alert > 0.2 || (ed < 46 && safe(c, e, 1.2))) {
+     c.knownEnemies.add(e.uid);
+    }
+   }
+  }
+  if (c.knownEnemies.size === 0) {
    c.targetUid = 0;
    c.mode = 'patrol';
    continue;
@@ -305,8 +318,10 @@ function tickClones() {
   const c = clones[i];
   if (c.dead || c.hp <= 0) {
    if (!c.dead) killClone(c);
+   if (typeof dirtTick === 'function') dirtTick(c);
    continue;
   }
+  if (typeof dirtTick === 'function') dirtTick(c);
 
   c.flinch = max(0, c.flinch - dt);
   c.kick = max(0, c.kick - dt * 4.6);
@@ -367,6 +382,8 @@ function tickClones() {
     c.press = 0;
     c.bandages--;
     c.bleed = 0; c.bleedMinor = 0; c.bleedSerious = 0;
+    for (const h of c.holes || []) h.bandaged = true;
+    if (typeof pickHealAnimProfile === 'function' && typeof attachBodyBandage === 'function' && c.model) { const pk = pickHealAnimProfile(c); attachBodyBandage(c, c.model, pk.zone.id, pk.severe); }
     c.hp = min(c.maxHp, c.hp + 26);
     c.injury = c.injury.map(v => max(0, v - 0.35));
     c.healCooldown = 3.5;
@@ -381,6 +398,7 @@ function tickClones() {
   if (needsHeal && !grenadeThreat && (threatDist > 8.5 || c.cowerTimer > 0.2 || !c.losCache)) {
    c.healing = 2.4;
    c.press = 1;
+   if (typeof startHealAnim === 'function' && c.model) startHealAnim(c, c.model);
    c.mode = 'heal';
    c.stance = goneLegs(c) ? 2 : 1;
    c.striding = 0;
@@ -398,7 +416,15 @@ function tickClones() {
    const away = atan2(c.x - grenadeThreat.x, -(c.z - grenadeThreat.z));
    moveX = sin(away); moveZ = -cos(away);
    wantRun = true;
-  } else if (activeThreat && (threatDist < 10.5 || c.hp < c.maxHp * 0.48 || c.panic > 55)) {
+  } else if (c.z > 46.5 && abs(c.x) > 1.8) {
+   // Exit Left-Center L-shaped Alley smoothly toward main street before flanking!
+   c.mode = 'hunt';
+   c.stance = goneLegs(c) ? 2 : 0;
+   const ex = 0, ez = 44.0;
+   const ed = max(0.1, hypot(ex - c.x, ez - c.z));
+   moveX = (ex - c.x) / ed; moveZ = (ez - c.z) / ed;
+   wantRun = true;
+  } else if (activeThreat && (threatDist < 5.5 || (c.hp < c.maxHp * 0.34 && c.bleed > 0) || c.panic > 82)) {
    // Cowardly retreat: enemies are too close or clone is hurt/panicking — fall back & crouch/prone!
    c.mode = 'flee';
    const away = atan2(c.x - activeThreat.x, -(c.z - activeThreat.z));
@@ -423,7 +449,7 @@ function tickClones() {
    }
    const hasLos = c.losCache;
 
-   if (hasLos && d <= 32 && c.flinch <= 0.15) {
+   if (hasLos && d <= 38 && c.flinch <= 0.15) {
     // Cautious crouched/prone opportunistic shooting from safe distance
     c.aim = !c.reload;
     c.stance = goneLegs(c) ? 2 : (c.hp < 34 || c.fear > 45 ? 2 : 1);
@@ -527,3 +553,100 @@ function tickClones() {
  }
 }
 window.tickClones = tickClones;
+
+function saveClonesState() {
+ return clones.map(c => ({
+  uid: c.uid, seq: c.seq,
+  x: +c.x.toFixed(2), y: +(c.y || 0).toFixed(2), z: +c.z.toFixed(2),
+  yaw: +(c.yaw || 0).toFixed(3), stance: c.stance || 0,
+  hp: +(c.hp || 0).toFixed(1), maxHp: c.maxHp || 50,
+  dead: !!c.dead, out: c.out ? 1 : 0,
+  bandages: c.bandages ?? 3,
+  fear: +(c.fear || 0).toFixed(1), panic: +(c.panic || 0).toFixed(1),
+  urine: c.urine || 0, diarrhea: c.diarrhea || 0,
+  mudLevel: +(c.mudLevel || 0).toFixed(2),
+  blood: +(c.blood || 0).toFixed(2),
+  bloodMl: c.bloodMl != null ? Math.round(c.bloodMl) : 4800,
+  bleed: +(c.bleed || 0).toFixed(2), bleedMinor: +(c.bleedMinor || 0).toFixed(2), bleedSerious: +(c.bleedSerious || 0).toFixed(2),
+  injury: c.injury || [0,0,0,0,0],
+  loss: c.loss || 0,
+  bandagedZones: c.bandagedZones || [],
+  holes: (c.holes || []).slice(0, 14).map(h => ({
+   x: +(h.x||0).toFixed(3), y: +(h.y||0).toFixed(3), z: +(h.z||0).toFixed(3),
+   r: +(h.r||0.035).toFixed(3), bone: h.bone ?? 2,
+   deep: !!h.deep, open: !!h.open, evisc: h.evisc || null,
+   headHit: !!h.headHit, face: h.face || null, faceN: h.faceN || null,
+   boneLocal: h.boneLocal || null, boneLocalN: h.boneLocalN || null,
+   edge: h.edge || null, clotted: !!h.clotted, bandaged: !!h.bandaged
+  })),
+  pose: (c.dead || c.hp <= 0) && c.model ? savePose(c.model) : null
+ }));
+}
+
+function restoreClonesState(savedList) {
+ if (!Array.isArray(savedList) || !savedList.length) return;
+ clearClones();
+ for (const sc of savedList) {
+  const model = person(true, 'soldier', true);
+  city.add(model.root);
+  const seq = sc.seq ?? _cloneSpawnSeq++;
+  if (seq >= _cloneSpawnSeq) _cloneSpawnSeq = seq + 1;
+  const knownEnemies = new Set();
+  for (let i = 0; i < enemy.length; i++) {
+   const e = enemy[i];
+   if (!e.dead && e.hp > 0) { if (!e.uid) e.uid = p.nextUid++; knownEnemies.add(e.uid); }
+  }
+  const flankSide = (seq % 2 ? 1 : -1);
+  const flankRank = Math.floor(seq / 2) % 4;
+  const c = {
+   isClone: true,
+   uid: sc.uid || p.nextUid++,
+   seq,
+   x: sc.x, y: sc.y || 0, z: sc.z,
+   vx: 0, vz: 0,
+   yaw: sc.yaw || 0, facing: sc.yaw || 0, pitch: 0,
+   under: 0, v: 0, step: 0, striding: 0,
+   running: false, strafe: 0, forward: 1,
+   hp: sc.hp, maxHp: sc.maxHp || 50, stamina: 100,
+   bandages: sc.bandages ?? 3, healing: 0, healCooldown: 0,
+   cold: 8, stress: 25, fear: sc.fear || 0, panic: sc.panic || 0, pain: 0, wet: 15,
+   dirt: sc.mudLevel || 0, mudLevel: sc.mudLevel || 0, smeared: 0, blood: sc.blood || 0,
+   bloodMl: sc.bloodMl ?? 4800, bloodMaxMl: 4800,
+   bleed: sc.bleed || 0, bleedMinor: sc.bleedMinor || 0, bleedSerious: sc.bleedSerious || 0,
+   urine: sc.urine || 0, diarrhea: sc.diarrhea || 0,
+   injury: sc.injury || [0,0,0,0,0],
+   loss: sc.loss || 0, bandagedZones: sc.bandagedZones || [], holes: sc.holes || [],
+   stance: sc.stance ?? 1, round: 1, reload: 0, trigger: 0,
+   aim: false, hands: false, knife: false,
+   swing: 0, duration: 0.72, contact: false, attack: 'stock',
+   dodge: 0, dodgeDir: 0, flinch: 0, kick: 0,
+   out: sc.out || 0, press: 0, dead: !!sc.dead,
+   cowerTimer: 0, stanceTimer: 0,
+   mode: sc.dead ? 'dead' : 'hunt',
+   knownEnemies,
+   flankSide, flankOffset: flankSide * (3.5 + flankRank * 1.8),
+   standoff: 11.0 + (seq % 5) * 1.8,
+   path: [], replan: 0, targetUid: 0,
+   losCache: false, losTimer: 0, scanTimer: 0.2,
+   patrolGoal: _pickPatrolGoal({ x: sc.x, z: sc.z }),
+   model
+  };
+  model.root.position.set(c.x, c.y, c.z);
+  if (c.mudLevel > 0.12 && typeof applyNpcMudTier === 'function') {
+   applyNpcMudTier(c, model, c.mudLevel > 0.72 ? 3 : c.mudLevel > 0.38 ? 2 : 1);
+  }
+  if (c.loss) applyLoss(model, c.loss);
+  if (c.holes?.length && typeof refreshDamage === 'function') refreshDamage(c, model);
+  if (c.bandagedZones?.length && typeof restoreBodyBandages === 'function') restoreBodyBandages(c, model);
+  if ((c.urine > 0 || c.diarrhea > 0) && typeof updateFluidOverlays === 'function') updateFluidOverlays(c, model);
+  if (c.dead || c.hp <= 0) {
+   c.dead = true; c.hp = 0; c.out = 1;
+   startRag(c, model);
+   if (sc.pose) loadPose(model, sc.pose, 0);
+  }
+  clones.push(c);
+ }
+ updateCloneButton();
+}
+window.saveClonesState = saveClonesState;
+window.restoreClonesState = restoreClonesState;

@@ -162,7 +162,7 @@ function bloodFlow(a,f){
   if(h.uv||h.face||h.y<0)continue;
   if(h.edge){
    const cap=f.caps?.find(m=>m.userData.region===h.edge);
-   if(cap){
+   if(cap?.localToWorld&&cap.geometry?.attributes?.position){
     const c=cap.localToWorld(V().fromBufferAttribute(cap.geometry.attributes.position,2));
     if(!tip)tip=c.clone();
     tips.push({pos:c,h,edge:true,len:0})

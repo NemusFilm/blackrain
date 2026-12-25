@@ -159,6 +159,77 @@ function fleshMaterial(hero){
  return mat
 }
 let _cloneCleanSuitMat=null,_heroCollarProto=null,_heroShoeProto=null;
+const _cloneMudMats=[null,null,null,null];
+const _soldierMudMats=[null,null,null,null];
+
+function _injectNpcMudShader(mat, cacheKey, mudLevel){
+ mat.userData.npcMud={value:mudLevel};
+ mat.customProgramCacheKey=()=>cacheKey;
+ const prevCompile=mat.onBeforeCompile;
+ mat.onBeforeCompile=shader=>{
+  if(prevCompile)prevCompile(shader);
+  shader.uniforms.npcMud=mat.userData.npcMud;
+  if(!shader.vertexShader.includes('varying vec3 npcMudPos;')){
+   shader.vertexShader='varying vec3 npcMudPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nnpcMudPos=position;');
+  }
+  shader.fragmentShader='varying vec3 npcMudPos;uniform float npcMud;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   if(npcMud>0.01){
+    float hLim=mix(0.46,1.52,clamp((npcMud-0.3)/0.7,0.0,1.0));
+    float hMask=1.0-smoothstep(hLim-0.28,hLim+0.12,npcMudPos.y);
+    vec2 mc=npcMudPos.xy*9.5+vec2(npcMudPos.z*5.3,npcMudPos.x*2.1);
+    float n1=fract(sin(dot(floor(mc),vec2(127.1,311.7)))*43758.5453);
+    float n2=fract(sin(dot(floor(mc*2.7),vec2(269.5,183.3)))*29143.17);
+    float blob=0.55*n1+0.45*n2;
+    float coatM=smoothstep(0.18,0.68,hMask*npcMud*1.35+blob*0.42-0.22)*hMask;
+    vec3 mudCol=vec3(0.088,0.056,0.032)*(0.55+0.9*blob)+0.35*reflectedLight.directSpecular;
+    outgoingLight=mix(outgoingLight,mudCol,clamp(coatM*0.88,0.0,0.9));
+   }
+   #include <opaque_fragment>`);
+ };
+ return mat;
+}
+
+function getCloneMudMat(tier){
+ const t=clamp(tier|0,0,3);
+ if(t===0){
+  if(!_cloneCleanSuitMat)_cloneCleanSuitMat=fleshMaterial(true);
+  return _cloneCleanSuitMat;
+ }
+ if(!_cloneMudMats[t]){
+  const m=fleshMaterial(true);
+  _injectNpcMudShader(m,'clone-mud-v21',[0,0.36,0.70,1.0][t]);
+  _cloneMudMats[t]=m;
+ }
+ return _cloneMudMats[t];
+}
+
+function getSoldierMudMats(tier){
+ const t=clamp(tier|0,0,3);
+ if(!_soldierMudMats[t]){
+  const mats=soldierMaterials();
+  if(t>0){
+   const lvl=[0,0.36,0.70,1.0][t];
+   const d=soldierRigData;
+   for(let i=0;i<mats.length;i++){
+    const gName=d.groups[i]?.name||('g'+i);
+    if(gName==='Eyewear')continue;
+    _injectNpcMudShader(mats[i],'fuse-mud-v21-'+gName,lvl);
+   }
+  }
+  _soldierMudMats[t]=mats;
+ }
+ return _soldierMudMats[t];
+}
+
+function applyNpcMudTier(a,f,tier){
+ if(!f||!f.skin)return;
+ const t=clamp(tier|0,0,3);
+ if(f._mudTier===t)return;
+ f._mudTier=t;
+ if(f.isClone)f.skin.material=getCloneMudMat(t);
+ else if(f.isFuse)f.skin.material=getSoldierMudMats(t);
+}
+window.applyNpcMudTier=applyNpcMudTier;
 function person(hero,kind='soldier',isClone=false){
  const root=new T.Group(),r=rest.map(c=>{let b=hero?new T.Object3D():new T.Bone();b.position.copy(c);root.add(b);return b});
  if(!skinGeo)skinGeo=makeSuit();
@@ -167,7 +238,7 @@ function person(hero,kind='soldier',isClone=false){
  if(isFuse&&!soldierGeo)soldierGeo=makeSoldierSuit();
  const baseGeo=hero?mainSuit:(isFuse?soldierGeo:skinGeo);
  let suitMat;
- if(isFuse)suitMat=soldierMaterials();
+ if(isFuse)suitMat=getSoldierMudMats(0);
  else if(hero&&isClone){if(!_cloneCleanSuitMat)_cloneCleanSuitMat=fleshMaterial(true);suitMat=_cloneCleanSuitMat;}
  else suitMat=fleshMaterial(hero);
  const skin=new T.SkinnedMesh(baseGeo,suitMat);skin.frustumCulled=false;root.add(skin);
@@ -377,15 +448,29 @@ function animate(a,f){
   let grip=V(s<0?-.023:.012,-.048,s<0?-.207:.074).applyQuaternion(gun.quaternion).add(gun.position);
   grip.y+=.018;
   if(!hero&&s<0&&load>0)grip.lerp(gun.position.clone().add(V(-.06,.094,-.054)),load);
-  if(guard)grip.copy(r[2].position).add(V(s*(.115+.052*prep),.13+.031*s+.03*prep-.036*recoilLag,-.183-(s===loneHand(a)?strike*.321-.12*prep:0)));
+  if(guard){
+   const fighting=strike>0.04||prep>0.04||!!a.knife;
+   if(fighting){
+    // Proper melee/knife guard: fists forward, elbows tucked, never drooping
+    grip.copy(r[2].position).add(V(s*(.155+.04*prep),.04+.03*s+.04*prep-.03*recoilLag,-.24-(s===loneHand(a)?strike*.34-.10*prep:0)));
+   }else{
+    // Natural relaxed human unarmed posture at sides/hips with subtle walk swing
+    grip.copy(r[0].position).add(V(s*(.22+.02*walk),-.04+.03*cos(phase)*walk,-.05-.13*s*sin(phase)*walk));
+   }
+  }
   if(hero&&!a.aim&&!a.reload&&!a.swing&&s<0){
    const wipe=f.sob*clamp(1.7*sin(now*1.65)-.59);
    grip.lerp(r[4].position.clone().add(V(-.06,.002,-.13)),wipe);
    if(a.sinceHit>.5)grip.lerp(r[1].position.clone().add(V(-.032,0,-.147)),clamp((a.sinceHit-.5)*.8))
   }
   if(f.treat>.01){
-   let point=r[a.lastRegion===2?1:2].position.clone().add(V(.032*s,-.02*s+.012*sin(now*5),-.152));
-   grip.lerp(point,f.treat)
+   // Press wound with right/dominant hand (or left if right missing); keep other arm natural
+   const activeSide=(goneArms(a)&2)?-1:1;
+   if(s===activeSide){
+    const wBone=a.lastRegion===0?4:(a.lastRegion===2?1:2);
+    const wOff=a.lastRegion===0?V(.055*s,-.015,-.105):V(.025*s,-.02+.01*sin(now*5),-.145);
+    grip.lerp(r[wBone].position.clone().add(wOff),f.treat);
+   }
   }
   if(vaulting>.01&&s<0)grip.lerp(r[2].position.clone().add(V(-.2,-.33,-.267)),vaulting);
   if(!hero&&a.throwTime>0&&s>0){
@@ -407,7 +492,8 @@ function animate(a,f){
   if(a.loss&&!dead)injuryGrip(a,s,r,grip,walk,flat,strike);
   if(a.examining)grip.copy(r[h].position).add(V(.239*s,-.435,-.058));
   bend(r,h,grip,V(s*.83,-1,.27));
-  const fingers=delta(grip,r[h+1].position).normalize().lerp(V(0,-.48,-.85),.67);
+  const armDir=delta(grip,r[h+1].position).normalize();
+  const fingers=guard?armDir.clone():armDir.clone().lerp(V(0,-.22,-.92),.38).normalize();
   if(hero&&!guard&&load>0){
    const target=(s>0?V(-.114,.061,-.085):V(-.063,.068,-.088)).applyQuaternion(gun.quaternion).normalize();
    fingers.lerp(target,load*.89)
@@ -415,6 +501,7 @@ function animate(a,f){
   r[h+2].quaternion.copy(poseDir(V(.43*s,-.68,-.81),fingers));
  }
 
+ if(!dead&&typeof applyHealAnimPose==='function')applyHealAnimPose(a,f,r);
  if(a.climb&&a.climb.phase==='climb'){
   // v0.20: Upright rung-locked ladder climb with follow() bone hierarchy & natural pelvis weight transfer
   const RUNG=0.295;

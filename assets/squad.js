@@ -14,17 +14,50 @@ function contact(a,q,duration,certainty){
   if(certainty)a.fixAt=now
  }
 }
-function inform(a){
- if(now<a.radioAt)return;
- a.radioAt=now+3.45;
- let listeners=0;
- for(const b of enemy){
-  if(b===a||b.dead||b.see||dist(a,b)>19||b.alert>6)continue;
-  if(dist(a,b)>10&&trace(facePoint(a),facePoint(b))<.998)continue;
-  b.report=now;contact(b,{x:a.lastX,z:a.lastZ,y:a.lastY},6.6,false);
-  b.watch=max(b.watch,.32);b.replan=0;listeners++
+function raiseSquadAlarm(a,threat,depth=0){
+ if(!a||a.dead||a.hp<=0)return;
+ const q=threat?{x:threat.x,y:threat.y||0,z:threat.z}:{x:a.lastX,y:a.lastY||0,z:a.lastZ};
+ a.alarmed=true;
+ contact(a,q,58,true);
+ a.watch=1;a.pause=0;a.hold=0;a.replan=0;
+ const isGunner=a.kind==='sniper'||a.kind==='mg';
+ if(!isGunner){
+  // Immediately break off exposed spot into hard cover / flanking!
+  a.role=rand()<.62?'cover':'flank';
+  a.path=[];
+  a.stance=a.hp<55?2:1;
+  a.stanceUntil=now+ran(1.2,2.2);
+  if(typeof tacticalSpot==='function')tacticalSpot(a,q,a.role);
  }
- if(listeners&&dist(p,a)<22&&chatterTimer<2){sub('Патруль  /  Вижу его! Прикройте!');chatterTimer=3}
+ // Broadcast squad/sector alarm ("шухер") to allies within 48m (no LOS required) with chain propagation
+ if(now>=(a.radioAt||-99)){
+  a.radioAt=now+2.6;
+  let listeners=0;
+  for(const b of enemy){
+   if(b===a||b.dead||b.hp<=0)continue;
+   const bd=dist(a,b);
+   if(bd>48)continue;
+   if(b.alert<38){
+    b.report=now;
+    b.alarmed=true;
+    contact(b,q,46,false);
+    b.watch=max(b.watch,.78);
+    b.pause=0;b.hold=0;b.replan=0;
+    if(b.kind!=='sniper'&&b.kind!=='mg'){
+     b.role=(listeners%2===0)?'flank':'cover';
+     b.path=[];
+     if(typeof tacticalSpot==='function')tacticalSpot(b,q,b.role);
+    }
+    listeners++;
+    if(depth<1&&bd>18)raiseSquadAlarm(b,q,depth+1);
+   }
+  }
+  if(listeners&&dist(p,a)<36&&chatterTimer<2){sub('Патруль  /  Шухер! По нам стреляют — все в укрытие и в обход!');chatterTimer=3.5}
+ }
+}
+window.raiseSquadAlarm=raiseSquadAlarm;
+function inform(a){
+ raiseSquadAlarm(a,{x:a.lastX,y:a.lastY||0,z:a.lastZ},0);
 }
 function _targetEye(t){
  return t===p?eye():facePoint(t,t.stance===2?.39:1.48);
@@ -46,7 +79,7 @@ function perceive(a,d,sn,mg,tgt=p){
  const isP=tgt===p;
  const quiet=(isP&&(p.under||p.out||p.guard>0))||(!isP&&(tgt.dead||tgt.hp<=0))||(a.hold>now&&a.alert>0);
  const rel=abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-a.yaw));
- const range=(sn?49:mg?35:28)*[1,.76,.44][tgt.stance||0]*(insideRoom(tgt.x,tgt.z)?.82:1);
+ const range=(sn?58:mg?44:(a.alarmed||a.alert>0?52:30))*[1,.80,.52][tgt.stance||0]*(insideRoom(tgt.x,tgt.z)?.85:1);
  const tEye=_targetEye(tgt);
  if(a.check<=0){
   a.check=.087+rand()*.064;
@@ -64,7 +97,7 @@ function perceive(a,d,sn,mg,tgt=p){
   a.exposed+=dt;
   if(a.watch>=.92&&a.notice>.78)inform(a)
  }else{
-  a.notice=0;a.watch=max(0,a.watch-dt*.24);a.alert=max(0,a.alert-dt);
+  a.notice=0;a.watch=max(0,a.watch-dt*(a.alarmed?.06:.24));a.alert=max(0,a.alert-dt*(a.alarmed?.45:1));
   a.exposed=max(0,a.exposed-dt*1.6)
  }
  if(isP&&!quiet)seen=max(seen,a.watch);

@@ -61,7 +61,7 @@ function recoverBody(){
  p.loss=p.lastLoss=p.trauma=p.burns=p.burn=p.heat=p.pierced=p.shots=0;
  p.brush=[0,0,0];p.injury=[0,0,0,0,0];if(typeof resetAnatomyState==='function')resetAnatomyState(p);else p.limbHits={};p.holes=[];if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}
  p.bleed=p.bleedMinor=p.bleedSerious=p.urine=p.diarrhea=p.blood=p.pain=p.flinch=p.sinceHit=p.alert=p.press=p.panic=p.flee=0;
- p.hp=100;p.guard=max(p.guard,2);p.cooldown=max(8,p.cooldown);
+ p.hp=100;p.bloodMl=p.bloodMaxMl||4800;p._healAnim=null;if(typeof clearBodyBandages==='function')clearBodyBandages(p,player);p._bloodDepletedLogged=false;p.guard=max(p.guard,2);p.cooldown=max(8,p.cooldown);
  if(p.returnRifle&&!p.lostGun){p.hands=false;p.knife=false}
  p.returnRifle=false;p.attack='';p.swing=p.dodge=0;player.drip=0;
  player.covered=null;applyLoss(player,0);prepareStep(p,player);buttons();ui();saveGame();

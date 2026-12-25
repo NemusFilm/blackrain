@@ -79,7 +79,7 @@ function flameTick(){
   if((f.life-=dt)<=0||a&&(!a.burn||a.dead)){
    for(let o of [m,sparks,halo]){o.removeFromParent();o.material.dispose()}sparks.geometry.dispose();fires.splice(j,1);continue
   }
-  if(a){let q=(a===p?player:a.model).rag?.n[2]||(a===p?player:a.model).r[2].localToWorld(V(.091,0,.137));f.x=q.x;f.y=q.y-.21;f.z=q.z;m.position.set(q.x,q.y+.24,q.z);halo.position.copy(q);sparks.position.copy(q)}
+  if(a){const _af=a===p?player:a.model;let q=_af?.rag?.n?.[2]||(_af?.r?.[2]?.localToWorld?_af.r[2].localToWorld(V(.091,0,.137)):V(a.x||0,(a.y||0)+1,a.z||0));f.x=q.x;f.y=q.y-.21;f.z=q.z;m.position.set(q.x,q.y+.24,q.z);halo.position.copy(q);sparks.position.copy(q)}
   let d=dist(f,p),u=now+phase;
   m.visible=halo.visible=sparks.visible=!p.under&&d<(prefs.low?22:47)&&(!a||a!==p||player.root.visible);
   if(!m.visible)continue;

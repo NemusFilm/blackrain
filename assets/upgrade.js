@@ -368,8 +368,9 @@ function nearestBody(owner,A,B){
  let best;
  const ownerU=owner?owner.under||0:0;
  const cl=typeof clones!=='undefined'?clones:[];
- const deadCl=cl.filter(c=>c.dead||c.hp<=0);
- const list=(owner===p)?[...enemy,...deadCl]:(owner?.isClone)?enemy:owner?[p,...cl]:[p,...enemy,...cl];
+ // v0.21: Full Friendly Fire (Ethan <-> Clones <-> Enemies; everyone can hit anyone except themselves)
+ const allActors=[p,...enemy,...cl];
+ const list=owner?allActors.filter(a=>a!==owner):allActors;
  for(let a of list){
   if((a.under||0)!==ownerU||a.captive)continue;
   const f=liveRig(a);if(!f||!f.root)continue;

@@ -324,7 +324,7 @@ function throwCase(){
  const model=placeAmmo(u?cellar:city,'case',hand.visible?2.16:1.75);
  const rail=gun.userData.mechanism.rail;
  rail.getWorldQuaternion(model.quaternion);
- rail.localToWorld(model.position.set(0,.009,.006));
+ if(rail?.localToWorld)rail.localToWorld(model.position.set(0,.009,.006));
  // Start clear of the receiver. Movement and the orientation of the weapon carry over.
  const velocity=V(1.02,1.46,.13).applyQuaternion(model.quaternion);
  velocity.y=max(1.06,velocity.y);
@@ -365,7 +365,7 @@ function flyCase(c,h){
 }
 function launchProjectile(aimPoint,dir){
  const u=p.under||0,world=u?cellar:city;
- const gun=activeRifle(),start=gun.localToWorld(V(0,.039,-.855));
+ const gun=activeRifle(),start=gun?.localToWorld?gun.localToWorld(V(0,.039,-.855)):V(p.x||0,(p.y||0)+1.3,p.z||0);
  const eyePt=eye(),wall=trace(eyePt,start,u);
  if(start.distanceTo(eyePt)>2.1||delta(aimPoint,start).dot(dir)<=0)start.copy(eyePt);
  else if(wall<1)start.lerpVectors(eyePt,start,max(0,wall-.025));

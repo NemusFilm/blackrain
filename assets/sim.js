@@ -135,10 +135,18 @@ function startSim(save){
  city.add(player.root);
  applyLoss(player,p.loss);
  if(p.out&&!p.captive){p.out=1;startRag(p,player);loadPose(player,save?.pose,p.under)}
- for(let [i,a] of enemy.entries())if(a.dead){
-  if(a.trauma&&!a.loss)a.loss=a.lost===3?1:8;
-  applyLoss(a.model,a.loss);startRag(a,a.model);loadPose(a.model,save?.bodies?.[i],0)
+ for(let [i,a] of enemy.entries()){
+  if(a.mudLevel>0.12&&typeof applyNpcMudTier==='function')applyNpcMudTier(a,a.model,a.mudLevel>0.72?3:a.mudLevel>0.38?2:1);
+  if(a.holes?.length&&typeof refreshDamage==='function')refreshDamage(a,a.model);
+  if(a.dead){
+   if(a.trauma&&!a.loss)a.loss=a.lost===3?1:8;
+   applyLoss(a.model,a.loss);startRag(a,a.model);loadPose(a.model,save?.bodies?.[i],0)
+  }
  }
+ if(save?.clones&&typeof restoreClonesState==='function')restoreClonesState(save.clones);
+ if(save?.bloodPuddles&&typeof restoreBloodState==='function')restoreBloodState(save.bloodPuddles);
+ if(save?.impacts&&typeof restoreImpactsState==='function')restoreImpactsState(save.impacts);
+ if(p.bandagedZones?.length&&typeof restoreBodyBandages==='function')restoreBodyBandages(p,player);
  if(!save)reminder=6;scenarioStart();loadMud(save?.mud);
 }
 function updateItems(){
@@ -150,7 +158,7 @@ function updateItems(){
 function spawn(kind,x,z,y,state){
  let a={x,z,y,kind,hp:kind==='mg'?105:82,injury:[0,0,0,0,0],step:0,striding:0,yaw:kind==='soldier'?ran(-PI,PI):PI,wait:ran(.5,2),pause:ran(0,4),watch:0,alert:0,lastX:x,lastZ:z,see:0,burst:0,fire:ran(1.2,3),grenade:ran(6,14),swing:0,wind:0,chain:0,flinch:0,close:false,bleed:0,reload:0,action:0,life:0,scan:0,check:0,path:[],nav:0};
  if(state)Object.assign(a,state);
- kit(a);a.model=person(false,kind);city.add(a.model.root);enemy.push(a);return a
+ if(!a.uid&&p)a.uid=p.nextUid++;kit(a);a.model=person(false,kind);city.add(a.model.root);enemy.push(a);return a
 }
 function collides(x,z,y,h,r=.28,floor=0){
  if(floor===1){if(abs(x)>25.5||z>42.0||z<-176.0)return true;}
@@ -216,7 +224,7 @@ function facePoint(a,y=1.54){return V(a.x,a.y+(a.sole||0)+y,a.z)}
 function safe(a,b,y=1){return trace(facePoint(a,y),facePoint(b,y),a.under||0)>.996}
 function bang(x,z,r){
  if(p.under)return;
- for(let a of enemy)if(a.hp>0&&hypot(a.x-x,a.z-z)<r){contact(a,{x,z,y:p.y},6,false);a.replan=0;a.watch=max(a.watch,.31)}
+ const rr=max(r,46);for(let a of enemy)if(a.hp>0&&hypot(a.x-x,a.z-z)<rr){contact(a,{x,z,y:p.y},34,false);a.replan=0;a.watch=max(a.watch,.62);if(hypot(a.x-x,a.z-z)<26&&typeof raiseSquadAlarm==='function')raiseSquadAlarm(a,{x,z,y:p.y},0)}
 }
 function spark(A,B,blast=false){
  let m=sprite(city,A.x,A.y,A.z,blast?9:1.5,0xff913e);
@@ -266,7 +274,7 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  if(!me&&!isCl&&bloody&&(!attacker||attacker===p||attacker.isClone)){
   const armorZ=enemyArmorZone(a,i,mark);
   if(armorZ){
-   a.flinch=.18;a.watch=1;contact(a,attacker||p,8,true);a.replan=0;
+   a.flinch=.18;a.watch=1;if(typeof raiseSquadAlarm==='function')raiseSquadAlarm(a,attacker||p,0);else contact(a,attacker||p,55,true);a.replan=0;
    const pt=mark?._worldPt?V(...mark._worldPt):facePoint(a,armorZ==='helmet'?1.58:armorZ==='vest'?1.24:.48);
    const nrm=mark?._worldN?V(...mark._worldN):V(-sin(a.yaw),0.15,cos(a.yaw)).normalize();
    if(typeof spawnMaterialImpact==='function')spawnMaterialImpact(pt,nrm,'metal',a.under||0,false,true);
@@ -281,7 +289,7 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  sound('hit'+Math.floor(Math.random()*3),me?.51:.41/max(1,dist(a,p)*.33),a,.87);
  if(bloody)sound('wet'+Math.floor(Math.random()*3),me?.24:.35/max(1,dist(a,p)*.4),a,.96,.04);
  a.injury[i]=min(1,a.injury[i]+dmg/78);a.hp=max(0,a.hp-dmg);
- a.lastRegion=i;a.flinch=.42;
+ a.lastRegion=i;a.flinch=.42;if(!me&&!isCl&&typeof raiseSquadAlarm==='function')raiseSquadAlarm(a,attacker||p,0);
  if(bloody&&(me||dist(p,a)<2.22))p.blood=clamp((p.blood||0)+(me?.0065:.003)*dmg);
  if(bloody){
   if(mark&&(power>=20||i===1||i===2)){
@@ -378,7 +386,7 @@ function melee(){
 function connect(){
  let best=p.hands?1.65:2.05,foe=null;
  const cl=typeof clones!=='undefined'?clones:[];
- const cands=p.under?[]:[...enemy,...cl.filter(c=>c.dead||c.hp<=0)];
+ const cands=p.under?[]:[...enemy,...cl];
  for(let a of cands){
   const dead=a.hp<=0||a.dead;
   let ax=a.x,az=a.z,ay=a.y;
@@ -547,8 +555,10 @@ function useBag(key,stayInGame=false){
   if(p.hp>=100&&!p.bleed&&!p.bleedSerious&&!p.bleedMinor)return false;
   const hadSerious=p.bleedSerious>0;
   p.bleedSerious=0;p.bleedMinor=0;syncBleed(p);p.press=0;
+  for(const h of p.holes||[])h.bandaged=true;
   p.hp=min(100,p.hp+24);p.pain*=.5;
   p.bandage--;fx(1100,.51,.23);
+  if(typeof startHealAnim==='function')startHealAnim(p,player);
   say(hadSerious?'Серьёзная рана перевязана · кровь остановлена':'Рана перевязана',2.2);
   saveGame();if(!stayInGame&&controlMode==='panel')panel('health');return true
  }
@@ -789,9 +799,10 @@ function tick(){
  if(nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
  if(pair)advancePair();else if(!p.out)tickPlayer();scenarioTick();
  for(let i=enemy.length-1;i>=0;i--){
-  let a=enemy[i];npc(a);if(!a.dead){dirtTick(a);advanceGait(a,a.model,dt)}
+  let a=enemy[i];npc(a);dirtTick(a);if(!a.dead){advanceGait(a,a.model,dt)}
  }
  if(typeof tickClones==='function')tickClones();
+ if(typeof tickHealAnims==='function')tickHealAnims();
  tickDoors();
  dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])])dangerous(a);grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
  p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}

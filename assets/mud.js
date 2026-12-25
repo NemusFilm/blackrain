@@ -104,17 +104,35 @@ function restoreTracks(saved){
  soilMap.needsUpdate=true;updateTreads()
 }
 function footprint(a,angle,point=null){
- const hero=a===p,belly=hero&&p.stance===2,offset=belly?0:(a.leftFoot?-.101:.101);
+ const hero=a===p,belly=(a.stance===2),isRight=!a.leftFoot,offset=belly?0:(a.leftFoot?-.101:.101);
  let x=a.x+cos(angle)*offset,z=a.z+sin(angle)*offset;
  if(point){x=point.x;z=point.z}
  a.leftFoot=!a.leftFoot;if(!hero||belly)foot(a);
- if(a.y>.04||a.under||insideRoom(x,z))return;
+ const u=a.under||0,barefoot=hero||!!a.isClone;
+ const fy=levelAt(x,z,a.y||0,u);
+ // v0.21: Bloody footsteps (works both outdoors & indoors!)
+ if(!belly&&typeof queryBloodPuddle==='function'){
+  const pd=queryBloodPuddle(x,z,a.y||0,u);
+  if(pd&&pd.wetness>0.12){
+   if(isRight)a.bloodyStepsR=5;else a.bloodyStepsL=5;
+   a.bloodyFootWet=pd.wetness;
+  }else{
+   const rem=isRight?(a.bloodyStepsR||0):(a.bloodyStepsL||0);
+   if(rem>0){
+    const strength=clamp((rem/5)*(a.bloodyFootWet||0.85),0.22,0.95);
+    if(typeof addBloodyFootprint==='function')addBloodyFootprint(x,fy,z,angle,u,barefoot,isRight,strength);
+    if(typeof _bloodMetrics!=='undefined')_bloodMetrics.bloodyFootsteps++;
+    if(isRight)a.bloodyStepsR=rem-1;else a.bloodyStepsL=rem-1;
+   }
+  }
+ }
+ if(a.y>.08||u||insideRoom(x,z))return;
  const k=atGround(x,z),depth=soil[k+1]-soil[k],soft=soil[k+3]/255,wetness=max(soil[k],soil[k+1])/255;
  if(wetness<.03)return;
- const track=[x,z,angle,belly?1:0,belly?.72:1,Math.floor(now),hero?1:0];
- const nearHero=hero||dist(a,p)<=8;
+ const track=[x,z,angle,belly?1:0,belly?.72:1,Math.floor(now),barefoot?1:0];
+ const nearHero=hero||dist(a,p)<=14;
  if(!belly&&(!a.isClone||nearHero)){pressSoil(track);steps.push(track);if(steps.length>10000)steps.shift();_treadsDirty=true}
- if(typeof addPersistentFootprint==='function')addPersistentFootprint(x,levelAt(x,z,a.y||0,a.under||0),z,angle,belly,a.under||0,hero||!!a.isClone,!a.leftFoot);
+ if(typeof addPersistentFootprint==='function')addPersistentFootprint(x,fy,z,angle,belly,u,barefoot,isRight);
  if(hero){
   p.dirt=clamp((p.dirt||0)+soft*wetness*(belly?.47:.105));
   if(belly)p.smeared=clamp((p.smeared||0)+.14+soft*.18);
@@ -137,15 +155,48 @@ function footprint(a,angle,point=null){
 }
 const ringMesh=new T.RingGeometry(.948,1,32);
 function dirtTick(a){
- if(a.under||a.y>.15||a.hp<=0){a.sole=0;a.stepX=a.x;a.stepZ=a.z;return}
- const k=atGround(a.x,a.z);
- a.sole=mix(a.sole||0,soil[k]*scaleY*(.58-.47*soil[k+3]/255),min(1,dt*12));
- if(a.kind||a===p&&p.stance!==2){a.stepX=a.x;a.stepZ=a.z;return}
+ if(!a)return;
+ const f=a===p?player:a.model;
+ const outdoors=!a.under&&(a.y||0)<.2&&!insideRoom(a.x,a.z);
+ // v0.21: Dead NPCs lying in mud also get covered in mud!
+ if(a.hp<=0||a.dead){
+  a.sole=0;a.stepX=a.x;a.stepZ=a.z;
+  if(a!==p&&outdoors&&f){
+   const k=atGround(a.x,a.z),wet=max(soil[k],soil[k+1])/255;
+   if(wet>.04){
+    a.mudLevel=clamp((a.mudLevel||0)+dt*0.55*wet,0,1);
+    const tier=a.mudLevel>0.72?3:a.mudLevel>0.38?2:a.mudLevel>0.12?1:0;
+    if(typeof applyNpcMudTier==='function')applyNpcMudTier(a,f,tier);
+   }
+  }
+  return;
+ }
+ if(outdoors){
+  const k=atGround(a.x,a.z);
+  const wet=max(soil[k],soil[k+1])/255,soft=soil[k+3]/255;
+  a.sole=mix(a.sole||0,soil[k]*scaleY*(.58-.47*soft),min(1,dt*12));
+  // v0.21: All NPCs (Fuse soldiers & Ethan clones) visibly get dirty in mud!
+  if(a!==p&&f&&wet>.035){
+   const moving=(a.striding||0)>0.06||hypot(a.vx||0,a.vz||0)>0.15;
+   const rate=a.stance===2?0.34:a.stance===1?0.18:(moving?0.095:0.015);
+   const cap=a.stance===2?1.0:a.stance===1?0.74:0.42;
+   if((a.mudLevel||0)<cap){
+    a.mudLevel=min(cap,(a.mudLevel||0)+dt*rate*(0.4+wet*0.9+soft*0.4));
+    a.dirt=a.mudLevel;
+   }
+   const tier=a.mudLevel>0.72?3:a.mudLevel>0.38?2:a.mudLevel>0.12?1:0;
+   if(typeof applyNpcMudTier==='function')applyNpcMudTier(a,f,tier);
+  }
+ }else{
+  a.sole=0;
+ }
+ // Ethan upright uses stride.js for footstep timing; Ethan prone + ALL soldiers + ALL clones emit footsteps here!
+ if(a===p&&p.stance!==2){a.stepX=a.x;a.stepZ=a.z;return}
  if(a.stepX===undefined){a.stepX=a.x;a.stepZ=a.z}
  let dx=a.x-a.stepX,dz=a.z-a.stepZ,d=hypot(dx,dz);
- if(d>1.4){a.stepX=a.x;a.stepZ=a.z;return}
- if(d>=(a.stance===2?.24:a.stance===1?.42:.592)){
-  if(a===p||dist(a,p)<16)footprint(a,atan2(dx,-dz));
+ if(d>1.6){a.stepX=a.x;a.stepZ=a.z;return}
+ if(d>=(a.stance===2?.26:a.stance===1?.44:.58)){
+  if(a===p||dist(a,p)<28)footprint(a,atan2(dx,-dz));
   a.stepX=a.x;a.stepZ=a.z
  }
 }
@@ -247,7 +298,7 @@ function updateTreads(){
  let n=0;
  for(let i=steps.length-1;i>=0&&n<216;i--){
   let s=steps[i];
-  if(s[3]||hypot(p.x-s[0],p.z-s[1])>12)continue;
+  if(s[3]||s[6]||hypot(p.x-s[0],p.z-s[1])>12)continue;
   mat4.makeRotationY(-s[2]).setPosition(s[0],0,s[1]);imprints.setMatrixAt(n++,mat4)
  }
  imprints.count=n;imprints.instanceMatrix.needsUpdate=true

@@ -212,8 +212,8 @@ function stain(x,z,size,u=0,isPool=false,y=0){
  }
 }
 function feedPool(x,z,u,amount,y=0){
- // v0.13: Giant blood pools removed — only small localized contact splashes where flowing blood lands
  if(prefs.less)return;
+ if(typeof feedBloodPuddle==='function'){feedBloodPuddle(x,z,u,clamp(amount||0.06,0.02,0.45),y,null);return;}
  const sz=clamp((amount||.12)*.26,.065,.18);
  stain(x+ran(-.03,.03),z+ran(-.03,.03),sz,u,false,y);
  return;
@@ -278,8 +278,8 @@ function wallTrace(drop,pos){
  }
  if(!n.lengthSq())return;
  if(!sprayTex)stain(pos.x,pos.z,.07,u);
- let s=clamp(velocity.length()*.065,.12,.43);
- let spot=decal(u?cellar:city,0,0,0,s,s,0x760813,.97,sprayTex);
+ let s=clamp(velocity.length()*.042,.055,.22);
+ let spot=decal(u?cellar:city,0,0,0,s,s,0x4d0409,.92,sprayTex);
  spot.position.copy(pos).addScaledVector(n,.01);
  spot.quaternion.copy(poseDir(ez,n));
  if(!wallInk)wallInk=canvasTex(64,256,c=>{
@@ -289,10 +289,10 @@ function wallTrace(drop,pos){
    c.fillStyle='#fff';c.fillRect(x-4,j,8,1);
   }
  });
- const streak=new T.Mesh(quad,new T.MeshBasicMaterial({color:0x62080d,map:wallInk,transparent:true,opacity:.91,depthWrite:false}));
+ const streak=new T.Mesh(quad,new T.MeshBasicMaterial({color:0x3f0307,map:wallInk,transparent:true,opacity:.88,depthWrite:false}));
  spot.add(streak);streak.scale.set(.104,0,1);
  const floor=levelAt(pos.x,pos.z,pos.y,u);
- runs.push({spot,streak,t:0,u,limit:n.y?0:max(0,pos.y-floor)});
+ runs.push({spot,streak,t:0,u,px:pos.x,pz:pos.z,floor,pooled:false,limit:n.y?0:max(0,pos.y-floor)});
  if(runs.length>128){
   let m=runs.shift();
   if(typeof commitPersistentWallBlood==='function')commitPersistentWallBlood(m.spot,m.streak,m.u);
@@ -352,23 +352,29 @@ function wound(a,i,hard,exact=null){
  f.drip=0
 }
 function bleedPos(a,f){
+ if(!a||!f)return null;
  let h=a.holes?.[0];if(!h)return null;
+ if(typeof woundWorldPos==='function')return woundWorldPos(a,f,h);
+ const bIdx=clamp(h.bone??0,0,(f.r?.length||1)-1);
  if(h.edge){
-  const cap=f.caps?.find(m=>m.userData.region===h.edge);
-  if(cap){
+  const cap=f.caps?.find(m=>m.userData?.region===h.edge);
+  if(cap?.localToWorld&&cap.geometry?.attributes?.position){
    const center=V().fromBufferAttribute(cap.geometry.attributes.position,2);
    if(center.lengthSq()>.0001)return cap.localToWorld(center)
   }
-  return f.r[h.bone].getWorldPosition(V())
+  return f.r?.[bIdx]?.getWorldPosition?f.r[bIdx].getWorldPosition(V()):null
  }
- if(h.face)return f.head.localToWorld(V(...h.face));
- if(h.ids){
-  const s=h.uv?f.head.userData.face.mesh:f.skin;
-  const q=V();for(let j=0;j<3;j++)q.addScaledVector(s.getVertexPosition(h.ids[j],V()),h.weights[j]);
-  return s.localToWorld(q)
+ if(h.face&&f.head?.localToWorld)return f.head.localToWorld(V(...h.face));
+ if(h.ids&&h.weights){
+  const s=h.uv?f.head?.userData?.face?.mesh:f.skin;
+  if(s?.getVertexPosition&&s.localToWorld){
+   const q=V();for(let j=0;j<3;j++)q.addScaledVector(s.getVertexPosition(h.ids[j],V()),h.weights[j]);
+   return s.localToWorld(q)
+  }
  }
- if(f.rag)return f.rag.n[h.bone].clone().add(V(0,.04,0));
- return f.r[h.bone].localToWorld(V(h.x,h.y,h.z).sub(rest[h.bone]))
+ if(f.rag?.n?.[bIdx])return f.rag.n[bIdx].clone().add(V(0,.04,0));
+ if(f.r?.[bIdx]?.localToWorld&&rest?.[bIdx])return f.r[bIdx].localToWorld(V(h.x||0,h.y??rest[bIdx].y,h.z||0).sub(rest[bIdx]));
+ return V(a.x||0,(a.y||0)+.9,a.z||0)
 }
 function physicsTick(){
  partTick();
@@ -380,7 +386,7 @@ function physicsTick(){
    if(f.rag.age<=4){ragStep(a,f);syncBodyPosition(a,f.rag)}
   }
  }
- if(typeof tickBloodStreams==='function')tickBloodStreams();
+ if(typeof tickBloodStreams==='function'){try{tickBloodStreams();}catch(e){console.error('[blood]',e);}}
  const counts=[0,0];
  for(let i=droplets.length-1;i>=0;i--){
   let d=droplets[i],{pos,velocity:v,u,scale}=d;
@@ -410,8 +416,9 @@ function physicsTick(){
  dropsMesh.forEach((m,u)=>{m.count=counts[u];m.instanceMatrix.needsUpdate=true});
  for(let o of runs){
   o.spot.visible=!prefs.less;
-  o.t=min(o.limit,o.t+dt*.49);
-  o.streak.position.y=-o.t*.5/o.spot.scale.y;o.streak.scale.y=o.t/o.spot.scale.y;
+  o.t=min(o.limit,o.t+dt*.36);
+  o.streak.position.y=-o.t*.5/max(.001,o.spot.scale.y);o.streak.scale.y=o.t/max(.001,o.spot.scale.y);
+  if(!o.pooled&&o.limit>0.05&&o.t>=o.limit-0.02){o.pooled=true;if(typeof feedBloodPuddle==='function')feedBloodPuddle(o.px,o.pz,o.u,0.06,o.floor,null);}
   if(o.limit&&o.t>=o.limit&&!o.done){
    o.done=true;const q=o.spot.position;feedPool(q.x,q.z,o.u,.19,q.y-o.limit)
   }

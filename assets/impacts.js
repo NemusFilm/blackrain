@@ -23,6 +23,16 @@ const _bloodPools = [null, null];
 const _wallBloodPools = [null, null];
 const _wallStreakPools = [null, null];
 const _trackPools = [null, null];
+const _bloodyBarePools = [[null, null], [null, null]];
+const _bloodyBootPools = [null, null];
+const _bloodSmearPools = [null, null];
+const _impColor = new T.Color();
+const _savedHoles = [];
+const _savedTracks = [];
+const _savedBloodyTracks = [];
+const _savedSmears = [];
+const _savedCasings = [];
+let _restoringImpacts = false;
 
 const _impactTex = {};
 const _impactVfx = [];
@@ -436,6 +446,10 @@ function addPersistentBulletHole(point, normal, kind, u = 0) {
  pool.count++;
  pool.mesh.count = pool.count;
  pool.mesh.instanceMatrix.needsUpdate = true;
+ if (!_restoringImpacts) {
+  _savedHoles.push([+point.x.toFixed(2), +point.y.toFixed(2), +point.z.toFixed(2), +normal.x.toFixed(2), +normal.y.toFixed(2), +normal.z.toFixed(2), kind, u ? 1 : 0]);
+  if (_savedHoles.length > 350) _savedHoles.shift();
+ }
 }
 
 function _getCasingPool(u) {
@@ -466,6 +480,10 @@ function commitPersistentCasing(pos, quat, u = 0) {
  pool.count++;
  pool.mesh.count = pool.count;
  pool.mesh.instanceMatrix.needsUpdate = true;
+ if (!_restoringImpacts) {
+  _savedCasings.push([+pos.x.toFixed(2), +pos.y.toFixed(2), +pos.z.toFixed(2), u ? 1 : 0]);
+  if (_savedCasings.length > 220) _savedCasings.shift();
+ }
 }
 
 function _getBloodPool(u) {
@@ -591,6 +609,149 @@ function addPersistentFootprint(x, y, z, angle, wide = false, u = 0, barefoot = 
  pool.count++;
  pool.mesh.count = pool.count;
  pool.mesh.instanceMatrix.needsUpdate = true;
+ if (!_restoringImpacts) {
+  _savedTracks.push([+x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +angle.toFixed(2), wide ? 1 : 0, u ? 1 : 0, barefoot ? 1 : 0, isRight ? 1 : 0]);
+  if (_savedTracks.length > 420) _savedTracks.shift();
+ }
+}
+
+function _makeBloodSmearTex() {
+ if (_impactTex.bloodSmear) return _impactTex.bloodSmear;
+ const t = canvasTex(128, 256, c => {
+  c.clearRect(0, 0, 128, 256);
+  // Directional smeared liquid streaks (dragging/crawling/sliding through wet blood)
+  const g = c.createLinearGradient(64, 12, 64, 246);
+  g.addColorStop(0, 'rgba(255,255,255,0.0)');
+  g.addColorStop(0.14, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.68)');
+  g.addColorStop(0.88, 'rgba(255,255,255,0.22)');
+  g.addColorStop(1, 'rgba(255,255,255,0.0)');
+  c.fillStyle = g;
+  for (let i = 0; i < 9; i++) {
+   const sx = 22 + i * 10 + Math.sin(i * 2.1) * 4;
+   const w = 6 + (i % 3) * 4;
+   const len = 175 + (i % 4) * 18;
+   c.beginPath();
+   c.ellipse(sx, 128 + (i % 2 ? -8 : 10), w, len * 0.48, 0, 0, TAU);
+   c.fill();
+  }
+ });
+ return _impactTex.bloodSmear = t;
+}
+
+function _getBloodyBarePool(u, isRight) {
+ const floor = u ? 1 : 0, side = isRight ? 1 : 0;
+ if (!_bloodyBarePools[floor][side]) {
+  const mat = new T.MeshBasicMaterial({
+   color: 0xffffff,
+   map: _makeBarefootTex(isRight),
+   transparent: true,
+   opacity: 0.86,
+   depthWrite: false,
+   polygonOffset: true,
+   polygonOffsetFactor: -2,
+   polygonOffsetUnits: -2
+  });
+  const mesh = new T.InstancedMesh(quad, mat, 4096);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  (floor ? cellar : city).add(mesh);
+  _bloodyBarePools[floor][side] = { mesh, count: 0 };
+ }
+ return _bloodyBarePools[floor][side];
+}
+
+function _getBloodyBootPool(u) {
+ const floor = u ? 1 : 0;
+ if (!_bloodyBootPools[floor]) {
+  const mat = new T.MeshBasicMaterial({
+   color: 0xffffff,
+   map: _makeTrackTex(),
+   transparent: true,
+   opacity: 0.86,
+   depthWrite: false,
+   polygonOffset: true,
+   polygonOffsetFactor: -2,
+   polygonOffsetUnits: -2
+  });
+  const mesh = new T.InstancedMesh(quad, mat, 4096);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  (floor ? cellar : city).add(mesh);
+  _bloodyBootPools[floor] = { mesh, count: 0 };
+ }
+ return _bloodyBootPools[floor];
+}
+
+function addBloodyFootprint(x, y, z, angle, u = 0, barefoot = false, isRight = false, strength = 0.85) {
+ if (prefs.less) return;
+ const pool = barefoot ? _getBloodyBarePool(u, isRight) : _getBloodyBootPool(u);
+ const idx = pool.count % 4096;
+ _impPos.set(x, y + 0.015, z);
+ _impQuat.setFromEuler(new T.Euler(-PI / 2, 0, -angle, 'YXZ'));
+ _impScale.set(barefoot ? 0.128 : 0.148, barefoot ? 0.28 : 0.315, 1);
+ _impMat4.compose(_impPos, _impQuat, _impScale);
+ pool.mesh.setMatrixAt(idx, _impMat4);
+ const k = clamp(strength, 0.18, 1.0);
+ _impColor.setRGB(0.11 * k, 0.0025 * k, 0.004 * k);
+ pool.mesh.setColorAt(idx, _impColor);
+ pool.count++;
+ pool.mesh.count = min(pool.count, 4096);
+ pool.mesh.instanceMatrix.needsUpdate = true;
+ if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
+ if (!_restoringImpacts) {
+  _savedBloodyTracks.push([+x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +angle.toFixed(2), u ? 1 : 0, barefoot ? 1 : 0, isRight ? 1 : 0, +k.toFixed(2)]);
+  if (_savedBloodyTracks.length > 260) _savedBloodyTracks.shift();
+ }
+}
+
+function _getBloodSmearPool(u) {
+ const floor = u ? 1 : 0;
+ if (!_bloodSmearPools[floor]) {
+  const mat = new T.MeshPhongMaterial({
+   color: 0xffffff,
+   specular: 0x52181c,
+   shininess: 92,
+   map: _makeBloodSmearTex(),
+   transparent: true,
+   opacity: 0.84,
+   depthWrite: false,
+   polygonOffset: true,
+   polygonOffsetFactor: -2,
+   polygonOffsetUnits: -2
+  });
+  const mesh = new T.InstancedMesh(quad, mat, 2048);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  (floor ? cellar : city).add(mesh);
+  _bloodSmearPools[floor] = { mesh, count: 0 };
+ }
+ return _bloodSmearPools[floor];
+}
+
+function addBloodSmear(x, y, z, angle, width = 0.24, length = 0.42, strength = 0.85, u = 0) {
+ if (prefs.less) return;
+ const pool = _getBloodSmearPool(u);
+ const idx = pool.count % 2048;
+ _impPos.set(x, y + 0.016, z);
+ _impQuat.setFromEuler(new T.Euler(-PI / 2, 0, -angle, 'YXZ'));
+ _impScale.set(width, length, 1);
+ _impMat4.compose(_impPos, _impQuat, _impScale);
+ pool.mesh.setMatrixAt(idx, _impMat4);
+ const k = clamp(strength, 0.2, 1.0);
+ _impColor.setRGB(0.095 * k, 0.002 * k, 0.0035 * k);
+ pool.mesh.setColorAt(idx, _impColor);
+ pool.count++;
+ pool.mesh.count = min(pool.count, 2048);
+ pool.mesh.instanceMatrix.needsUpdate = true;
+ if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
+ if (!_restoringImpacts) {
+  _savedSmears.push([+x.toFixed(2), +y.toFixed(2), +z.toFixed(2), +angle.toFixed(2), +width.toFixed(2), +length.toFixed(2), +k.toFixed(2), u ? 1 : 0]);
+  if (_savedSmears.length > 220) _savedSmears.shift();
+ }
 }
 
 // Exact ray-vs-AABB hit returning { t, point, normal, solid, matKind }
@@ -888,5 +1049,57 @@ function clearPersistentImpacts() {
   if (m.material) m.material.dispose();
  }
  _impactVfx.length = 0;
+ if (_bloodyBootPools[0]) { _bloodyBootPools[0].count = 0; _bloodyBootPools[0].mesh.count = 0; }
+ if (_bloodyBootPools[1]) { _bloodyBootPools[1].count = 0; _bloodyBootPools[1].mesh.count = 0; }
+ for (let f = 0; f < 2; f++) {
+  for (let s = 0; s < 2; s++) if (_bloodyBarePools[f][s]) { _bloodyBarePools[f][s].count = 0; _bloodyBarePools[f][s].mesh.count = 0; }
+  if (_bloodSmearPools[f]) { _bloodSmearPools[f].count = 0; _bloodSmearPools[f].mesh.count = 0; }
+ }
+ _savedHoles.length = 0;
+ _savedTracks.length = 0;
+ _savedBloodyTracks.length = 0;
+ _savedSmears.length = 0;
+ _savedCasings.length = 0;
 }
 window.clearPersistentImpacts = clearPersistentImpacts;
+
+function saveImpactsState() {
+ return {
+  holes: _savedHoles.slice(-300),
+  tracks: _savedTracks.slice(-350),
+  bloodyTracks: _savedBloodyTracks.slice(-220),
+  smears: _savedSmears.slice(-180),
+  casings: _savedCasings.slice(-160)
+ };
+}
+function restoreImpactsState(data) {
+ if (!data) return;
+ _restoringImpacts = true;
+ try {
+  for (const h of data.holes || []) {
+   addPersistentBulletHole(V(h[0], h[1], h[2]), V(h[3], h[4], h[5]), h[6], h[7]);
+   _savedHoles.push(h);
+  }
+  for (const t of data.tracks || []) {
+   addPersistentFootprint(t[0], t[1], t[2], t[3], !!t[4], t[5], !!t[6], !!t[7]);
+   _savedTracks.push(t);
+  }
+  for (const bt of data.bloodyTracks || []) {
+   addBloodyFootprint(bt[0], bt[1], bt[2], bt[3], bt[4], !!bt[5], !!bt[6], bt[7]);
+   _savedBloodyTracks.push(bt);
+  }
+  for (const sm of data.smears || []) {
+   addBloodSmear(sm[0], sm[1], sm[2], sm[3], sm[4], sm[5], sm[6], sm[7]);
+   _savedSmears.push(sm);
+  }
+  const q0 = new T.Quaternion();
+  for (const c of data.casings || []) {
+   commitPersistentCasing(V(c[0], c[1], c[2]), q0, c[3]);
+   _savedCasings.push(c);
+  }
+ } finally {
+  _restoringImpacts = false;
+ }
+}
+window.saveImpactsState = saveImpactsState;
+window.restoreImpactsState = restoreImpactsState;
