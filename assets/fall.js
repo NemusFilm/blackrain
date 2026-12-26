@@ -124,7 +124,10 @@ function ragStep(a,f){
     const q=n[i],r=radii[i],last=prev[i];
     const base=(a.under&&!rag.preview?SEWER_Y:0)+(rag.preview?0:groundAt(q.x,q.z,a.under))+r;
     before.copy(q);
-    q.x=clamp(q.x,-36.6+r,36.6-r);q.z=clamp(q.z,-187.5+r,57.8-r);
+    const _mkR=typeof isMountainKing==='function'&&isMountainKing();
+    if(_mkR){q.x=clamp(q.x,-55.8+r,55.8-r);q.z=clamp(q.z,-71.8+r,71.8-r);}
+    else if(a.under){q.x=clamp(q.x,-25.3+r,25.3-r);q.z=clamp(q.z,-175.8+r,41.8-r);}
+    else{q.x=clamp(q.x,-36.6+r,36.6-r);q.z=clamp(q.z,-187.5+r,83.8-r);}
     for(const b of walls)displace(q,b,r,last);
     q.y=max(base,q.y);
     if(q.x!==before.x)last.x=q.x;
@@ -257,7 +260,7 @@ function feedPool(x,z,u,amount,y=0){
    a.setZ(i,h+.018);g.bed[i]=h*.13+ran(0,.0027);
   }
   mesh.computeVertexNormals();
-  let mat=new T.MeshPhongMaterial({map:tex,color:0x68070d,specular:0x281e20,shininess:90,transparent:true,opacity:.968,alphaTest:.17,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+  let mat=new T.MeshPhongMaterial({map:tex,color:0x4a060b,specular:0x241214,shininess:78,transparent:true,opacity:.92,alphaTest:.12,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
   let spot=new T.Mesh(mesh,mat);spot.rotation.x=-PI/2;spot.position.set(x,0,z);(u?cellar:city).add(spot);
   pools.push(g);addMark(spot,v,g)
  }
@@ -312,14 +315,15 @@ function wallTrace(drop,pos){
    c.fillStyle='#fff';c.fillRect(x-4,j,8,1);
   }
  });
- const streak=new T.Mesh(quad,new T.MeshBasicMaterial({color:0x3f0307,map:wallInk,transparent:true,opacity:.88,depthWrite:false}));
+ if(!wallInk.userDataMat)wallInk.userDataMat=new T.MeshBasicMaterial({color:0x3f0307,map:wallInk,transparent:true,opacity:.88,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+ const streak=new T.Mesh(quad,wallInk.userDataMat);
  spot.add(streak);streak.scale.set(.104,0,1);
  const floor=levelAt(pos.x,pos.z,pos.y,u);
  runs.push({spot,streak,t:0,u,px:pos.x,pz:pos.z,floor,pooled:false,limit:n.y?0:max(0,pos.y-floor)});
  if(runs.length>128){
   let m=runs.shift();
   if(typeof commitPersistentWallBlood==='function')commitPersistentWallBlood(m.spot,m.streak,m.u);
-  m.spot.removeFromParent();m.spot.material.dispose();m.streak.material.dispose()
+  m.spot.removeFromParent();m.spot.material.dispose();
  }
 }
 function dropAt(pos,u,hard,drip=false,arterial=false){

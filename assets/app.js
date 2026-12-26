@@ -118,19 +118,22 @@ function cameraTick(){
  }else if(p.out){
   third=true;
   const hip=player.r[0].getWorldPosition(V());
+  hip.y=max(hip.y,_wOff+(typeof terrainY==='function'?terrainY(hip.x,hip.z):0)+0.22);
   let end=hip.clone().add(V(.52,1.56,2.1).applyQuaternion(rotation(0,-p.yaw,0)));
   const hipL=hip.clone();hipL.y-=_wOff;const endL=end.clone();endL.y-=_wOff;
-  camera.position.copy(hip).lerp(end,clamp(trace(hipL,endL,p.under)-.06,.22,1));camera.lookAt(hip)
+  const cu=cameraTrace(hipL,endL,p.under,0.16);
+  camera.position.copy(hip).lerp(end,clamp(cu-.08,.24,1));camera.lookAt(hip)
  }else if(third){
   let behind=.5+.5*cos(p.yaw-p.facing);
-  E.y-=.162*behind;E_local.y-=.162*behind;
+  const proneLift=p.stance===2?0.26:0;
+  E.y+=proneLift-.162*behind;E_local.y+=proneLift-.162*behind;
   E.lerp(player.head.getWorldPosition(V()).add(V(0,-.038,0)),zooming);
   let q=E.clone().add(V(.49*behind*(1-zooming),-.037*behind,2.16-1.42*zooming).applyQuaternion(camera.quaternion));
-  q.y=max(_wOff+(typeof terrainY==='function'?terrainY(q.x,q.z):0)+.215,q.y);
+  q.y=max(_wOff+(typeof terrainY==='function'?terrainY(q.x,q.z):0)+.24,q.y);
   const qL=q.clone();qL.y-=_wOff;
-  let u=trace(E_local,qL,p.under);
-  camera.position.copy(E).lerp(q,u<1?max(0,u-.068):1);
-  if(camera.position.distanceTo(E)<.34){third=false;camera.position.copy(eye());camera.position.y+=_wOff}
+  let u=cameraTrace(E_local,qL,p.under,0.16);
+  camera.position.copy(E).lerp(q,u<1?max(0,u-.085):1);
+  if(camera.position.distanceTo(E)<.46){third=false;player.root.updateMatrixWorld(true);const hd=player.r[4].getWorldPosition(V());camera.position.set(hd.x+sin(p.yaw)*0.15,hd.y+0.052,hd.z-cos(p.yaw)*0.15);}
  }else{
   // v0.20: Anchor 1st-person & ADS camera directly to Ethan's animated head bone, cleanly forward of chest/collar!
   player.root.updateMatrixWorld(true);
@@ -151,11 +154,12 @@ function cameraTick(){
  if(player.interior){for(let m of player.interior)m.visible=third?(m.userData?.isHeadWound?showHead:true):false;}
  // v0.21: True single-body 1st-person view — NO separate viewmodel! Same 3rd-person arms, hands, weapon & controls.
  for(const bi of [8,9,10,14,15,16])if(player.r[bi])player.r[bi].scale.setScalar(1);
- if(player.gun)player.gun.visible=!p.lostGun&&!p.hands&&!p.out&&!p.climb;
+ if(player.gun&&(p.lostGun||p.hands||p.out||p.climb))player.gun.visible=false;
  hand.visible=false;
  injuredFirstPerson();
+ const _enemyCull=(typeof isMountainKing==='function'&&isMountainKing())?60:46;
  for(let a of enemy){
-  a.model.root.visible=(!!a.under===!!p.under||!!a.climb)&&dist(a,p)<72;
+  a.model.root.visible=(!!a.under===!!p.under||!!a.climb)&&dist(a,p)<_enemyCull;
   if(a.model.root.visible){
    const settled=a.dead&&a.model.rag&&a.model.rag.age>4;
    if(!settled||!a.model._frozenPose){
@@ -200,7 +204,23 @@ function cameraTick(){
   }
  }
 }
-const _bgCity=new T.Color(0x8298ab),_bgSewer=new T.Color(0x0b1820),_fogCity=new T.Color(0x859bad),_fogSewer=new T.Color(0x101e25),_bgMK=new T.Color(0x7c8e8a),_fogMK=new T.Color(0x7e8e8a);
+const _ctR=new T.Vector3(),_ctU=new T.Vector3(),_ctA=new T.Vector3(),_ctB=new T.Vector3();
+function cameraTrace(from,to,floor=0,pad=0.16){
+ let u=trace(from,to,floor);
+ _ctR.set(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(pad);
+ _ctU.set(0,1,0).applyQuaternion(camera.quaternion).multiplyScalar(pad);
+ for(let sx=-1;sx<=1;sx+=2){
+  _ctA.copy(from).addScaledVector(_ctR,sx);_ctB.copy(to).addScaledVector(_ctR,sx);
+  const t=trace(_ctA,_ctB,floor);if(t<u)u=t;
+ }
+ for(let sy=-1;sy<=1;sy+=2){
+  _ctA.copy(from).addScaledVector(_ctU,sy);_ctB.copy(to).addScaledVector(_ctU,sy);
+  const t=trace(_ctA,_ctB,floor);if(t<u)u=t;
+ }
+ return u;
+}
+const _bgCity=new T.Color(0x8298ab),_bgSewer=new T.Color(0x0b1820),_fogCity=new T.Color(0x859bad),_fogSewer=new T.Color(0x101e25),_bgMK=new T.Color(0x9ea9a8),_fogMK=new T.Color(0x9aa6a4);
+const _skyCity=new T.Color(0xcde6ff),_gndCity=new T.Color(0x706150),_skyMK=new T.Color(0xd6e0df),_gndMK=new T.Color(0x6e6454);
 function draw(){
  updateCoat();cameraTick();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
  scene=city;
@@ -212,16 +232,18 @@ function draw(){
  if(isMK){
   city.background.copy(_bgMK);
   city.fog.color.copy(_fogMK);
-  city.fog.density=.0155;
+  city.fog.density=.0235;
+  if(streetLight){streetLight.color.copy(_skyMK);streetLight.groundColor.copy(_gndMK);streetLight.intensity=1.85;}
+  if(viewSun)viewSun.intensity=1.35;
  }else{
   city.background.copy(_bgCity).lerp(_bgSewer,depthBlend);
   city.fog.color.copy(_fogCity).lerp(_fogSewer,depthBlend);
   city.fog.density=mix(.0302,.088,depthBlend);
+  if(streetLight){streetLight.color.copy(_skyCity);streetLight.groundColor.copy(_gndCity);streetLight.intensity=mix(1.75,.35,depthBlend);}
+  if(viewSun)viewSun.intensity=mix(2+lightning*3,.18,depthBlend);
  }
- if(streetLight)streetLight.intensity=mix(1.75,.35,depthBlend);
- if(viewSun)viewSun.intensity=mix(2+lightning*3,.18,depthBlend);
  if(tunnelLight){tunnelLight.visible=depthBlend>0.04;tunnelLight.intensity=1.45*depthBlend;}
- if(rain)rain.visible=depthBlend<0.32;
+ if(rain)rain.visible=!isMK&&depthBlend<0.32;
  if(clouds)clouds.visible=depthBlend<0.65;
  flameTick();renderPuddles();
  renderer.render(scene,camera);
@@ -406,7 +428,9 @@ function play(){
    const _ov=player?.fluidOv;if(_ov){_ov.uMesh.visible=true;_ov.dMesh.visible=true;}
    if(typeof prewarmBlast==='function')prewarmBlast();
    else if(typeof _blastLight!=='undefined'&&!_blastLight){_blastLight=new T.PointLight(0xffa24a,0,16);city.add(_blastLight);}
+   const _warmFluids=typeof prewarmFluidResources==='function'?prewarmFluidResources():[];
    renderer.compile(city,camera);
+   if(typeof endPrewarmFluidResources==='function')endPrewarmFluidResources(_warmFluids);
    if(_ov){_ov.uMesh.visible=false;_ov.dMesh.visible=false;}
    for(const wm of _warmMeshes)wm.removeFromParent();
    if(typeof imprints!=='undefined'&&imprints&&steps.length===0)imprints.count=0;

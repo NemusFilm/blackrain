@@ -844,11 +844,11 @@ function _getOrganicPuddleTex() {
   }
   ctx.closePath();
   const g = ctx.createRadialGradient(cx - 14, cy - 12, 18, cx, cy, 224);
-  g.addColorStop(0.0, 'rgba(255,255,255,0.98)');
-  g.addColorStop(0.62, 'rgba(235,235,235,0.95)');
-  g.addColorStop(0.86, 'rgba(190,190,190,0.78)');
-  g.addColorStop(0.96, 'rgba(150,150,150,0.28)');
-  g.addColorStop(1.0, 'rgba(120,120,120,0.0)');
+  g.addColorStop(0.0, 'rgba(210,200,200,0.96)');
+  g.addColorStop(0.45, 'rgba(185,175,175,0.90)');
+  g.addColorStop(0.75, 'rgba(145,138,138,0.68)');
+  g.addColorStop(0.91, 'rgba(110,104,104,0.24)');
+  g.addColorStop(1.0, 'rgba(90,85,85,0.0)');
   ctx.fillStyle = g;
   ctx.fill();
   // Subtle satellite micro-droplets around perimeter
@@ -868,16 +868,16 @@ function _getPuddleMesh(u) {
  const fl = u ? 1 : 0;
  if (!_puddleMeshes[fl]) {
   const mat = new T.MeshPhongMaterial({
-   color: 0x8e1020,
-   specular: 0x8a3038,
-   shininess: 124,
+   color: 0x48050a,
+   specular: 0x2c0e11,
+   shininess: 82,
    map: _getOrganicPuddleTex(),
    transparent: true,
-   opacity: 0.94,
+   opacity: 0.90,
    depthWrite: false,
    polygonOffset: true,
-   polygonOffsetFactor: -1,
-   polygonOffsetUnits: -1,
+   polygonOffsetFactor: -2,
+   polygonOffsetUnits: -4,
   });
   const m = new T.InstancedMesh(quad, mat, MAX_BLOOD_PUDDLES);
   m.count = 0;
@@ -1344,8 +1344,8 @@ function tickBloodStreams() {
    m.setMatrixAt(idx, _puddleMat4);
    // Subtle coagulation darkening as blood ages (fresh dark crimson -> deeper coagulated maroon)
    const fresh = clamp(pd.wetness, 0.25, 1.0);
-   // hotfix: rich glossy dark-crimson blood (never pitch-black)
-   _puddleColor.setRGB(0.62 + 0.30 * fresh, 0.55 + 0.25 * fresh, 0.55 + 0.25 * fresh);
+   // hotfix: rich dark wet crimson blood (never bright opaque red)
+   _puddleColor.setRGB(0.48 + 0.32 * fresh, 0.40 + 0.22 * fresh, 0.40 + 0.22 * fresh);
    m.setColorAt(idx, _puddleColor);
    pudCounts[pd.u]++;
   }
@@ -1424,4 +1424,25 @@ function restoreBloodState(data) {
  }
 }
 window.saveBloodState = saveBloodState;
+function prewarmFluidResources() {
+ const out = [];
+ const mDrop = _getBloodDropMesh(0);
+ const mPud = _getPuddleMesh(0);
+ const mRiv = typeof _getFecalRivuletMesh === 'function' ? _getFecalRivuletMesh(0) : null;
+ _puddlePos.set(0, -999, 0);
+ _puddleScale.set(0.001, 0.001, 0.001);
+ _puddleQuat.identity();
+ _puddleMat4.compose(_puddlePos, _puddleQuat, _puddleScale);
+ _puddleColor.setRGB(0.5, 0.4, 0.4);
+ if (mDrop && mDrop.count === 0) { mDrop.setMatrixAt(0, _puddleMat4); mDrop.count = 1; mDrop.instanceMatrix.needsUpdate = true; out.push(mDrop); }
+ if (mPud && mPud.count === 0) { mPud.setMatrixAt(0, _puddleMat4); mPud.setColorAt(0, _puddleColor); mPud.count = 1; mPud.instanceMatrix.needsUpdate = true; if (mPud.instanceColor) mPud.instanceColor.needsUpdate = true; out.push(mPud); }
+ if (mRiv && mRiv.count === 0) { mRiv.setMatrixAt(0, _puddleMat4); mRiv.count = 1; mRiv.instanceMatrix.needsUpdate = true; out.push(mRiv); }
+ return out;
+}
+function endPrewarmFluidResources(arr) {
+ if (!arr) return;
+ for (const m of arr) { if (m && m.isInstancedMesh) m.count = 0; }
+}
+window.prewarmFluidResources = prewarmFluidResources;
+window.endPrewarmFluidResources = endPrewarmFluidResources;
 window.restoreBloodState = restoreBloodState;

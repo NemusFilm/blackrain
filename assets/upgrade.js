@@ -18,7 +18,7 @@ function addDoor(x,y,z,rotY=0){
  handle.position.set(.82,1.02,0);
  leaf.add(handle);
  pivot.add(leaf);
- city.add(pivot);
+ (typeof worldRoot!=='undefined'&&worldRoot?worldRoot:city).add(pivot);
  doors.push({pivot,x:x+.48*cos(rotY),y,z:z-.48*sin(rotY),baseRot:rotY,open:0,target:0});
 }
 function registerShelterRoom(x,z,y,w,d,name){
@@ -174,6 +174,22 @@ function levelAt(x,z,y,u=0){
 }
 function stepMove(a,dx,dz,h){
  const u=a.under||0;
+ const isProne=a.stance===2;
+ const rad=isProne?.36:.27;
+ // If player somehow overlapped a solid (e.g. old save or tight recovery), gently push out first
+ if(a===p&&collides(a.x,a.z,a.y,h,.26,u)&&typeof findSafeSpot==='function'){
+  const out=findSafeSpot(a.x,a.z,a.y,h,rad,u);
+  a.x=out.x;a.z=out.z;
+ }
+ function blockedProne(x,z,y){
+  if(collides(x,z,y,h,rad,u))return true;
+  if(a===p&&isProne){
+   const fy=a.facing??a.yaw;
+   const fx=sin(fy)*0.30,fz=-cos(fy)*0.30;
+   if(collides(x+fx,z+fz,y,h,0.22,u)||collides(x-fx,z-fz,y,h,0.22,u))return true;
+  }
+  return false;
+ }
  function take(x,z){
   let y=a.y;
   if(!u&&a===p&&!p.v&&!p.vault){
@@ -189,7 +205,7 @@ function stepMove(a,dx,dz,h){
    const ty=terrainY(x,z);
    if(abs(ty-y)<0.95)y=ty;
   }
-  if(!collides(x,z,y,h,.27,u)){a.x=x;a.z=z;a.y=y}
+  if(!blockedProne(x,z,y)){a.x=x;a.z=z;a.y=y}
  }
  take(a.x+dx,a.z);take(a.x,a.z+dz)
 }

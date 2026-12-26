@@ -18,7 +18,7 @@ const MISSIONS = [
   name: 'ЦАРЬ ГОРЫ',
   sector: 'ВЫСОТА 142',
   sub: 'ХОЛМ ТАКАВИ · АРТОБСТРЕЛ',
-  weather: '+4 °C  /  АРТОБСТРЕЛ',
+  weather: '+7 °C  /  ТУМАН · АРТОБСТРЕЛ',
   desc: 'Холмистая местность, высокая трава, постоянный артобстрел. Штурм ДОТа с пулемётными гнёздами, ликвидация командиров и выход к точке сбора.',
   startBtn: 'НАЧАТЬ ШТУРМ'
  }
@@ -108,6 +108,11 @@ let mkGrassMesh = null;
 let mkTerrainMesh = null;
 let mkRallyGroup = null;
 let mkRallySmoke = null;
+let mkMistGroup = null;
+let mkMistWisps = [];
+let _mkGrassTex = null;
+let _mkDryGroundTex = null;
+let _mkMistTex = null;
 let mkMgNests = [];
 let mkTrenches = [];
 let mkArtillery = {
@@ -163,110 +168,249 @@ function resetMountainKingRuntime() {
  mkArtillery.craterIdx = 0;
 }
 
-function buildTallGrass(parent) {
- // Single InstancedMesh for 3,600 tall swaying grass tufts (1 draw call total!)
- const blades = [];
- const positions = [];
- const uvs = [];
- const colors = [];
- const indices = [];
- const bladeDefs = [
-  { ang: 0.0, w: 0.14, h: 1.05, tilt: 0.16, ox: -0.06, oz: 0.02 },
-  { ang: 1.05, w: 0.13, h: 0.92, tilt: 0.20, ox: 0.05, oz: -0.04 },
-  { ang: 2.15, w: 0.14, h: 1.15, tilt: 0.14, ox: 0.01, oz: 0.06 },
-  { ang: 0.55, w: 0.11, h: 0.78, tilt: 0.24, ox: -0.09, oz: -0.05 },
-  { ang: 2.65, w: 0.12, h: 0.88, tilt: 0.18, ox: 0.08, oz: 0.05 }
- ];
- let vi = 0;
- for (const b of bladeDefs) {
-  const ca = cos(b.ang), sa = sin(b.ang);
-  const hw = b.w * 0.5;
-  // 2-segment tapered curved grass blade (5 vertices, 3 triangles)
-  const pts = [
-   [b.ox - hw * ca, 0, b.oz - hw * sa, 0, 0, 0.025, 0.045, 0.018],
-   [b.ox + hw * ca, 0, b.oz + hw * sa, 1, 0, 0.025, 0.045, 0.018],
-   [b.ox - hw * 0.65 * ca + b.tilt * 0.35 * sa, b.h * 0.52, b.oz - hw * 0.65 * sa - b.tilt * 0.35 * ca, 0, 0.55, 0.055, 0.095, 0.032],
-   [b.ox + hw * 0.65 * ca + b.tilt * 0.35 * sa, b.h * 0.52, b.oz + hw * 0.65 * sa - b.tilt * 0.35 * ca, 1, 0.55, 0.055, 0.095, 0.032],
-   [b.ox + b.tilt * sa, b.h, b.oz - b.tilt * ca, 0.5, 1.0, 0.105, 0.155, 0.052]
-  ];
-  for (const pt of pts) {
-   positions.push(pt[0], pt[1], pt[2]);
-   uvs.push(pt[3], pt[4]);
-   colors.push(pt[5], pt[6], pt[7]);
+function mkGrassTexture() {
+ if (_mkGrassTex) return _mkGrassTex;
+ _mkGrassTex = canvasTex(256, 256, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  let seed = 918273;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 22; i++) {
+   const bx = 22 + (i / 21) * (w - 44) + (rnd() - 0.5) * 18;
+   const bh = h * (0.48 + rnd() * 0.48);
+   const bw = 6 + rnd() * 8;
+   const bend = (rnd() - 0.5) * 76 + (bx < w * 0.5 ? -14 : 14);
+   const dry = rnd() < 0.28;
+   const grad = ctx.createLinearGradient(bx, h, bx + bend, h - bh);
+   if (dry) {
+    grad.addColorStop(0.0, '#2a2816');
+    grad.addColorStop(0.35, '#5d5c32');
+    grad.addColorStop(0.75, '#8a854b');
+    grad.addColorStop(1.0, '#aba164');
+   } else {
+    const shade = 0.85 + rnd() * 0.3;
+    grad.addColorStop(0.0, 'rgb(' + Math.round(28 * shade) + ',' + Math.round(40 * shade) + ',' + Math.round(18 * shade) + ')');
+    grad.addColorStop(0.38, 'rgb(' + Math.round(68 * shade) + ',' + Math.round(92 * shade) + ',' + Math.round(38 * shade) + ')');
+    grad.addColorStop(0.78, 'rgb(' + Math.round(108 * shade) + ',' + Math.round(126 * shade) + ',' + Math.round(54 * shade) + ')');
+    grad.addColorStop(1.0, 'rgb(' + Math.round(138 * shade) + ',' + Math.round(142 * shade) + ',' + Math.round(72 * shade) + ')');
+   }
+   ctx.fillStyle = grad;
+   ctx.beginPath();
+   ctx.moveTo(bx - bw * 0.5, h);
+   ctx.quadraticCurveTo(bx - bw * 0.32 + bend * 0.36, h - bh * 0.52, bx + bend, h - bh);
+   ctx.quadraticCurveTo(bx + bw * 0.36 + bend * 0.38, h - bh * 0.50, bx + bw * 0.5, h);
+   ctx.closePath();
+   ctx.fill();
+   ctx.strokeStyle = dry ? 'rgba(205,196,130,0.34)' : 'rgba(175,192,102,0.28)';
+   ctx.lineWidth = 1.2;
+   ctx.beginPath();
+   ctx.moveTo(bx, h - 4);
+   ctx.quadraticCurveTo(bx + bend * 0.37, h - bh * 0.51, bx + bend * 0.92, h - bh * 0.92);
+   ctx.stroke();
   }
-  indices.push(vi, vi + 1, vi + 2, vi + 1, vi + 3, vi + 2, vi + 2, vi + 3, vi + 4);
-  vi += 5;
+  for (let i = 0; i < 4; i++) {
+   const bx = 46 + i * 52 + (rnd() - 0.5) * 16;
+   const bh = h * (0.76 + rnd() * 0.20);
+   const bend = (rnd() - 0.5) * 55;
+   ctx.strokeStyle = '#7e7d47';
+   ctx.lineWidth = 2.0;
+   ctx.beginPath();
+   ctx.moveTo(bx, h);
+   ctx.quadraticCurveTo(bx + bend * 0.4, h - bh * 0.55, bx + bend, h - bh);
+   ctx.stroke();
+   ctx.fillStyle = '#9e975c';
+   for (let k = 0; k < 5; k++) {
+    const t = 0.80 + k * 0.045;
+    ctx.beginPath();
+    ctx.ellipse(bx + bend * t + (k % 2 ? 2.2 : -2.2), h - bh * t, 1.8, 3.8, (k % 2 ? 0.32 : -0.32), 0, TAU);
+    ctx.fill();
+   }
+  }
+ });
+ _mkGrassTex.colorSpace = T.SRGBColorSpace;
+ _mkGrassTex.anisotropy = 4;
+ return _mkGrassTex;
+}
+
+function mkDryGroundTexture() {
+ if (_mkDryGroundTex) return _mkDryGroundTex;
+ _mkDryGroundTex = canvasTex(512, 512, (ctx, w, h) => {
+  ctx.fillStyle = '#7b745d';
+  ctx.fillRect(0, 0, w, h);
+  let seed = 441923;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 420; i++) {
+   const x = rnd() * w, y = rnd() * h, r = 10 + rnd() * 34, pickC = rnd();
+   ctx.fillStyle = pickC < 0.35 ? 'rgba(104,96,72,0.22)' : pickC < 0.70 ? 'rgba(132,123,94,0.20)' : 'rgba(84,92,58,0.18)';
+   ctx.beginPath();
+   ctx.ellipse(x, y, r, r * (0.65 + rnd() * 0.5), rnd() * PI, 0, TAU);
+   ctx.fill();
+  }
+  for (let i = 0; i < 7500; i++) {
+   const x = rnd() * w, y = rnd() * h, sz = 1 + rnd() * 2.6, v = rnd();
+   ctx.fillStyle = v < 0.33 ? 'rgba(66,58,44,0.28)' : v < 0.66 ? 'rgba(154,145,116,0.24)' : 'rgba(92,98,62,0.24)';
+   ctx.fillRect(x, y, sz, sz);
+  }
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 240; i++) {
+   const x = rnd() * w, y = rnd() * h, a = rnd() * TAU, l = 4 + rnd() * 10;
+   ctx.strokeStyle = rnd() < 0.5 ? 'rgba(148,138,92,0.32)' : 'rgba(72,64,48,0.28)';
+   ctx.beginPath();
+   ctx.moveTo(x, y);
+   ctx.lineTo(x + cos(a) * l, y + sin(a) * l);
+   ctx.stroke();
+  }
+ });
+ _mkDryGroundTex.wrapS = _mkDryGroundTex.wrapT = T.RepeatWrapping;
+ _mkDryGroundTex.colorSpace = T.SRGBColorSpace;
+ _mkDryGroundTex.anisotropy = 4;
+ return _mkDryGroundTex;
+}
+
+function mkMistTexture() {
+ if (_mkMistTex) return _mkMistTex;
+ _mkMistTex = canvasTex(256, 256, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  const g = ctx.createRadialGradient(128, 128, 6, 128, 128, 108);
+  g.addColorStop(0.0, 'rgba(232,240,238,0.58)');
+  g.addColorStop(0.38, 'rgba(222,232,230,0.30)');
+  g.addColorStop(0.72, 'rgba(212,224,222,0.08)');
+  g.addColorStop(1.0, 'rgba(205,218,216,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+ });
+ return _mkMistTex;
+}
+const _mistDummy = new T.Object3D();
+function buildMountainKingMist(parent) {
+ mkMistWisps.length = 0;
+ const mistGeo = new T.PlaneGeometry(20, 9);
+ const mistMat = new T.MeshBasicMaterial({
+  map: mkMistTexture(),
+  color: 0xd8e2e0,
+  transparent: true,
+  opacity: 0.16,
+  depthWrite: false,
+  side: T.DoubleSide
+ });
+ let seed = 314159;
+ const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+ const count = prefs.low ? 20 : 34;
+ mkMistGroup = new T.InstancedMesh(mistGeo, mistMat, count);
+ mkMistGroup.frustumCulled = false;
+ for (let i = 0; i < count; i++) {
+  const mx = (rnd() * 2 - 1) * 52;
+  const mz = -58 + rnd() * 124;
+  const my = mkTerrainY(mx, mz) + 2.2 + rnd() * 3.4;
+  const sc = 0.85 + rnd() * 1.15;
+  const sy = sc * (0.72 + rnd() * 0.35);
+  const ry = rnd() * TAU;
+  _mistDummy.position.set(mx, my, mz);
+  _mistDummy.rotation.set(0, ry, 0);
+  _mistDummy.scale.set(sc, sy, 1);
+  _mistDummy.updateMatrix();
+  mkMistGroup.setMatrixAt(i, _mistDummy.matrix);
+  mkMistWisps.push({ baseX: mx, baseY: my, baseZ: mz, ry, sx: sc, sy, speed: 0.35 + rnd() * 0.55, phase: rnd() * TAU, amp: 3.5 + rnd() * 5.0 });
+ }
+ mkMistGroup.instanceMatrix.needsUpdate = true;
+ parent.add(mkMistGroup);
+}
+
+function buildTallGrass(parent) {
+ // Single InstancedMesh for 18,000 realistic textured 3-plane crossed-card grass clumps (1 draw call, GPU wind sway!)
+ const positions = [], uvs = [], indices = [];
+ const angles = [0, PI / 3, (2 * PI) / 3];
+ const halfW = 0.52, cardH = 1.0;
+ let vi = 0;
+ for (const ang of angles) {
+  const ca = cos(ang), sa = sin(ang);
+  const nx = -sa * 0.08, nz = ca * 0.08;
+  positions.push(
+   -halfW * ca, 0, -halfW * sa,
+    halfW * ca, 0,  halfW * sa,
+   -halfW * 1.08 * ca + nx, cardH, -halfW * 1.08 * sa + nz,
+    halfW * 1.08 * ca + nx, cardH,  halfW * 1.08 * sa + nz
+  );
+  uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
+  indices.push(vi, vi + 1, vi + 2, vi + 1, vi + 3, vi + 2);
+  vi += 4;
  }
  const geo = new T.BufferGeometry();
  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
- geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
  geo.setIndex(indices);
-
+ const grassVS = [
+  'varying vec2 vUv;',
+  'varying vec3 vTint;',
+  'varying float vDist;',
+  'uniform float uTime;',
+  'void main() {',
+  ' vUv = uv;',
+  ' #ifdef USE_INSTANCING_COLOR',
+  '  vTint = instanceColor;',
+  ' #else',
+  '  vTint = vec3(1.0);',
+  ' #endif',
+  ' vec4 wp = instanceMatrix * vec4(position, 1.0);',
+  ' float sway = sin(uTime * 1.65 + wp.x * 0.31 + wp.z * 0.27) * 0.13 + cos(uTime * 2.85 + wp.x * 0.63 - wp.z * 0.49) * 0.045;',
+  ' float bend = uv.y * uv.y;',
+  ' wp.x += sway * bend;',
+  ' wp.z += sway * 0.6 * bend;',
+  ' vec4 mv = modelViewMatrix * wp;',
+  ' vDist = -mv.z;',
+  ' gl_Position = projectionMatrix * mv;',
+  '}'
+ ].join('\n');
+ const grassFS = [
+  'uniform sampler2D uMap;',
+  'uniform vec3 uFogCol;',
+  'uniform float uFogDensity;',
+  'varying vec2 vUv;',
+  'varying vec3 vTint;',
+  'varying float vDist;',
+  'void main() {',
+  ' vec4 texel = texture2D(uMap, vUv);',
+  ' if (texel.a < 0.36) discard;',
+  ' float shade = mix(0.68, 1.14, vUv.y);',
+  ' vec3 col = texel.rgb * vTint * shade;',
+  ' float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDist * vDist);',
+  ' col = mix(col, uFogCol, clamp(fog, 0.0, 1.0));',
+  ' gl_FragColor = vec4(col, 1.0);',
+  ' #include <colorspace_fragment>',
+  '}'
+ ].join('\n');
  mkGrassMat = new T.ShaderMaterial({
   side: T.DoubleSide,
   uniforms: {
+   uMap: { value: mkGrassTexture() },
    uTime: { value: 0 },
-   uFogCol: { value: new T.Color(0x7e8e8a) },
-   uFogDensity: { value: 0.0155 }
+   uFogCol: { value: new T.Color(0x9aa6a4) },
+   uFogDensity: { value: 0.0235 }
   },
-  vertexShader: `
-   attribute vec3 color;
-   varying vec3 vColor;
-   varying float vDist;
-   uniform float uTime;
-   void main() {
-    vColor = color;
-    vec3 pos = position;
-    vec4 wp = instanceMatrix * vec4(pos, 1.0);
-    float sway = sin(uTime * 1.9 + wp.x * 0.37 + wp.z * 0.29) * 0.14
-               + cos(uTime * 3.1 + wp.x * 0.71 - wp.z * 0.53) * 0.045;
-    float bend = uv.y * uv.y;
-    wp.x += sway * bend;
-    wp.z += sway * 0.65 * bend;
-    vec4 mv = modelViewMatrix * wp;
-    vDist = -mv.z;
-    gl_Position = projectionMatrix * mv;
-   }
-  `,
-  fragmentShader: `
-   varying vec3 vColor;
-   varying float vDist;
-   uniform vec3 uFogCol;
-   uniform float uFogDensity;
-   void main() {
-    float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDist * vDist);
-    vec3 col = mix(vColor, uFogCol, clamp(fog, 0.0, 1.0));
-    gl_FragColor = vec4(col, 1.0);
-    #include <colorspace_fragment>
-   }
-  `
+  vertexShader: grassVS,
+  fragmentShader: grassFS
  });
-
- const maxCount = prefs.low ? 2200 : 3600;
+ const maxCount = prefs.low ? 11000 : 18000;
  const dummy = new T.Object3D();
+ const tint = new T.Color();
  const transforms = [];
  let s = 48271;
  const r01 = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-
  let tries = 0;
- while (transforms.length < maxCount && tries < maxCount * 5) {
+ while (transforms.length < maxCount && tries < maxCount * 4) {
   tries++;
-  const gx = (r01() * 2 - 1) * 53;
-  const gz = -66 + r01() * 134;
-  // Keep grass out of the ДОТ interior & concrete apron
-  if (abs(gx - MK_DOT_X) < 13.8 && abs(gz - MK_DOT_Z) < 11.8) continue;
-  // Keep narrow muddy winding trail slightly clearer so player reads the path
+  const gx = (r01() * 2 - 1) * 54;
+  const gz = -67 + r01() * 135;
+  if (abs(gx - MK_DOT_X) < 13.4 && abs(gz - MK_DOT_Z) < 11.4) continue;
   const trailX = sin(gz * 0.065) * 9;
-  if (abs(gx - trailX) < 1.9 && r01() < 0.72) continue;
-  // Keep ruined forward bunker interior clear
-  if (abs(gx + 16) < 4.5 && abs(gz - 14) < 4.0) continue;
-  // Keep spawn circle clear of immediate face clipping
-  if (hypot(gx - MK_SPAWN.x, gz - MK_SPAWN.z) < 3.0) continue;
+  if (abs(gx - trailX) < 1.65 && r01() < 0.78) continue;
+  if (abs(gx + 16) < 4.2 && abs(gz - 14) < 3.8) continue;
+  if (hypot(gx - MK_SPAWN.x, gz - MK_SPAWN.z) < 1.8) continue;
   const gy = mkTerrainY(gx, gz);
-  transforms.push([gx, gy - 0.05, gz, r01() * TAU, 0.85 + r01() * 0.75, 0.78 + r01() * 0.65]);
+  const patch = 0.5 + 0.5 * sin(gx * 0.14 + gz * 0.11) * cos(gx * 0.09 - gz * 0.16);
+  const wScale = 0.70 + r01() * 0.65;
+  const hScale = clamp((0.55 + r01() * 0.68) * (0.82 + patch * 0.36), 0.52, 1.38);
+  transforms.push([gx, gy - 0.04, gz, r01() * TAU, wScale, hScale, patch]);
  }
-
  mkGrassMesh = new T.InstancedMesh(geo, mkGrassMat, transforms.length);
  mkGrassMesh.frustumCulled = false;
  for (let i = 0; i < transforms.length; i++) {
@@ -276,8 +420,14 @@ function buildTallGrass(parent) {
   dummy.scale.set(t[4], t[5], t[4]);
   dummy.updateMatrix();
   mkGrassMesh.setMatrixAt(i, dummy.matrix);
+  const v = r01(), patch = t[6];
+  if (v < 0.25) tint.setRGB(1.06, 0.98, 0.78);
+  else if (v < 0.65) tint.setRGB(0.88 + patch * 0.16, 0.96 + patch * 0.12, 0.80);
+  else tint.setRGB(0.76, 0.86, 0.70);
+  mkGrassMesh.setColorAt(i, tint);
  }
  mkGrassMesh.instanceMatrix.needsUpdate = true;
+ if (mkGrassMesh.instanceColor) mkGrassMesh.instanceColor.needsUpdate = true;
  parent.add(mkGrassMesh);
 }
 
@@ -292,41 +442,36 @@ function buildMountainKingTerrain(parent) {
   const x = pos.getX(i), z = pos.getZ(i);
   const y = mkTerrainY(x, z);
   pos.setY(i, y);
-  uv.setXY(i, x / 7.5, z / 7.5);
-  // Slope & elevation coloring: wet earth trail, lush hillside grass, concrete/mud plateau
+  uv.setXY(i, x / 6.5, z / 6.5);
   const trailX = sin(z * 0.065) * 9;
-  const onTrail = clamp(1 - abs(x - trailX) / 3.8, 0, 1);
+  const onTrail = clamp(1 - abs(x - trailX) / 3.6, 0, 1);
   const dTop = hypot(x - MK_DOT_X, z - MK_DOT_Z);
   const onPlateau = clamp(1 - (dTop - 13) / 7, 0, 1);
   const dy = (mkTerrainY(x + 0.6, z) - mkTerrainY(x - 0.6, z)) * 0.5;
   const dz = (mkTerrainY(x, z + 0.6) - mkTerrainY(x, z - 0.6)) * 0.5;
-  const shade = clamp(0.84 - dy * 0.35 + dz * 0.25, 0.52, 1.15);
-  // Base wet grass-olive
-  let r = 0.28, g = 0.35, b = 0.22;
-  // Blend muddy dirt trail
-  r = mix(r, 0.34, onTrail * 0.78);
-  g = mix(g, 0.29, onTrail * 0.78);
-  b = mix(b, 0.22, onTrail * 0.78);
-  // Blend scarred earthen/gravel hilltop plateau
-  r = mix(r, 0.36, onPlateau * 0.82);
-  g = mix(g, 0.35, onPlateau * 0.82);
-  b = mix(b, 0.31, onPlateau * 0.82);
-  // Elevation warmth/mist
+  const slope = clamp(hypot(dy, dz) * 1.4, 0, 1);
+  const shade = clamp(0.88 - dy * 0.28 + dz * 0.20, 0.62, 1.12);
+  let r = 0.50, g = 0.52, b = 0.36;
+  r = mix(r, 0.62, onTrail * 0.78); g = mix(g, 0.54, onTrail * 0.78); b = mix(b, 0.42, onTrail * 0.78);
+  r = mix(r, 0.54, slope * 0.45); g = mix(g, 0.51, slope * 0.45); b = mix(b, 0.45, slope * 0.45);
+  r = mix(r, 0.58, onPlateau * 0.80); g = mix(g, 0.55, onPlateau * 0.80); b = mix(b, 0.48, onPlateau * 0.80);
   const elev = clamp(y / MK_DOT_Y, 0, 1);
-  r = (r + elev * 0.04) * shade;
-  g = (g + elev * 0.03) * shade;
-  b = (b + elev * 0.04) * shade;
-  cols[i * 3] = r; cols[i * 3 + 1] = g; cols[i * 3 + 2] = b;
+  cols[i * 3] = (r + elev * 0.04) * shade;
+  cols[i * 3 + 1] = (g + elev * 0.03) * shade;
+  cols[i * 3 + 2] = (b + elev * 0.03) * shade;
  }
  geo.setAttribute('color', new T.BufferAttribute(cols, 3));
  geo.computeVertexNormals();
- const mat = new T.MeshLambertMaterial({
-  map: tex('Ground048'),
-  vertexColors: true
+ const mat = new T.MeshStandardMaterial({
+  map: mkDryGroundTexture(),
+  vertexColors: true,
+  roughness: 0.96,
+  metalness: 0.0
  });
  mkTerrainMesh = new T.Mesh(geo, mat);
  mkTerrainMesh.receiveShadow = true;
  parent.add(mkTerrainMesh);
+ buildMountainKingMist(parent);
 }
 
 function addSandbagNest(x, z, yaw, label) {
@@ -826,6 +971,17 @@ function finishMountainKing() {
 
 function tickMountainKing() {
  if (mkGrassMat) mkGrassMat.uniforms.uTime.value = now;
+ if (mkMistGroup && mkMistWisps.length) {
+  for (let i = 0; i < mkMistWisps.length; i++) {
+   const w = mkMistWisps[i];
+   _mistDummy.position.set(w.baseX + sin(now * w.speed * 0.22 + w.phase) * w.amp, w.baseY + sin(now * 0.35 + w.phase) * 0.32, w.baseZ);
+   _mistDummy.rotation.set(0, w.ry, 0);
+   _mistDummy.scale.set(w.sx, w.sy, 1);
+   _mistDummy.updateMatrix();
+   mkMistGroup.setMatrixAt(i, _mistDummy.matrix);
+  }
+  mkMistGroup.instanceMatrix.needsUpdate = true;
+ }
  tickArtillery();
  updateMountainKingObjectives();
 }
@@ -979,6 +1135,8 @@ function clearMissionWorldGroup() {
  mkTerrainMesh = null;
  mkRallyGroup = null;
  mkRallySmoke = null;
+ mkMistGroup = null;
+ mkMistWisps.length = 0;
  resetMountainKingRuntime();
 }
 
@@ -1026,6 +1184,8 @@ function updateTitleHeaderForMission() {
  if (hdr) hdr.innerHTML = '<span class="mark"><i></i><i></i><i></i></span> ' + m.sector + ' <b></b> ' + m.sub;
  const wx = $('weather');
  if (wx) wx.innerHTML = '<i data-i="rain">' + icon('rain') + '</i> ' + m.weather;
+ const tr = $('titleRain');
+ if (tr) tr.style.opacity = currentMission === 'mountain_king' ? '0' : '';
  const playBtn = $('play');
  if (playBtn) {
   const hasSave = hasMissionSave(currentMission) || (started && activeWorldId === currentMission);

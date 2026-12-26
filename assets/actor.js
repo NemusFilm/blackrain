@@ -381,7 +381,8 @@ function suitCondition(a,f){
  U.scorch.value=min(6,a.burns||0);
  U.amount.value.set(a.dirt||0,a.smeared||0,.25+(a.wet||12)*.0075,!prefs.less&&a.holes?.length?1:0);
  U.mov.value=now*.48;
- if(f.hero)f.skin.material.reflectivity=.128+(a.wet||0)*.00128;
+ const _mkSuit=typeof isMountainKing==='function'&&isMountainKing();
+ if(f.hero)f.skin.material.reflectivity=_mkSuit?.035:(.128+(a.wet||0)*.00128);
  const _bodyHoles=(a.holes||[]).filter(h=>h&&!h.edge&&!h.face&&!h.uv&&!h.headHit&&h.bone!==4);
  for(let j=0;j<24;j++){
   const h=_bodyHoles[j];U.drain.value[j]=clamp((now-(h?.time??-10))*.44);if(h)U.damageP.value[j].set(h.x,h.y,h.z,h.r);else U.damageP.value[j].set(0,-2,0,.001)
@@ -446,13 +447,18 @@ function animate(a,f){
  const stTw=f._strafeTwist||0;
  anchor(r[0],V(stride?stride.hip+.031*prep-.024*strike:.023*leg,pelvis,low*.127+.18*flat+(stride ? .053*prep-.082*strike-.123*stride.lean : 0)),rotation(lean*.22-.95*flat,stTw+leg*.105+.117*prep-.24*strike,sway*.4+(stride?.tilt||0)));
  if(stride)positionHips(f,a,faceYaw);
- // v0.22: True distance-synced alternating cross-body pull-and-push crawl (zero sliding/twitching!)
+ // v0.24 hotfix: True signed distance-synced alternating cross-body crawl (forward & backward, zero sliding!)
  if(flat>.3){
-  const dCrawl=f._lastCrawlPos?hypot(a.x-f._lastCrawlPos.x,a.z-f._lastCrawlPos.z):0;
+  const dcx=f._lastCrawlPos?(a.x-f._lastCrawlPos.x):0;
+  const dcz=f._lastCrawlPos?(a.z-f._lastCrawlPos.z):0;
+  const dCrawl=hypot(dcx,dcz);
+  const fwdDot=dcx*sin(faceYaw)-dcz*cos(faceYaw);
+  const cSign=fwdDot<-0.0005?-1:1;
   f._lastCrawlPos={x:a.x,z:a.z};
-  f._crawlDist=(f._crawlDist||0)+min(0.45,dCrawl);
+  f._crawlDist=(f._crawlDist||0)+cSign*min(0.45,dCrawl);
  }else{f._lastCrawlPos={x:a.x,z:a.z};}
- const crawlPhase=(f._crawlDist||0)*6.2;
+ const crawlPhase=(f._crawlDist||0)*(TAU/0.58);
+ const crawlMoving=flat>0.35&&walk>0.08&&!a.aim;
  const oneArmCrawl=flat>.3&&goneArms(a)>0&&goneArms(a)<3;
  if(!dead&&hero&&(a.loss||flat>.3)){
   if(flat>.3){
@@ -491,7 +497,17 @@ function animate(a,f){
  let lift=hero?a.pitch*.56:p.duty?.id===a.uid?atan2(-1.28,max(.8,dist(p,a))):a.see?atan2(eye().y-a.y-1.45,max(1,dist(p,a)))*f.armed:0;
  gun.rotation.set((-.32-.33*f.rush-.19*f.treat+.29*f.armed)+lift+load*.34+strike*.43+(a.kick||0)*.18,.54-.48*f.armed+load*.5-strike*.91,.06-load*.68+shaking);
  gun.position.copy(r[2].position).add(V(.072,.056+.058*f.armed+leg*.021-load*.055+breathe,-.256-.25*strike-flat*.22));
- if(flat>.4){gun.rotation.x=lift;gun.position.y=.225}
+ if(flat>.35){
+  if(crawlMoving){
+   // Sling rifle cleanly along upper back during active crawl so both arms pull naturally without intersecting torso/rifle
+   gun.position.copy(r[2].position).add(V(0.05,0.145,0.11));
+   gun.rotation.set(-1.38,0.18,0.34);
+  }else{
+   // Stationary prone / aiming: rest rifle forward clear of chest
+   gun.position.copy(r[2].position).add(V(0.055,0.04,-0.36));
+   gun.rotation.set(clamp(lift,-0.35,0.45),0.14*(1-f.armed),0);
+  }
+ }
  if(hero&&load>0&&!guard){
   const carry=r[2].position.clone().add(V(.113,.084+.013*leg,-.243-flat*.094));
   if(flat>.4)carry.y=.243;
@@ -586,10 +602,13 @@ function animate(a,f){
   if(!hero&&p.captive?.id===a.uid&&p.captive.phase==='carry')grip.copy(r[2].position).add(V(s*.296,.34,-.16));
   if(!hero&&a.pause>0&&s<0)grip.lerp(r[4].position.clone().add(V(-.095,-.036,-.02)),clamp(sin(now*.99+a.z)*2));
   if(flat>.3){
-   // Opposite forearm/elbow reaches forward, plants on ground & pulls ribcage forward!
+   // Opposite forearm/elbow reaches forward, plants on ground & pulls ribcage forward when crawling;
+   // when stationary prone with rifle, keep hands cleanly on rifle grip/forend!
    const armPh=crawlPhase+(s<0?PI:0);
    const armReach=sin(armPh)*walk,armLift=max(0,cos(armPh))*walk;
-   grip.lerp(V(s*(.20+.055*armLift),.115+.065*armLift,-.48-.22*armReach),flat);
+   const crawlHand=V(s*(.21+.055*armLift),.115+.065*armLift,-.46-.20*armReach);
+   const useCrawlHand=(guard||!gun.visible||crawlMoving)?flat:flat*clamp(walk*3.5,0,1);
+   grip.lerp(crawlHand,useCrawlHand);
   }
   if(hero&&!guard&&s>0&&load>0&&workingHand){
    // The view weapon has a longer off-screen reach than the articulated third-person arm.
@@ -601,7 +620,7 @@ function animate(a,f){
   if(grapple>0)grip.lerp(r[2].position.clone().add(V(s*.154,hero?.19:.13,hero?-.51:-.22)),grapple);
   if(a.loss&&!dead)injuryGrip(a,s,r,grip,walk,flat,strike);
   if(a.examining)grip.copy(r[h].position).add(V(.239*s,-.435,-.058));
-  bend(r,h,grip,V(s*.83,-1,.27));
+  bend(r,h,grip,flat>.35?V(s*.92,.22,.28):V(s*.83,-1,.27));
   const armDir=delta(grip,r[h+1].position).normalize();
   const fingers=guard?armDir.clone():armDir.clone().lerp(V(0,-.22,-.92),.38).normalize();
   if(hero&&!guard&&load>0){

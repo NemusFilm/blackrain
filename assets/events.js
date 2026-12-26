@@ -88,9 +88,9 @@ function syncWeapon(){
  if(!groundGun)groundGun=rifle(parent,true);
  if(groundGun.parent!==parent)parent.add(groundGun);
  groundGun.visible=true;
- const u=clamp(q.age/.54);
+ const u=clamp((q.age??1)/.54);
  positionAction(p,groundGun,actionFrame(p));
- groundGun.position.set(q.x,levelAt(q.x,q.z,q.y,q.u)+.068+(1-u*u)*.94,q.z);
+ groundGun.position.set(q.x,levelAt(q.x,q.z,q.y,q.u)+.045+(1-u*u)*.68,q.z);
  groundGun.rotation.set((1-u)*.74,-q.angle,PI*.5+sin(u*PI)*2.34,'YXZ')
 }
 function pickup(){

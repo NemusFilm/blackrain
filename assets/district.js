@@ -10,6 +10,17 @@ function insideRoom(x,z){
  }
  return false;
 }
+function roofHeightAt(x,z){
+ for(let i=0;i<rooms.length;i++){
+  const r=rooms[i];
+  if(abs(x-r.x)<6.1&&abs(z-r.z)<7.1)return 6.3;
+ }
+ for(let i=0;i<edgeRooms.length;i++){
+  const r=edgeRooms[i];
+  if(abs(x-r.x)<r.w*.5+.15&&abs(z-r.z)<r.d*.5+.15)return (r.floors||2)*3.0+0.45;
+ }
+ return 0;
+}
 function streetName(x){
  return roads[x< -10.5?0:x>10.5?2:1]
 }

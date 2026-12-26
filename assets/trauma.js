@@ -267,8 +267,8 @@ function rememberRise(f){
 }
 function riseBlend(a,f){
  const start=f.rise;if(!start)return;
- const u=clamp((now-start.time)/(a.stance===2?.61:.91));
- if(u>=1||a.hp<=0||a.striding>.25||a.aim||a.swing||a.reload){f.rise=null;return}
+ const u=clamp((now-start.time)/(a.stance===2?.65:.88));
+ if(u>=1||a.hp<=0||(u>.62&&(a.striding>.35||a.aim||a.swing||a.reload))){f.rise=null;return}
  const r=f.r,from=start.pose;
  const weight=easeBand(u,.02,.96),reach=easeBand(u,0,.77);
  // Chest rolls into the push first. Knees and hips follow, head recovers last.

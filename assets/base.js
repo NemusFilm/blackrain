@@ -53,7 +53,7 @@ const unit=new T.BoxGeometry(),ball=new T.SphereGeometry(1,12,9),pipe=new T.Cyli
 const surfaces={ruin:['facade',1],wall:['Concrete023',3.5],red:['Bricks050',2.5],grit:['Concrete032',4.4],wood:['Wood049',2.6],rust:['Metal039',2.8],mud:['Ground048',5],dry:[null,1],shine:[null,1]};
 const surfacesMat={},staticBins=new Map();
 function scenery(t,geo,x,y,z,w,h,d,col,rx=0,ry=0,rz=0,atlas=null){
- const key=t+':'+Math.floor(x/23)+':'+Math.floor(z/26);
+ const key=t;
  let b=staticBins.get(key);
  if(!b){b={t,pos:[],uv:[],color:[],idx:[]};staticBins.set(key,b)}
  const {position:a,normal:n,uv}=geo.attributes,L=b.pos.length/3,u=surfaces[t][1],c=new T.Color(col);
@@ -134,7 +134,7 @@ function bakeOcclusion(){
  tex.flipY=false;tex.colorSpace=T.NoColorSpace;return tex
 }
 function makeRoad(){
- reflection=new T.WebGLRenderTarget(480,256,{depthBuffer:true});
+ reflection=new T.WebGLRenderTarget(320,180,{depthBuffer:true});
  reflectCam=new T.PerspectiveCamera(65,1,.05,160);
  makeSoil();
  wet={mudField:{value:soilMap},aoMap:{value:bakeOcclusion()},mirror:{value:reflection.texture},stoneMap:{value:tex('Asphalt010')},dirt:{value:tex('Ground048')},noiseMap:{value:tex('Concrete032')},N:{value:tex('roadN',false)},time:{value:0},matrix:{value:new T.Matrix4()},useMirror:{value:1},fogCol:{value:city.fog.color}};
@@ -201,7 +201,7 @@ function renderPuddles(){
  road.position.x=Math.round(p.x*16)/16;road.position.z=Math.round(p.z*16)/16;
  wet.time.value=now;wet.useMirror.value=prefs.low?0:1;
  if(prefs.low)return;
- if((frame%3)!==0)return;
+ if((frame%8)!==0)return;
  let rc=reflectCam;rc.copy(camera,false);rc.position.y=.09-rc.position.y;
  let look=camera.getWorldDirection(V());look.y*=-1;
  rc.up.set(0,-1,0).applyQuaternion(camera.quaternion);rc.up.y*=-1;
@@ -219,12 +219,20 @@ function renderPuddles(){
  if(typeof enemy!=='undefined'){
   for(let i=0;i<enemy.length;i++){
    const e=enemy[i],r=e.model?.root;
-   if(r&&r.visible&&dist(e,p)>16){r.visible=false;hiddenEnemies.push(r);}
+   if(r&&r.visible&&dist(e,p)>10){r.visible=false;hiddenEnemies.push(r);}
+  }
+ }
+ const hiddenDoors=[];
+ if(typeof doors!=='undefined'){
+  for(let i=0;i<doors.length;i++){
+   const dp=doors[i].pivot;
+   if(dp&&dp.visible){dp.visible=false;hiddenDoors.push(dp);}
   }
  }
  renderer.setRenderTarget(reflection);renderer.render(city,rc);renderer.setRenderTarget(null);
  for(let i=0;i<hiddenClones.length;i++)hiddenClones[i].visible=true;
  for(let i=0;i<hiddenEnemies.length;i++)hiddenEnemies[i].visible=true;
+ for(let i=0;i<hiddenDoors.length;i++)hiddenDoors[i].visible=true;
  road.visible=true;rain.visible=true;cellar.visible=_hadCellar;
 }
 function makeRain(){
@@ -237,18 +245,34 @@ function makeRain(){
  rain.frustumCulled=false;city.add(rain)
 }
 function animateWeather(){
- rain.geometry.setDrawRange(0,prefs.low?2400:7200);
- const a=rain.geometry.attributes.position.array,x=camera.position.x,y0=camera.position.y,z=camera.position.z;
- for(let i=0;i<a.length;i+=6){
-  let u=a[i]+dt*2.15,v=a[i+1]-dt*13.6,w=a[i+2]+dt*.7,h=a[i+1]-a[i+4];
+ const isMK=typeof isMountainKing==='function'&&isMountainKing();
+ clouds.position.copy(camera.position);clouds.material.uniforms.time.value=now;
+ if(isMK){
+  lightning=0;
+  clouds.material.uniforms.flash.value=0;
+  return;
+ }
+ const drawVerts=prefs.low?1600:4800;
+ rain.geometry.setDrawRange(0,drawVerts);
+ const a=rain.geometry.attributes.position.array,lim=min(a.length,drawVerts*3);
+ const x=camera.position.x,y0=camera.position.y,z=camera.position.z;
+ const hasRoofFn=typeof roofHeightAt==='function';
+ for(let i=0;i<lim;i+=6){
+  let h=a[i+1]-a[i+4];
+  if(h<0.12||h>0.85)h=0.38;
+  let u=a[i]+dt*2.15,v=a[i+1]-dt*13.6,w=a[i+2]+dt*.7;
   if(v<y0-5.5||v>y0+15||abs(u-x)>14||abs(w-z)>14){
     u=x+ran(-14,14);v=y0+ran(6,13);w=z+ran(-14,14);
   }
-  a[i]=u;a[i+1]=v;a[i+2]=w;a[i+3]=u+.16*h;a[i+4]=v-h;a[i+5]=w+.05*h;
-  if(v<6.05&&insideRoom(u,w)){a[i+1]=12;a[i+4]=12-h}
+  const rh=hasRoofFn?roofHeightAt(u,w):(insideRoom(u,w)?6.3:0);
+  a[i]=u;a[i+1]=v;a[i+2]=w;
+  if(rh>0&&v<rh){
+   a[i+3]=u;a[i+4]=v;a[i+5]=w;
+  }else{
+   a[i+3]=u+.16*h;a[i+4]=v-h;a[i+5]=w+.05*h;
+  }
  }
  rain.geometry.attributes.position.needsUpdate=true;
- clouds.position.copy(camera.position);clouds.material.uniforms.time.value=now;
  lightning=max(0,lightning-dt*2.5);
  clouds.material.uniforms.flash.value=lightning;
  city.fog.color.setHex(0x859bad).multiplyScalar(1+lightning*.8);

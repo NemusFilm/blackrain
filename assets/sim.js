@@ -49,7 +49,8 @@ function sound(name,gain=1,where=null,rate=1,delay=0,echo=false){
 }
 function foot(a){
  const d=dist(p,a),scale=a===p?.27/(1+p.stance):.175/max(1,d*.49);
- if(a===p&&!a.under&&!a.y&&!insideRoom(a.x,a.z)&&bedY(a.x,a.z)>.032)sound('mud'+Math.floor(Math.random()*6),.26,a,ran(.93,1.08));
+ const _mkF=typeof isMountainKing==='function'&&isMountainKing();
+ if(!_mkF&&a===p&&!a.under&&!a.y&&!insideRoom(a.x,a.z)&&bedY(a.x,a.z)>.032)sound('mud'+Math.floor(Math.random()*6),.26,a,ran(.93,1.08));
  sound('shoe'+Math.floor(Math.random()*4),scale,a,a.stance===2?.66:.97)
 }
 function fx(freq,len,strength,tone=false,delay=0){
@@ -137,7 +138,12 @@ function startSim(save){
  if(![0,1,2].includes(p.cycle)){
   p.reload=0;p.cycle=0;p.ejected=false
  }
- p.vx=p.vz=0;player.gait=null;prepareStep(p,player);
+ if(save&&!p.out&&typeof findSafeSpot==='function'){
+  const safePt=findSafeSpot(p.x,p.z,p.y,moverHeight(),p.stance===2?.36:.28,p.under,_sx,_sz);
+  p.x=safePt.x;p.z=safePt.z;
+  if(_isMK&&!p.under)p.y=terrainY(p.x,p.z);
+ }
+ p.vx=p.vz=0;player.gait=null;player.fold=p.stance===2?1:0;player.bend=p.stance===1?1:0;prepareStep(p,player);
  p.facing??=p.yaw;p.shots??=0;p.fallenAt??=-20;
  now=p.time;updateItems();createGrid();
  city.add(player.root);
@@ -183,6 +189,25 @@ function collides(x,z,y,h,r=.28,floor=0){
   return b
  }
  return false
+}
+function findSafeSpot(x,z,y,h,r=.28,floor=0,prefX=null,prefZ=null){
+ if(!collides(x,z,y,h,r,floor))return {x,z};
+ let best=null,bestScore=1e9;
+ for(let distR=0.18;distR<=2.4;distR+=0.18){
+  const dirs=distR<0.7?12:16;
+  for(let k=0;k<dirs;k++){
+   const ang=(k/dirs)*TAU;
+   const nx=x+cos(ang)*distR,nz=z+sin(ang)*distR;
+   const ny=(!floor&&typeof isMountainKing==='function'&&isMountainKing())?terrainY(nx,nz):y;
+   if(!collides(nx,nz,ny,h,r,floor)){
+    const sc=distR+(prefX!=null?hypot(nx-prefX,nz-prefZ)*0.15:0);
+    if(sc<bestScore){bestScore=sc;best={x:nx,z:nz};}
+   }
+  }
+  if(best)return best;
+ }
+ if(prefX!=null&&!collides(prefX,prefZ,y,h,r,floor))return {x:prefX,z:prefZ};
+ return {x,z};
 }
 function move(a,dx,dz,h){
  stepMove(a,dx,dz,h);
@@ -425,13 +450,22 @@ function awake(){
  // hotfix: stand up exactly where the body lies (death spot), never glide in from a clamped map chunk
  if(hip&&Number.isFinite(hip.x)&&Number.isFinite(hip.z)){
   p.x=hip.x;p.z=hip.z;
-  if(!p.under){const rr=ramp(p.x,p.z);p.y=rr>=0?rr:(insideRoom(p.x,p.z)&&hip.y>slabTop-.05?slabTop:0);}
+  if(!p.under){
+   if(typeof isMountainKing==='function'&&isMountainKing()){p.y=terrainY(p.x,p.z);}
+   else{const rr=ramp(p.x,p.z);p.y=rr>=0?rr:(insideRoom(p.x,p.z)&&hip.y>slabTop-.05?slabTop:0);}
+  }
  }else if(p._deathX!=null){p.x=p._deathX;p.z=p._deathZ;}
+ const _wantStance=goneLegs(p)?2:(collides(p.x,p.z,p.y,1.23,.28,p.under)?2:1);
+ const _safeWake=findSafeSpot(p.x,p.z,p.y,[1.64,1.23,.65][_wantStance],_wantStance===2?.36:.28,p.under,p._deathX,p._deathZ);
+ p.x=_safeWake.x;p.z=_safeWake.z;
+ if(!p.under&&typeof isMountainKing==='function'&&isMountainKing())p.y=terrainY(p.x,p.z);
  p.vx=p.vz=0;
  if(p.duty)endDuty(enemy.find(a=>a.uid===p.duty.id));rejoin();rememberRise(player);clearRag(player);p.shots=0;p.out=0;p.hp=p.maxHp||250;p.panic=min(52,p.panic);
- p.alert=p.sinceHit=p.flinch=p.v=0;p.cooldown=12;p.guard=3;p.stance=collides(p.x,p.z,p.y,1.23,.27,p.under)?2:1;
+ p.alert=p.sinceHit=p.flinch=p.v=0;p.cooldown=12;p.guard=3;p.stance=_wantStance;
  // v0.12: any leg loss forces crawling — never hop on one leg
  if(goneLegs(p))p.stance=2;
+ // Initialize fold/bend to match target stance so riseBlend inertializes cleanly without snapping through upright A-pose
+ player.fold=p.stance===2?1:0;player.bend=p.stance===1?1:0;
  p.impulseX=p.impulseZ=0;player.gait=null;prepareStep(p,player);buttons();
  voice(6,true);say(p.lostGun?'Винтовка на земле · отметка на карте':p.loss?lossName(p):p.bleed?'Зажмите рану или используйте бинт':'Итан поднялся',2);saveGame()
 }
@@ -708,7 +742,8 @@ function physiological(){
  let under=p.under,safezone=shelter&&seen<.18;
  let C=(k,d)=>p[k]=clamp(p[k]+dt*d,0,k==='hp'?(p.maxHp||250):100);
  if(!under&&!cover){p.dirt=max(0,(p.dirt||0)-dt*.0016);p.smeared=max(0,(p.smeared||0)-dt*.0011);p.blood=max(0,(p.blood||0)-dt*.0014)}
- C('wet',under?-.17:cover?shelter?-5:-.9:.62);
+ const _isMKPhys=typeof isMountainKing==='function'&&isMountainKing();
+ C('wet',_isMKPhys?-.85:under?-.17:cover?shelter?-5:-.9:.62);
  C('cold',safezone?-2.6:under?-.099:cover?-.125:(.095+.0011*p.wet)-p.striding*.066);
  C('hunger',.032+p.striding*.012);C('thirst',.052+p.striding*.022);
  C('fear',seen>.45?11*seen:-3.8);C('stress',seen>.36?5.9*seen:under||safezone?-2:p.fear>52?.8:-.62);
@@ -820,6 +855,11 @@ function tickDoors(){
  if(!doors.length)return;
  for(let i=0;i<doors.length;i++){
   const d=doors[i];
+  if(p&&d.pivot){
+   const dVis=!p.under&&abs(p.x-d.x)<24&&abs(p.z-d.z)<24;
+   if(d.pivot.visible!==dVis)d.pivot.visible=dVis;
+   if(!dVis)continue;
+  }
   let want=0;
   if(p&&!p.under&&abs(p.y-d.y)<1.4&&hypot(p.x-d.x,p.z-d.z)<1.65)want=1;
   if(!want){
@@ -862,8 +902,10 @@ function tickPlayer(){
  if(!p.third||p.aim)faceForward();
  else if(amount>.11||p.swing||p.dodge||p.vault)p.facing=turn(p.facing+turn(p.yaw-p.facing)*min(1,dt*12));
  p.running=!!run;p.strafe=amount>.05?dx/min(1,amount):0;p.forward=amount>.05?dz/min(1,amount):1;
- const _crawlStroke=p.stance===2?(0.68+0.64*Math.abs(Math.sin((player?._crawlDist||0)*6.2))):1;
- let speed=mudDrag(p)*[run?3.91:2.41,1.48,.86*_crawlStroke][p.stance]*(1-p.injury[4]*.49)*(1-p.cold*.0024-p.pain*.0016-p.hunger*.001)*(p.aim?.62:1);
+ const _crawlBase=p.stance===2?(p.forward<-0.15?0.44:0.66):1;
+ const _crawlStroke=p.stance===2?(0.76+0.48*Math.abs(Math.sin((player?._crawlDist||0)*(TAU/0.58)))):1;
+ let speed=mudDrag(p)*[run?3.91:2.41,1.48,_crawlBase*_crawlStroke][p.stance]*(1-p.injury[4]*.49)*(1-p.cold*.0024-p.pain*.0016-p.hunger*.001)*(p.aim?.62:1);
+ if(player?.rise)speed*=0.25;
  if(goneLegs(p))speed*=(goneArms(p)===3?.45:goneArms(p)?.72:.95);
  if(p.dodge>0){dx=p.dodgeDir*.75;dz=-.52;speed=4.2}
  if(p.vault>0)dz=1;
@@ -923,7 +965,8 @@ function tick(){
  p.time+=dt;now=p.time;
  hitMark-=dt;voiceTimer-=dt;chatterTimer-=dt;beat-=dt;stepTime-=dt;nextStorm-=dt;reminder-=dt;
  seen=0;warn='';
- if(nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
+ const _isMKTick=typeof isMountainKing==='function'&&isMountainKing();
+ if(!_isMKTick&&nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
  if(pair)advancePair();else if(!p.out)tickPlayer();scenarioTick();
  for(let i=enemy.length-1;i>=0;i--){
   let a=enemy[i];npc(a);dirtTick(a);if(!a.dead){advanceGait(a,a.model,dt)}
@@ -934,11 +977,11 @@ function tick(){
  if(typeof tickRpAnims==='function')tickRpAnims();
  if(typeof tickHeadFragments==='function')tickHeadFragments();
  tickDoors();
- dirtTick(p);advanceGait(p,player,dt);breatheTick();for(let a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])])dangerous(a);grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
+ dirtTick(p);advanceGait(p,player,dt);breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
  if(typeof isMountainKing==='function'&&isMountainKing()){if(typeof tickMountainKing==='function')tickMountainKing();}
  else{p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}}
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
  if(notice>0&&(notice-=dt)<=0)$('note').textContent='';
  if(caption>0&&(caption-=dt)<=0)$('sub').textContent='';
- if(wind)wind.gain.setTargetAtTime(p.out?.055:p.under?.067:insideRoom(p.x,p.z)?.18:.47,audio.currentTime,.28)
+ if(wind)wind.gain.setTargetAtTime(_isMKTick?0:(p.out?.055:p.under?.067:insideRoom(p.x,p.z)?.18:.47),audio.currentTime,.28)
 }
