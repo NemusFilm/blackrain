@@ -119,10 +119,11 @@ function makeSky(){
 function bakeOcclusion(){
  const tex=canvasTex(1024,1024,(c)=>{
    c.fillStyle='white';c.fillRect(0,0,1024,1024);
-   const R=1024/96;
+   // v0.22 hotfix: AO covers the whole expanded map including the deepened L-alley (z -192..+96)
+   const R=1024/288; // AO covers z -192..+96
    for(let o of solids[0])if(o.base<.42){
     c.fillStyle='#0d1016';
-    const x=512+o.l*R,y=512+o.n*R;
+    const x=512+o.l*R,y=512+(o.n+48)*R;
     for(let i=0;i<11;i++){
      const r=(i+1)*R*.13;
      c.globalAlpha=.18-i*.014;
@@ -139,7 +140,7 @@ function makeRoad(){
  wet={mudField:{value:soilMap},aoMap:{value:bakeOcclusion()},mirror:{value:reflection.texture},stoneMap:{value:tex('Asphalt010')},dirt:{value:tex('Ground048')},noiseMap:{value:tex('Concrete032')},N:{value:tex('roadN',false)},time:{value:0},matrix:{value:new T.Matrix4()},useMirror:{value:1},fogCol:{value:city.fog.color}};
  const mat=new T.ShaderMaterial({uniforms:wet,vertexShader:`
  varying vec3 world;varying vec4 ref; uniform mat4 matrix;uniform sampler2D mudField;
- void main(){vec4 p=modelMatrix*vec4(position,1.);vec4 ground=texture2D(mudField,p.xz/vec2(64.,96.)+.5);p.y+=max(ground.r,ground.g)*.15;world=p.xyz;ref=matrix*p;gl_Position=projectionMatrix*viewMatrix*p;}`,
+ void main(){vec4 p=modelMatrix*vec4(position,1.);vec4 ground=texture2D(mudField,vec2(p.x/80.+.5,p.z/288.+.6666667));p.y+=max(ground.r,ground.g)*.15;world=p.xyz;ref=matrix*p;gl_Position=projectionMatrix*viewMatrix*p;}`,
  fragmentShader:`varying vec3 world;varying vec4 ref;uniform sampler2D mudField,aoMap,mirror,stoneMap,dirt,noiseMap,N;uniform float time,useMirror;uniform vec3 fogCol;
  void main(){
  vec2 uv=world.xz;vec2 a=uv*.24;
@@ -149,7 +150,7 @@ function makeRoad(){
  float g=texture2D(noiseMap,uv*.093).r;
  float n=texture2D(noiseMap,uv*.4).r;
  float edge=abs(mod(uv.x+10.5,21.)-10.5);
- vec2 mUV=uv/vec2(64.,96.)+.5;
+ vec2 mUV=vec2(uv.x/80.+.5,uv.y/288.+.6666667);
  vec4 state=texture2D(mudField,mUV);
  float mud=clamp(.77*state.a+.29*smoothstep(.068,.161,g+n*.21+smoothstep(2.5,5.,edge)*.072),0.,1.);
  float trail=state.b;
@@ -184,7 +185,7 @@ function makeRoad(){
  col+=vec3(.033,.024,.018)*tread;
  col+=vec3(pow(max(0.,rip.y*1.6),4.))*.45;
  col+=vec3(.092,.121,.15)*ring*water*(1.-smoothstep(1.,8.,dist));
- float ao=texture2D(aoMap,uv/96.+.5).r;
+ float ao=texture2D(aoMap,vec2(uv.x/288.+.5,(uv.y+48.)/288.+.5)).r;
  col*=mix(.09,1.,ao);
  vec2 marks=abs(mod(uv+vec2(10.5,2.),vec2(21.,4.))-vec2(10.5,2.));
  float paint=(1.-smoothstep(.053,.069,marks.x))*(1.-smoothstep(.8,1.,marks.y))*smoothstep(.065,.113,n+g*.3);

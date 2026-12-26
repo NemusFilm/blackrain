@@ -227,7 +227,7 @@ function ui(){
  text('danger','');text('note','');text('sub','');
  $('aim').classList.toggle('on',p.aim);
  $('hud').classList.toggle('quiet',!!p.out||(!p.striding&&p.time>awakeHud&&!p.aim));
- $('hurt').style.opacity=clamp(p.alert*1.8+(1-p.hp/100)*.38);
+ $('hurt').style.opacity=clamp(p.alert*1.8+(1-p.hp/(p.maxHp||250))*.38);
  $('frost').style.opacity=clamp((p.cold-32)/78);
  let ammo=reloadLabel();
  $('hud').classList.toggle('loadingRound',!!p.reload);
@@ -359,6 +359,8 @@ function play(){
    }
    for(const wm of _warmMeshes){wm.scale.setScalar(.0001);city.add(wm);}
    const _ov=player?.fluidOv;if(_ov){_ov.uMesh.visible=true;_ov.dMesh.visible=true;}
+   if(typeof prewarmBlast==='function')prewarmBlast();
+   else if(typeof _blastLight!=='undefined'&&!_blastLight){_blastLight=new T.PointLight(0xffa24a,0,16);city.add(_blastLight);}
    renderer.compile(city,camera);
    if(_ov){_ov.uMesh.visible=false;_ov.dMesh.visible=false;}
    for(const wm of _warmMeshes)wm.removeFromParent();
@@ -558,7 +560,7 @@ function panel(tab){
   mapDraw()
  }
  if(tab==='health'){
-  const line=([v,k])=>'<div class="line"><label>'+v+'</label><meter min="0" max="100" low="43" high="74" optimum="'+(['hp','stamina'].includes(k)?100:0)+'" value="'+p[k]+'"></meter><i>'+Math.ceil(p[k])+'</i></div>';
+  const line=([v,k])=>'<div class="line"><label>'+v+'</label><meter min="0" max="'+(k==='hp'?(p.maxHp||250):100)+'" low="43" high="74" optimum="'+(['hp','stamina'].includes(k)?100:0)+'" value="'+p[k]+'"></meter><i>'+Math.ceil(p[k])+'</i></div>';
   c.innerHTML=`<div id="faceInfo"><button class="mood" id="bigMood"></button><button id="lookAt">АНИМАЦИИ · 3D</button><button id="inspectAmmo">ПАТРОН · 3D</button></div><div><h3>ИТАН &nbsp; / &nbsp; 24 ГОДА</h3>${[['Здоровье','hp'],['Силы','stamina'],['Холод','cold'],['Сырость','wet'],['Голод','hunger'],['Жажда','thirst'],['Стресс','stress'],['Страх','fear'],['Паника','panic'],['Боль','pain']].map(line).join('')}</div>
   <div><h3>РАНЕНИЯ И ПРИПАСЫ</h3>
   <p>${p.captive?'В плену':p.out?'Лежит после удара':p.bleed?'<span>Кровопотеря · '+p.bleed.toFixed(1)+' в секунду</span>':'Кровотечения нет'}</p>

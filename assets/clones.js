@@ -10,7 +10,7 @@ const MAX_CLONES = 30;
 let clones = [];
 window.clones = clones;
 let _cloneSpawnSeq = 0;
-let _cloneRouteBudget = 0;
+let _cloneRouteBudget = 0, _cloneTracerGeo = null, _cloneTracerMat = null, _cloneTracerPool = [];
 
 let _streetPatrolNodes = null;
 function _getStreetPatrolNodes() {
@@ -91,15 +91,15 @@ function summonClone() {
   return null;
  }
  const seq = _cloneSpawnSeq++;
- // Spawn inside the Left-Center L-shaped Alley (x in [-11..-0.5], z in [51.5..56.5])
+ // Spawn deep inside the bent leg of the Left-Center L-shaped Alley (x in [-26..-8], z in [60..68]), around the corner
  const col = seq % 6;
  const row = Math.floor(seq / 6) % 3;
- let sx = -1.2 - col * 1.7 + ran(-0.3, 0.3);
- let sz = 52.6 + row * 1.55 + ran(-0.3, 0.3);
+ let sx = -9.0 - col * 2.6 + ran(-0.3, 0.3);
+ let sz = 61.0 + row * 2.6 + ran(-0.3, 0.3);
  if (collides(sx, sz, 0, 1.64, 0.30, 0)) {
-  sx = -2.0 + ran(-2.0, 2.0);
-  sz = 53.5 + ran(-1.2, 1.2);
-  if (collides(sx, sz, 0, 1.64, 0.27, 0)) { sx = 0; sz = 53.0; }
+  sx = -18.0 + ran(-4.0, 4.0);
+  sz = 64.0 + ran(-1.5, 1.5);
+  if (collides(sx, sz, 0, 1.64, 0.27, 0)) { sx = -20.5; sz = 66.5; }
  }
 
  const model = person(true, 'soldier', true);
@@ -123,10 +123,10 @@ function summonClone() {
   under: 0, v: 0, step: 0, striding: 0,
   running: false, strafe: 0, forward: 1,
   // Fragile & cowardly: 50 max HP (weaker than armored soldiers), carries 3 bandages for self-healing
-  hp: 92, maxHp: 92, stamina: 100,
+  hp: 190, maxHp: 190, stamina: 100,
   reactDelay: ran(0.15, 1.1), decisionClock: ran(0, 0.8), temper: rand(),
   bandages: 3, healing: 0, healCooldown: 0,
-  cold: 8, stress: 25, fear: 20, panic: 0, pain: 0, wet: 15,
+  cold: 8, stress: 25, fear: 4, panic: 0, pain: 0, wet: 15,
   dirt: 0, smeared: 0, blood: 0,
   bleed: 0, bleedMinor: 0, bleedSerious: 0,
   urine: 0, diarrhea: 0,
@@ -142,7 +142,7 @@ function summonClone() {
   knownEnemies,
   flankSide,
   flankOffset: flankSide * (3.5 + flankRank * 1.8),
-  standoff: 11.0 + (seq % 5) * 1.8, // Cautious long standoff!
+  standoff: 6.0 + (seq % 4) * 1.2, // Aggressive: close in to effective rifle range
   path: [],
   replan: (seq % 6) * 0.08,
   targetUid: 0,
@@ -182,29 +182,46 @@ window.killClone = killClone;
 function _cloneShoot(c, target) {
  if (!c.round || c.reload > 0 || c.trigger > 0 || c.flinch > 0.12 || c.healing > 0) return;
  const gun = c.model.gun;
- if (!gun || !gun.userData?.muzzle) return;
+ if (!gun) return;
+ // Keep the rendered rig at the simulated position (far/hidden rigs are not animated every frame).
+ c.model.root.position.set(c.x, c.y || 0, c.z);
  c.model.root.updateMatrixWorld(true);
- const A = gun.userData.muzzle.getWorldPosition(V());
+ // v0.22 hotfix: Ethan's rifle (used by clones) has no muzzle socket — use the barrel tip, like the player shot.
+ let A = gun.userData?.muzzle ? gun.userData.muzzle.getWorldPosition(V()) : gun.localToWorld(V(0, .039, -.855));
+ if (hypot(A.x - c.x, A.z - c.z) > 2.2 || A.y < (c.y || 0) + 0.3) {
+  const fy = c.facing ?? c.yaw ?? 0;
+  A = V(c.x + sin(fy) * 0.55, (c.y || 0) + (c.stance === 2 ? 0.5 : c.stance === 1 ? 1.0 : 1.35), c.z - cos(fy) * 0.55);
+ }
  const tf = target.model;
- tf.root.updateMatrixWorld(true);
  const roll = rand();
  const boneIdx = roll < 0.15 ? 4 : roll < 0.40 ? 2 : roll < 0.56 ? 1 : roll < 0.72 ? 0 : pick([5, 6, 7, 11, 12, 13, 8, 14]);
- const B = V();
- (tf.r[boneIdx] || tf.r[2]).getWorldPosition(B);
+ // Aim from the simulated target position: distant enemy rigs can be hidden and stale.
+ const B = V(target.x, (target.y || 0) + [0.95, 1.22, 1.12, 1.5, 1.55][boneIdx === 4 ? 4 : boneIdx === 2 ? 2 : boneIdx === 1 ? 1 : boneIdx === 0 ? 0 : 3] * (target.stance === 2 ? 0.45 : target.stance === 1 ? 0.78 : 1), target.z);
  // Nervous/cowardly clones have wider aim jitter when afraid or panicking
- const spread = 0.022 + (c.fear || 0) * 0.0006 + (c.panic || 0) * 0.0008;
+ const spread = 0.012 + (c.fear || 0) * 0.00015 + (c.panic || 0) * 0.0002;
  B.x += ran(-spread, spread);
  B.y += ran(-spread * 0.8, spread * 0.8);
  B.z += ran(-spread, spread);
  const dir = delta(B, A).normalize();
  const end = A.clone().addScaledVector(dir, 58);
- ordnance(round22('22-bullet'), c, A, end, 0, 560);
+ ordnance(patrolAmmo('22-bullet'), c, A, end, 0, 640);
+ {
+  const tl = end.clone().sub(A), len = tl.length();
+  if (!_cloneTracerMat) _cloneTracerMat = new T.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: .85, blending: T.AdditiveBlending, depthWrite: false });
+  const tm = _cloneTracerPool.pop() || new T.Mesh(_cloneTracerGeo || (_cloneTracerGeo = new T.CylinderGeometry(.018, .018, 1, 5, 1, true)), _cloneTracerMat);
+  tm.visible = true;
+  tm.position.copy(A).addScaledVector(tl, .5);
+  tm.quaternion.setFromUnitVectors(V(0, 1, 0), tl.normalize());
+  tm.scale.set(1, len, 1);
+  city.add(tm);
+  effects.push({ mesh: tm, t: .07, fade: true, tracer: true });
+ }
  spark(A, null);
  if (typeof spawnCasing === 'function') spawnCasing(A, dir, 0);
  if (dist(c, p) < 28) sound('22', clamp(0.42 - dist(c, p) * 0.011, 0.1, 0.42), c, ran(0.95, 1.05));
  c.round = 0;
- c.reload = 1.05; // Slower nervous reload
- c.trigger = 0.55;
+ c.reload = 0.62;
+ c.trigger = 0.3;
  c.kick = 1.0;
 }
 
@@ -243,6 +260,12 @@ function _findNearestThreat(c) {
 
 function tickClones() {
  if (!clones.length) return;
+ // v0.22 hotfix: hidden/far enemy rigs are not animated, so their meshes can stay at a stale spot and clone bullets pass through.
+ for (let i = 0; i < enemy.length; i++) {
+  const e = enemy[i], r = e.model && e.model.root;
+  if (!r || e.dead || e.hp <= 0) continue;
+  if (hypot(r.position.x - e.x, r.position.z - e.z) > 0.8) { r.position.set(e.x, e.y || 0, e.z); r.updateMatrixWorld(true); }
+ }
 
  const living = [];
  const livingByUid = new Map();
@@ -365,7 +388,7 @@ function tickClones() {
 
   // === SELF-HEALING / BANDAGING ===
   // When wounded (HP < 78% or bleeding) and carrying bandages, scramble to safety or crouch/prone and bandage!
-  const needsHeal = (c.hp < c.maxHp * 0.78 || c.bleed > 0) && c.bandages > 0 && c.healCooldown <= 0;
+  const needsHeal = (c.hp < c.maxHp * 0.4 || c.bleedSerious > 0) && c.bandages > 0 && c.healCooldown <= 0;
   if (c.healing > 0) {
    c.healing -= dt;
    c.press = 1;
@@ -400,7 +423,7 @@ function tickClones() {
   }
 
   // Start self-bandaging if wounded & either out of immediate point-blank range or taking cover
-  if (needsHeal && !grenadeThreat && (threatDist > 8.5 || c.cowerTimer > 0.2 || !c.losCache)) {
+  if (needsHeal && !grenadeThreat && (threatDist > 14 || !c.losCache)) {
    c.healing = 2.4;
    c.press = 1;
    if (typeof startHealAnim === 'function' && c.model) startHealAnim(c, c.model);
@@ -421,6 +444,14 @@ function tickClones() {
    const away = atan2(c.x - grenadeThreat.x, -(c.z - grenadeThreat.z));
    moveX = sin(away); moveZ = -cos(away);
    wantRun = true;
+  } else if (c.x < -5.2 && c.z > 57.6) {
+   // Deep in the bent leg of the L-alley: walk east along the bent leg to the corner first
+   c.mode = 'hunt';
+   c.stance = goneLegs(c) ? 2 : 0;
+   const ex = -1.5, ez = 64.0;
+   const ed = max(0.1, hypot(ex - c.x, ez - c.z));
+   moveX = (ex - c.x) / ed; moveZ = (ez - c.z) / ed;
+   wantRun = true;
   } else if (c.z > 46.5 && abs(c.x) > 1.8) {
    // Exit Left-Center L-shaped Alley smoothly toward main street before flanking!
    c.mode = 'hunt';
@@ -429,8 +460,8 @@ function tickClones() {
    const ed = max(0.1, hypot(ex - c.x, ez - c.z));
    moveX = (ex - c.x) / ed; moveZ = (ez - c.z) / ed;
    wantRun = true;
-  } else if (activeThreat && (threatDist < 2.6 || (c.hp < c.maxHp * 0.18 && c.bleed > 0) || c.panic > 96)) {
-   // Cowardly retreat: enemies are too close or clone is hurt/panicking — fall back & crouch/prone!
+  } else if (activeThreat && (threatDist < 1.6 || (c.hp < c.maxHp * 0.08 && c.bleed > 0))) {
+   // Only point-blank or nearly dead clones fall back: enemies are too close or clone is hurt/panicking — fall back & crouch/prone!
    c.mode = 'flee';
    const away = atan2(c.x - activeThreat.x, -(c.z - activeThreat.z));
    // Add lateral juke so they scatter away in cover instead of running in a straight line
@@ -450,18 +481,18 @@ function tickClones() {
    c.losTimer -= dt;
    if (c.losTimer <= 0) {
     c.losTimer = d < 20 ? 0.20 : 0.40;
-    c.losCache = d < 44 && safe(c, best, 1.15);
+    c.losCache = d < 60 && safe(c, best, 1.15);
    }
    const hasLos = c.losCache;
 
-   if (hasLos && d <= 38 && c.flinch <= 0.15) {
-    // Cautious crouched/prone opportunistic shooting from safe distance
+   if (hasLos && d <= 56 && c.flinch <= 0.15) {
+    // Aggressive: stand and shoot whenever an enemy is in sight
     c.aim = !c.reload;
+    c.fear = min(c.fear || 0, 25); c.panic = min(c.panic || 0, 20);
     c.decisionClock = (c.decisionClock || 0) - dt;
     if (c.decisionClock <= 0) {
      c.decisionClock = 0.45 + (c.reactDelay || 0.4) + rand() * 0.9;
-     const wantsProne = (c.temper || 0) > 0.78 && (c.hp < c.maxHp * 0.28 || c.fear > 80) && d > 12;
-     c._stanceChoice = goneLegs(c) ? 2 : wantsProne ? 2 : ((c.temper || 0) > 0.45 ? 1 : 0);
+     c._stanceChoice = goneLegs(c) ? 2 : 0;
     }
     c.stance = c._stanceChoice ?? (goneLegs(c) ? 2 : 1);
     c.yaw = _smoothTurn(c.yaw, angToEnemy, 7.5);
@@ -480,12 +511,12 @@ function tickClones() {
      moveX = sin(strafeA) * 0.42 * sin(now * 1.4 + c.seq);
      moveZ = -cos(strafeA) * 0.42 * sin(now * 1.4 + c.seq);
     }
-    if (abs(turn(angToEnemy - c.yaw)) < 0.24 && c.round && c.reload <= 0) {
+    if (abs(turn(angToEnemy - c.yaw)) < 0.32 && c.round && c.reload <= 0) {
      _cloneShoot(c, best);
     }
    } else {
     // Cautiously navigate toward flanking standoff position
-    c.stance = goneLegs(c) ? 2 : (d < 22 ? 1 : 0);
+    c.stance = goneLegs(c) ? 2 : 0;
     c.replan -= dt;
     if ((c.replan <= 0 || !c.path.length) && _cloneRouteBudget > 0) {
      _cloneRouteBudget--;
@@ -510,7 +541,7 @@ function tickClones() {
   } else {
    // Street patrol mode when all known enemies are eliminated
    c.mode = 'patrol';
-   c.stance = goneLegs(c) ? 2 : 1; // Cautious crouched street patrol
+   c.stance = goneLegs(c) ? 2 : 0; // Upright street patrol, rifle ready
    c.scanTimer -= dt;
    if (!c.patrolGoal || hypot(c.patrolGoal.x - c.x, c.patrolGoal.z - c.z) < 2.2) {
     c.patrolGoal = _pickPatrolGoal(c);
@@ -570,7 +601,7 @@ function saveClonesState() {
   uid: c.uid, seq: c.seq,
   x: +c.x.toFixed(2), y: +(c.y || 0).toFixed(2), z: +c.z.toFixed(2),
   yaw: +(c.yaw || 0).toFixed(3), stance: c.stance || 0,
-  hp: +(c.hp || 0).toFixed(1), maxHp: c.maxHp || 92,
+  hp: +(c.hp || 0).toFixed(1), maxHp: c.maxHp || 190,
   dead: !!c.dead, out: c.out ? 1 : 0,
   bandages: c.bandages ?? 3,
   fear: +(c.fear || 0).toFixed(1), panic: +(c.panic || 0).toFixed(1),
@@ -618,7 +649,7 @@ function restoreClonesState(savedList) {
    yaw: sc.yaw || 0, facing: sc.yaw || 0, pitch: 0,
    under: 0, v: 0, step: 0, striding: 0,
    running: false, strafe: 0, forward: 1,
-   hp: sc.hp, maxHp: sc.maxHp || 92, stamina: 100,
+   hp: (sc.maxHp || 92) < 190 ? (sc.hp || 0) * 190 / (sc.maxHp || 92) : sc.hp, maxHp: 190, stamina: 100,
    bandages: sc.bandages ?? 3, healing: 0, healCooldown: 0,
    cold: 8, stress: 25, fear: sc.fear || 0, panic: sc.panic || 0, pain: 0, wet: 15,
    dirt: sc.mudLevel || 0, mudLevel: sc.mudLevel || 0, smeared: 0, blood: sc.blood || 0,

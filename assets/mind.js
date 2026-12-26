@@ -4,7 +4,7 @@ function expression(){
  if(demoMood>=0)return demoMood;
  if(p.out>0)return 3;
  if(p.flee>0)return 5;
- if(p.hp<17||p.pain>87&&p.alert>0)return 6;
+ if(p.hp<(p.maxHp||250)*0.17||p.pain>87&&p.alert>0)return 6;
  if(p.sinceHit>0)return 3;
  if(p.pain>54||p.stress>76&&p.fear<39)return 4;
  if(p.fear>49)return 2;

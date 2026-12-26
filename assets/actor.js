@@ -204,7 +204,7 @@ function fleshMaterial(hero){
  };
  return mat
 }
-let _cloneCleanSuitMat=null,_heroCollarProto=null,_heroShoeProto=null;
+let _cloneSuitGeo=null,_cloneCleanSuitMat=null,_heroCollarProto=null,_heroShoeProto=null;
 const _cloneMudMats=[null,null,null,null,null];
 const _soldierMudMats=[null,null,null,null,null];
 // Contact-accurate mud tiers (exact real-world Y meters on both Ethan/clones and Fuse soldiers):
@@ -307,7 +307,15 @@ function person(hero,kind='soldier',isClone=false){
  if(hero&&!mainSuit)mainSuit=makeSuit(mh);
  const isFuse=!hero&&typeof soldierRigData!=='undefined';
  if(isFuse&&!soldierGeo)soldierGeo=makeSoldierSuit();
- const baseGeo=hero?mainSuit:(isFuse?soldierGeo:skinGeo);
+ // v0.22 hotfix: clones get their own clean copy of Ethan's suit geometry so Ethan's mud (clay),
+ // blood runoff and scars never appear on newly spawned clones.
+ if(hero&&isClone&&mainSuit){
+  if(!_cloneSuitGeo||_cloneSuitGeo.attributes.position.count!==mainSuit.attributes.position.count){
+   _cloneSuitGeo=mainSuit.clone();
+   for(const nm of ['clay','scar','runoff']){const at=_cloneSuitGeo.attributes[nm];if(at){at.array.fill(0);at.needsUpdate=true}}
+  }
+ }
+ const baseGeo=hero?(isClone&&_cloneSuitGeo?_cloneSuitGeo:mainSuit):(isFuse?soldierGeo:skinGeo);
  let suitMat;
  if(isFuse)suitMat=getSoldierMudMats(0);
  else if(hero&&isClone){if(!_cloneCleanSuitMat)_cloneCleanSuitMat=fleshMaterial(true);suitMat=_cloneCleanSuitMat;}

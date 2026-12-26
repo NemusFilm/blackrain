@@ -318,21 +318,23 @@ function buildDistrict(){
  }
 
  // === LEFT-CENTER L-SHAPED ALLEY (Г-образный переулок: Start, Evacuation, Clone Spawn) ===
- // Straight leg: x in [-4.5, +4.5], z in [+44, +58]; Bent leg: x in [-15.5, -4.5], z in [+50, +58]
- box('grit',0,.01,51.0,9.4,.06,14.2,0x585e62);
- box('grit',-10.0,.01,54.0,11.4,.06,8.2,0x585e62);
+ // v0.22 hotfix: deeper L — straight leg runs z in [+44, +70], bent leg runs x in [-27.5, -4.5], z in [+58, +70].
+ // Ethan & clones spawn deep in the bent leg (around the corner), hidden from the street.
+ box('grit',0,-.24,57.0,9.4,.06,26.2,0x585e62);
+ box('grit',-16.0,-.24,64.0,23.4,.06,12.2,0x585e62);
  // Alley boundary walls (tall brick/concrete urban walls framing the L-shape with zero void gaps)
- block('red',4.75,51.0,.5,14.8,12.5,0x74665c); // Bottom/east wall of alley
- block('wall',-4.75,47.0,.5,6.4,12.5,0x757a7e); // Inner corner wall (north-west of entry leg)
- block('wall',-10.0,49.75,11.4,.5,12.5,0x757a7e); // Inner wall of bent leg
- block('red',-5.2,58.25,21.4,.6,13.5,0x6e6058); // Far-left back wall of L-alley
- block('wall',-15.75,54.0,.6,9.4,13.5,0x6b7074); // Top cap wall of bent leg (near evacuation)
+ block('red',4.75,57.0,.5,26.8,12.5,0x74665c); // East wall of straight leg
+ block('wall',-4.75,51.0,.5,14.4,12.5,0x757a7e); // West wall of straight leg up to the corner (z +44..+58)
+ block('wall',-16.0,57.75,23.4,.5,12.5,0x757a7e); // South wall of bent leg
+ block('red',-11.4,70.25,33.8,.6,13.5,0x6e6058); // Far back wall of L-alley
+ block('wall',-27.75,64.0,.6,13.0,13.5,0x6b7074); // West cap wall of bent leg (near evacuation)
  // Cover props inside L-alley (sandbags/crates)
- scatter(-2.8,51.5,1.8,8,.45);
- scatter(-12.5,56.2,1.6,8,.45);
+ scatter(-2.8,62.5,1.8,8,.45);
+ scatter(-9.0,66.5,1.6,8,.45);
+ scatter(1.5,52.0,1.4,6,.4);
 
  // === RIGHT-CENTER DIRECT SHORT PASSAGE (x in [-4.5, +4.5], z in [-54, -44]) ===
- box('grit',0,.01,-49.0,9.4,.06,10.8,0x555b5f);
+ box('grit',0,-.24,-49.0,9.4,.06,10.8,0x555b5f);
  block('wall',-4.75,-49.0,.5,10.4,6.4,0x73787c);
  block('wall',4.75,-49.0,.5,10.4,6.4,0x73787c);
  // Overhead concrete arch/bridge framing the passage
@@ -386,13 +388,13 @@ function buildDistrict(){
  block('wall',21.0,54.6,33.0,.7,16.5,0x55595c);
  block('wall',-26.4,54.6,22.0,.7,16.5,0x55595c);
  // Ground asphalt slab underneath Sector 2 (so Sector 2 streets are solid wet dark asphalt even beyond mudGrid)
- for(let [za,zb] of [[-54,-79.3],[-80.7,-119.3],[-120.7,-159.3],[-160.7,-184]])box('grit',0,-.03,(za+zb)*.5,56,.08,abs(zb-za),0x495056);
+ for(let [za,zb] of [[-54,-79.3],[-80.7,-119.3],[-120.7,-159.3],[-160.7,-184]])box('grit',0,-.24,(za+zb)*.5,56,.08,abs(zb-za),0x495056);
 
  // === STREET POLES, CURBS, MANHOLES (Sector 1 & Sector 2) ===
  for(let x of streets){
   let prev;
-  for(let i=0;i<6;i++){
-   let X=x-3.7,Z=-40+16*i,Y=ran(5.1,7.6),head=V(X+ran(-.6,.6),Y,Z);
+  for(let i=0;i<15;i++){
+   let X=x-3.7,Z=-184+16*i,Y=ran(5.1,7.6),head=V(X+ran(-.6,.6),Y,Z);
    line(V(X,.02,Z),head,.16,0x514c42,'rust');line(head.clone().add(V(-.81,-.25,0)),head.clone().add(V(.94,-.25,0)),.11,0x554a3d);
    if(i%2){
     line(head,head.clone().add(V(1.86,0,0)),.082,0x31343a);
@@ -407,7 +409,7 @@ function buildDistrict(){
    }
    prev=head;
   }
-  for(let s of [-1,1])for(let i=-4;i<=4;i++){
+  for(let s of [-1,1])for(let i=-19;i<=4;i++){
     let Z=i*9+ran(-2,2),X=x+4.05*s;
     scatter(X,Z,2.66,22,1.25);box('wall',X,.063,Z,.33,.18,ran(3,8),0x616362,0,.025);
     if(rand()<.48){
@@ -433,7 +435,8 @@ function buildDistrict(){
  // Wrecks, barricades, nests across Sector 1 & Sector 2
  wreck(-1.68,28);wreck(1.64,6);wreck(-22,14);wreck(19,-10);wreck(-19,-27);wreck(21,26);wreck(-1,-34);
  wreck(1.5,-78);wreck(-20,-98);wreck(20,-118);wreck(-1.2,-142);wreck(19,-158);
- for(let [x,z,w] of [[1.8,32,3.22],[-2,15,3.51],[.8,-7,3.7],[-2.3,-24,2.9],[-20,30,4.5],[23,8,3],[-22,-4,3.5],[19,-27,3.1],[10,0,5],[-12,20,4.4],[-2,-62,3.4],[2,-96,3.6],[-21,-112,3.8],[21,-136,3.6],[0,-156,3.8]])barricade(x,z,w);
+ wreck(-2.2,-62);wreck(21,-86);wreck(-21,-124);wreck(2.4,-128);wreck(-19,-160);wreck(20,-172);wreck(-1.8,-170);
+ for(let [x,z,w] of [[1.8,32,3.22],[-2,15,3.51],[.8,-7,3.7],[-2.3,-24,2.9],[-20,30,4.5],[23,8,3],[-22,-4,3.5],[19,-27,3.1],[10,0,5],[-12,20,4.4],[-2,-62,3.4],[2,-96,3.6],[-21,-112,3.8],[21,-136,3.6],[0,-156,3.8],[20,-70,3.4],[-21,-84,3.6],[1.2,-116,3.2],[-20,-140,3.5],[21,-166,3.4],[-2,-176,3.2]])barricade(x,z,w);
  for(let [x,z] of [[-10,0],[12,20],[11,-20],[-9,-20],[-10,-88],[10,-128]]){
   block('wall',x,z,6.8,1,1.84,0x797772,.79,'crawl');
   for(let s of [-1,1])block('wall',x+s*3,z,.8,1.25,.79,0x625b52);
@@ -443,7 +446,8 @@ function buildDistrict(){
  beacon(-21,8,0);beacon(22,-18,1);beacon(.1,-128,2);
  bonfire(-3.35,34.2,0);for(let x of [-18.5,3.7,17.5])bonfire(x,-29,0);
  bonfire(-2.5,-74,0);bonfire(18.5,-132,0);
- for(let i=0;i<50;i++)scatter(ran(-25,25),ran(-170,41),1.65,12,.38);
+ for(let i=0;i<50;i++)scatter(ran(-25,25),ran(-46,41),1.65,12,.38);
+ for(let i=0;i<80;i++)scatter(ran(-25,25),ran(-178,-50),1.65,12,.38);
  bake(city);
 }
 function buildTunnels(){

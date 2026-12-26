@@ -197,7 +197,7 @@ function escapePrison(){
  const c=p.captive;if(!c)return;
  const a=enemy.find(b=>b.uid===c.id);if(a&&a.hp>0){endDuty(a);a.flinch=1.6;a.pause=4;a.swing=0}
  p.captive=null;pulling=false;clearTouch();if(post)post.visible=false;
- p.noCapture=now+60;p.guard=6;p.out=0;p.hp=67;p.shots=0;p.cooldown=12;p.panic=26;p.fear=42;
+ p.noCapture=now+60;p.guard=6;p.out=0;p.hp=Math.round((p.maxHp||250)*0.67);p.shots=0;p.cooldown=12;p.panic=26;p.fear=42;
  p.stance=goneLegs(p)===12?2:goneLegs(p)?0:1;p.striding=0;p.flinch=0;p.v=0;p.third=true;
  clearRag(player);prepareStep(p,player);p.breakouts=(p.breakouts||0)+1;
  say('Вы свободны · винтовка отмечена на карте',4);buttons();ui();saveGame()

@@ -111,9 +111,9 @@ function breatheTick(){
 }
 function startSim(save){
  hush();exhaleAt=vocalUntil=voiceTimer=0;voiceCue=-1;
- p={nextUid:1,brush:[0,0,0],loss:0,x:0,y:0,z:52.5,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:100,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
+ p={nextUid:1,brush:[0,0,0],loss:0,x:-20.5,y:0,z:64.0,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:.026,pitch:-.017,under:0,v:0,step:0,striding:0,hp:250,maxHp:250,cold:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],looted:{},lootCooldown:0,voice:0};
  if(save){
-  Object.assign(p,save.p);p.press=0;p.striding=0;p.dodge=0;
+  Object.assign(p,save.p);p.maxHp=250;if(save.p&&(save.p.maxHp||100)<250&&p.hp>0)p.hp=Math.min(250,p.hp*250/(save.p.maxHp||100));p.press=0;p.striding=0;p.dodge=0;
   if(p.bleedMinor==null&&p.bleedSerious==null){p.bleedMinor=p.bleed||0;p.bleedSerious=0}if(p.urine==null)p.urine=0;if(p.diarrhea==null)p.diarrhea=0;
   syncBleed(p);
   if(goneLegs(p))p.stance=2;
@@ -166,7 +166,7 @@ function spawn(kind,x,z,y,state){
 }
 function collides(x,z,y,h,r=.28,floor=0){
  if(floor===1){if(abs(x)>25.5||z>42.0||z<-176.0)return true;}
- else{if(abs(x)>36.8||z>58.1||z<-187.8)return true;}
+ else{if(abs(x)>36.8||z>70.0||z<-187.8)return true;}
  for(let b of solids[floor]){
   if(b.kind==='stair'&&abs(ramp(x,z,.29)-y)<.37)continue;
   if(b.kind==='floor'&&ramp(x,z,.04)>=0&&abs(ramp(x,z,.04)-y)<.27)continue;
@@ -268,7 +268,17 @@ function particles(){
   o.t-=dt;
   if(o.puff){m.scale.multiplyScalar(1+dt*1.1);m.position.addScaledVector(o.v,dt);o.v.multiplyScalar(1-dt*1.5)}else if(o.v){o.v.y-=9.81*dt;m.position.addScaledVector(o.v,dt);m.rotation.z+=dt*9}
   if(o.ring){m.scale.setScalar(.05+(.66-o.t)*.66);m.material.opacity=.62*o.t}else if(o.fade)m.material.opacity=o.puff?clamp(o.t*.52):clamp(o.t*7);
-  if(o.t<=0||m.position.y<0){m.removeFromParent();if(o.fade)m.material.dispose();effects.splice(i,1)}
+  if(o.t<=0||m.position.y<0){
+   m.removeFromParent();
+   if(o.pooled){if(_blastSpritePool.length<24)_blastSpritePool.push(m);}
+   else if(o.tracer&&typeof _cloneTracerPool!=='undefined'){if(_cloneTracerPool.length<40)_cloneTracerPool.push(m);}
+   else if(o.fade)m.material.dispose();
+   effects.splice(i,1)
+  }
+  if(typeof _blastLight!=='undefined'&&_blastLight&&_blastLight.intensity>0){
+   _blastLight.userData.life=(_blastLight.userData.life||0)-dt;
+   _blastLight.intensity=_blastLight.userData.life>0?7.5*(_blastLight.userData.life/.28):0;
+  }
  }
 }
 // v0.18: Military armor on Fuse soldiers — Ethan's weapons (rifle/knife/fists) cannot penetrate helmet, vest, or kneepads!
@@ -315,7 +325,7 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  }
  if(me&&bullet){
   p.shots++;
-  dmg=i===0||p.shots>=6?100:min(15,max(0,p.hp-1))
+  dmg=i===0||p.shots>=6?(p.maxHp||250):min(15,max(0,p.hp-1))
  }
  sound('hit'+Math.floor(Math.random()*3),me?.51:.41/max(1,dist(a,p)*.33),a,.87);
  if(bloody)sound('wet'+Math.floor(Math.random()*3),me?.24:.35/max(1,dist(a,p)*.4),a,.96,.04);
@@ -391,7 +401,7 @@ function awake(){
   if(!p.under){const rr=ramp(p.x,p.z);p.y=rr>=0?rr:(insideRoom(p.x,p.z)&&hip.y>slabTop-.05?slabTop:0);}
  }else if(p._deathX!=null){p.x=p._deathX;p.z=p._deathZ;}
  p.vx=p.vz=0;
- if(p.duty)endDuty(enemy.find(a=>a.uid===p.duty.id));rejoin();rememberRise(player);clearRag(player);p.shots=0;p.out=0;p.hp=100;p.panic=min(52,p.panic);
+ if(p.duty)endDuty(enemy.find(a=>a.uid===p.duty.id));rejoin();rememberRise(player);clearRag(player);p.shots=0;p.out=0;p.hp=p.maxHp||250;p.panic=min(52,p.panic);
  p.alert=p.sinceHit=p.flinch=p.v=0;p.cooldown=12;p.guard=3;p.stance=collides(p.x,p.z,p.y,1.23,.27,p.under)?2:1;
  // v0.12: any leg loss forces crawling — never hop on one leg
  if(goneLegs(p))p.stance=2;
@@ -591,7 +601,7 @@ function useBag(key,stayInGame=false){
  if(key==='bandage'){
   if(goneArms(p)===3){say('Нет рук для перевязки',1.8);return false}
   if(!p.bandage){say('Нет бинтов · найдите припасы',2);return false}
-  if(p.hp>=100&&!p.bleed&&!p.bleedSerious&&!p.bleedMinor)return false;
+  if(p.hp>=(p.maxHp||250)&&!p.bleed&&!p.bleedSerious&&!p.bleedMinor)return false;
   const hadSerious=p.bleedSerious>0;
   p.press=0;
   const target=pickWorstWound(p,true);
@@ -599,7 +609,7 @@ function useBag(key,stayInGame=false){
   recomputeBleedFromWounds(p);
   if(!target){p.bleedSerious=0;p.bleedMinor=0;syncBleed(p);}
   p._bandageTarget=target||null;
-  p.hp=min(100,p.hp+24);p.pain*=.5;
+  p.hp=min(p.maxHp||250,p.hp+40);p.pain*=.5;
   p.bandage--;fx(1100,.51,.23);
   if(typeof startHealAnim==='function')startHealAnim(p,player);
   say(hadSerious?'Серьёзная рана перевязана · кровь остановлена':'Рана перевязана',2.2);
@@ -666,7 +676,7 @@ function pressWound(){
 function physiological(){
  const cover=insideRoom(p.x,p.z)&&!p.under,sr=p.home>=0?shelterRooms[p.home]:null,shelter=!!(sr&&cover&&abs(p.x-sr.x)<sr.w*.52&&abs(p.z-sr.z)<sr.d*.52&&abs(p.y-sr.y)<1.5);
  let under=p.under,safezone=shelter&&seen<.18;
- let C=(k,d)=>p[k]=clamp(p[k]+dt*d,0,100);
+ let C=(k,d)=>p[k]=clamp(p[k]+dt*d,0,k==='hp'?(p.maxHp||250):100);
  if(!under&&!cover){p.dirt=max(0,(p.dirt||0)-dt*.0016);p.smeared=max(0,(p.smeared||0)-dt*.0011);p.blood=max(0,(p.blood||0)-dt*.0014)}
  C('wet',under?-.17:cover?shelter?-5:-.9:.62);
  C('cold',safezone?-2.6:under?-.099:cover?-.125:(.095+.0011*p.wet)-p.striding*.066);
@@ -716,7 +726,7 @@ function physiological(){
    }
   }
  }
- if(p.hp<38||p.panic>32){if(beat<=0){beat=.7;fx(77,.29,.45,true);fx(62,.23,.31,true,.21)}}
+ if(p.hp<(p.maxHp||250)*0.38||p.panic>32){if(beat<=0){beat=.7;fx(77,.29,.45,true);fx(62,.23,.31,true,.21)}}
 }
 
 function tickLadderClimb(){

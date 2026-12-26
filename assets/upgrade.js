@@ -364,7 +364,7 @@ function fastContactOnBody(a,A,B){
  }
  return {a,point:pt,distance:bestDist,region,mark};
 }
-function nearestBody(owner,A,B){
+function nearestBody(owner,A,B,fragment=false){
  let best;
  const ownerU=owner?owner.under||0:0;
  const cl=typeof clones!=='undefined'?clones:[];
@@ -373,8 +373,14 @@ function nearestBody(owner,A,B){
  const list=owner?allActors.filter(a=>a!==owner):allActors;
  for(let a of list){
   if((a.under||0)!==ownerU||a.captive)continue;
+  if(fragment){
+   const mx=(A.x+B.x)*.5, mz=(A.z+B.z)*.5;
+   const reach=A.distanceTo(B)*.5+2.4;
+   if((a.x-mx)*(a.x-mx)+(a.z-mz)*(a.z-mz)>reach*reach)continue;
+  }
   const f=liveRig(a);if(!f||!f.root)continue;
-  const useFast=(a!==p)&&((owner&&owner!==p)||(a.hp<=0||a.dead));
+  // Grenade fragments use the cheap body test: mesh raycasts against every living actor froze the frame.
+  const useFast=!!fragment||(a!==p)&&((owner&&owner!==p)||(a.hp<=0||a.dead));
   let result=useFast?fastContactOnBody(a,A,B):contactOnMesh(a,A,B);
   if(!result&&(a.hp<=0||a.dead)&&owner===p)result=contactOnMesh(a,A,B);
   if(result&&(!best||result.distance<best.distance))best=result
@@ -393,7 +399,7 @@ function flyRounds(){
   const wHit=typeof traceHit==='function'?traceHit(A,B,u):null;
   const w=wHit?wHit.t:trace(A,B,u);
   if(w<1)B.lerpVectors(A,B,w);
-  const hitInfo=b.checkShot?(p.out&&!p.captive?contactOnMesh(p,A,B):null):nearestBody(owner,A,B);
+  const hitInfo=b.checkShot?(p.out&&!p.captive?contactOnMesh(p,A,B):null):nearestBody(owner,A,B,fragment);
   if(b.checkShot&&hitInfo){downHit(hitInfo,dir)}else if(hitInfo){
    let {a,mark,region}=hitInfo;
    a.impulseX=dir.x;a.impulseZ=dir.z;
@@ -431,20 +437,38 @@ function flyRounds(){
     effects.push({mesh:flash,t:.074,fade:true})
    }
   }else if(b.t<b.travel){A.copy(B);continue}
-  m.removeFromParent();inFlight.splice(j,1)
+  m.removeFromParent();
+  if(fragment&&_fragPool.length<64)_fragPool.push(m);
+  inFlight.splice(j,1)
  }
 }
+const _fragPool=[],_blastSpritePool=[];
+let _blastLight=null;
+function _fragMesh(){
+ const o=_fragPool.pop()||new T.Mesh(stone,material(0x434343));
+ o.visible=true;o.scale.set(.031,.018,.062);
+ return o;
+}
+function _blastSprite(col,blend){
+ const m=_blastSpritePool.pop()||sprite(city,0,0,0,1,col);
+ if(!m.parent)city.add(m);
+ m.visible=true;m.material.color.setHex(col);m.material.opacity=1;m.material.blending=blend;m.material.needsUpdate=false;
+ return m;
+}
 function fragments(pos){
- const count=prefs.low?32:54;
+ _blastLight.position.set(pos.x,pos.y+0.6,pos.z);
+ _blastLight.intensity=7.5;
+ _blastLight.userData.life=.28;
+ const count=prefs.low?14:20;
  for(let k=0;k<count;k++){
   const yaw=k*2.39996,h=ran(-.21,.77),dir=V(cos(yaw),h,sin(yaw)).normalize();
-  const o=new T.Mesh(stone,material(0x434343));o.scale.set(.031,.018,.062);
+  const o=_fragMesh();
   ordnance(o,null,pos,pos.clone().addScaledVector(dir,ran(4,11)),0,ran(35,97),true)
  }
- for(let k=0;k<14;k++){
-  const m=sprite(city,pos.x,pos.y+.1,pos.z,ran(.9,2.5),k<3?0xffad56:0x312e28);
-  if(k>=3)m.material.blending=T.NormalBlending;
-  effects.push({mesh:m,t:k<3?.18:ran(.68,1.67),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true})
+ for(let k=0;k<10;k++){
+  const m=_blastSprite(k<3?0xffad56:0x312e28,k<3?T.AdditiveBlending:T.NormalBlending);
+  m.position.set(pos.x,pos.y+.1,pos.z);m.scale.setScalar(ran(.9,2.5));
+  effects.push({mesh:m,t:k<3?.18:ran(.68,1.67),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true,pooled:true})
  }
 }
 function makeBlade(grip){
@@ -470,4 +494,10 @@ function advancePair(){
   pair=null;b.impulseX=sin(angle)*1.7;b.impulseZ=-cos(angle)*1.7;
   hit(b,1,101,!!p.knife);p.attack='';p.striding=0
  }
+}
+
+function prewarmBlast(){
+ if(!_blastLight){_blastLight=new T.PointLight(0xffa24a,0,16);city.add(_blastLight);}
+ for(let i=0;i<20;i++)_fragPool.push(new T.Mesh(stone,material(0x434343)));
+ for(let i=0;i<10;i++){const m=sprite(city,0,-20,0,.01,i<3?0xffad56:0x312e28);m.visible=false;_blastSpritePool.push(m);}
 }

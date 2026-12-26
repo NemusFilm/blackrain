@@ -1,7 +1,7 @@
 'use strict';
 // 16 ground samples per metre. RGBA stores the compressed bed, water, tread and soft sediment.
-const bedW=1024,bedH=1536,scaleY=.15/255;
-const atGround=(x,z)=>4*(clamp(Math.floor((x+32)*16),0,bedW-1)+bedW*clamp(Math.floor((z+48)*16),0,bedH-1));
+const bedW=1280,bedH=4608,scaleY=.15/255; // v0.22 hotfix: z -192..+96 so the deepened L-alley (to z=+70) is inside the mud field
+const atGround=(x,z)=>4*(clamp(Math.floor((x+40)*16),0,bedW-1)+bedW*clamp(Math.floor((z+192)*16),0,bedH-1));
 const soil=new Uint8Array(bedW*bedH*4),soilMap=new T.DataTexture(soil,bedW,bedH);
 let pristine,steps=[],washers=[],ripples=[],suitMaterials=[],lastTrackReset=0;
 const stampPixels=new Uint8Array(12*12*4),stampMap=new T.DataTexture(stampPixels,12,12);
@@ -37,9 +37,9 @@ function flushSoilUpdates(force=false){
 function makeSoil(){
  soilMap.minFilter=soilMap.magFilter=T.LinearFilter;
  for(let j=0;j<bedH;j++){
-  let z=(j+.5)/16-48,edgeZ=clamp((abs(abs(z)%20-10)-6.85)*2.9);
+  let z=(j+.5)/16-192,edgeZ=clamp((abs(abs(z)%20-10)-6.85)*2.9);
   for(let i=0;i<bedW;i++){
-   let x=(i+.5)/16-32,dx=abs(x-Math.round(x/21)*21),k=(j*bedW+i)*4;
+   let x=(i+.5)/16-40,dx=abs(x-Math.round(x/21)*21),k=(j*bedW+i)*4;
    let open=max(edgeZ,clamp((4.44-dx)*2.9));
    if(!open)continue;
    let basin=sin(x*.93+z*.385)+sin(z*.89-x*.21)+cos(1.88*x+.91*z)*.55;
@@ -70,14 +70,14 @@ function mudDrag(a){
  return 1-(.255*soil[i]+.098*max(0,soil[i+1]-soil[i]))/255
 }
 function pressSoil(track,upload=true){
- const [x,z,angle,wide,pressure]=track,ix=Math.floor((x+32)*16)-6,iz=Math.floor((z+48)*16)-6;
+ const [x,z,angle,wide,pressure]=track,ix=Math.floor((x+40)*16)-6,iz=Math.floor((z+192)*16)-6;
  if(ix<0||iz<0||ix+12>bedW||iz+12>bedH)return;
  const sx=sin(angle),cx=cos(angle);
  for(let j=0;j<12;j++){
   let p0=4*((iz+j)*bedW+ix);
   for(let i=0;i<12;i++){
    const k=p0+i*4;
-   let dx=(i+ix+.5)/16-32-x,dz=(j+iz+.5)/16-48-z;
+   let dx=(i+ix+.5)/16-40-x,dz=(j+iz+.5)/16-192-z;
    let X=dx*cx+dz*sx,Z=dx*sx-dz*cx;
    let size=wide?.205:Z<-.032?.08:.096;
    let L=wide?.295:.177;
@@ -281,7 +281,7 @@ function makeTread(){
   vertexShader:`uniform sampler2D bed;varying vec2 coord;varying float visibility;
    void main(){
     vec4 p=instanceMatrix*vec4(position.x,0.,-position.y,1.);
-    vec4 g=texture2D(bed,p.xz/vec2(64.,96.)+.5);
+    vec4 g=texture2D(bed,vec2(p.x/80.+.5,p.z/288.+.6666667));
     p.y=max(g.r,g.g)*.15+.012;
     visibility=mix(.32,.85,g.a)*(1.-smoothstep(.03,.43,g.g-g.r))*(1.-smoothstep(4.,11.,length(cameraPosition.xz-p.xz)));
     coord=uv;
