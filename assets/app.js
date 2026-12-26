@@ -228,7 +228,7 @@ function draw(){
  scene=city;
  const isMK=typeof isMountainKing==='function'&&isMountainKing();
  const depthBlend=isMK?0:clamp((-camera.position.y+0.15)/1.85,0,1);
- const nearVent=!isMK&&!p.under&&(vents.some(v=>hypot(v.x-p.x,v.z-p.z)<14)||(typeof sewerBreaches!=='undefined'&&sewerBreaches.some(b=>hypot(b.x-p.x,b.z-p.z)<22)));
+ const nearVent=!isMK&&!p.under&&(vents.some(v=>hypot(v.x-p.x,v.z-p.z)<7)||(typeof sewerBreaches!=='undefined'&&sewerBreaches.some(b=>hypot(b.x-p.x,b.z-p.z)<9)));
  cellar.visible=!isMK&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
  if(depthBlend<0.85)animateWeather();
  if(isMK){
@@ -248,6 +248,33 @@ function draw(){
  if(rain)rain.visible=!isMK&&depthBlend<0.32;
  if(clouds)clouds.visible=depthBlend<0.65;
  flameTick();renderPuddles();
+ // v0.26: Fast camera-frustum & fog-distance culling for SkinnedMesh NPCs (skin.frustumCulled=false)
+ // Eliminates 200-500 wasted draw calls for off-screen / behind-camera / fog-hidden soldiers!
+ if(camera&&typeof enemy!=='undefined'){
+  const _cx=camera.position.x,_cz=camera.position.z;
+  const _fwd=camera.getWorldDirection(V());
+  const _fx=_fwd.x,_fz=_fwd.z,_fl=hypot(_fx,_fz)||1,_nx=_fx/_fl,_nz=_fz/_fl;
+  const _maxD2=(isMK?52:38)**2;
+  const _cullList=(typeof clones!=='undefined'&&clones.length)?[...enemy,...clones]:enemy;
+  for(let _ci=0;_ci<_cullList.length;_ci++){
+   const _e=_cullList[_ci],_m=_e.model;
+   if(!_m||!_m.root)continue;
+   if(!!_e.under!==!!p.under&&!p.climb){_m.root.visible=false;continue;}
+   const _dx=_e.x-_cx,_dz=_e.z-_cz,_d2=_dx*_dx+_dz*_dz;
+   if(_d2>_maxD2){_m.root.visible=false;continue;}
+   if(_d2>20){
+    const _dot=_dx*_nx+_dz*_nz;
+    if(_dot<-2.5){_m.root.visible=false;continue;}
+    // Horizontal half-FOV cone check (~68 deg) so soldiers far off to the sides aren't drawn either
+    const _d=Math.sqrt(_d2);
+    if(_dot<_d*0.42){_m.root.visible=false;continue;}
+   }
+   _m.root.visible=true;
+   if(_m.loadout&&_m.loadout.web)_m.loadout.web.visible=_d2<484&&!((_m.loss||0)&bodyBits);
+   if(_m.gun&&!_e.mountedMg)_m.gun.visible=_m.gun.visible&&_d2<784;
+   if(_m.shadow)_m.shadow.visible=_d2<1225;
+  }
+ }
  renderer.render(scene,camera);
  if(hand.visible){renderer.autoClear=false;renderer.clearDepth();stage.position.copy(camera.position);stage.quaternion.copy(camera.quaternion);renderer.render(stage,camera);renderer.autoClear=true}
  frame++;
@@ -257,7 +284,7 @@ function ui(){
  $('hud').classList.toggle('afraid',p.flee>0);
 
  const text=(k,v)=>{if($(k).textContent!==String(v))$(k).textContent=v};
- text('danger',(typeof isMountainKing==='function'&&isMountainKing()&&typeof mkArtillery!=='undefined'&&mkArtillery.warn>0)?'АРТОБСТРЕЛ!':'');text('note','');text('sub','');
+ text('danger',(typeof mkArtillery!=='undefined'&&mkArtillery.warn>0&&!p.under)?'АРТОБСТРЕЛ!':'');text('note','');text('sub','');
  if($('missionObj')&&!(typeof isMountainKing==='function'&&isMountainKing()))$('missionObj').hidden=true;
  $('aim').classList.toggle('on',p.aim);
  $('hud').classList.toggle('quiet',!!p.out||(!p.striding&&p.time>awakeHud&&!p.aim));
@@ -293,7 +320,7 @@ function ui(){
  if(goneArms(p)===3){$('aid').hidden=true;$('bandageBtn').hidden=true}
  if(p.out){
   text('injuryText',p.captive?p.captive.phase==='carry'?'В плену · Итан обезоружен':'Удерживайте кнопку или нажимайте несколько раз':vital(p)?lossName(p)+' · раны сохранятся':p.duty?.id?p.duty.kind==='take'?'Патруль приближается':'Опасность · стрелок рядом':p.lostGun?'Винтовка выпала · отметка на карте':p.loss?lossName(p):'Тяжёлое ранение');
-  text('skip',vital(p)?'СРАСТИСЬ':goneLegs(p)?'ПОЛЗТИ':'ВСТАТЬ')
+  text('skip',vital(p)?'СРАСТИСЬ':'ВСТАТЬ')
  }
 }
 $('breakFree').onpointerdown=e=>{
@@ -336,7 +363,7 @@ function resetWorldEntitiesOnly(){
  marks.length=0;
  steps.length=0;
  if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)detachObj(looseCases[i].model);looseCases.length=0}
- if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}
+ if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}if(typeof clearBoneShards==='function')clearBoneShards();if(typeof clearTissueFrags==='function')clearTissueFrags();if(typeof resetCityArtillery==='function')resetCityArtillery();
  if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)detachObj(effects[i].mesh);effects.length=0}
  if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)detachObj(ord[i].mesh);ord.length=0}
  if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)detachObj(bombs[i].mesh);bombs.length=0}
@@ -370,7 +397,7 @@ function resetWorldForNewGame(){
  marks.length=0;
  steps.length=0;
  if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)detachObj(looseCases[i].model);looseCases.length=0}
- if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}
+ if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}if(typeof clearBoneShards==='function')clearBoneShards();if(typeof clearTissueFrags==='function')clearTissueFrags();if(typeof resetCityArtillery==='function')resetCityArtillery();
  if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)detachObj(effects[i].mesh);effects.length=0}
  if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)detachObj(ord[i].mesh);ord.length=0}
  if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)detachObj(bombs[i].mesh);bombs.length=0}

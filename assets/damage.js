@@ -27,7 +27,7 @@ function applyLoss(f,flags=0){
  if((f.loss||0)===flags&&f.covered===!!prefs.less)return;
  f.loss=flags;f.covered=!!prefs.less;
  releaseWounds(f);
- for(const c of f.caps||[]){detachObj(c);c.material.dispose();c.geometry.dispose()}
+ for(const c of f.caps||[]){detachObj(c);if(c.geometry)c.geometry.dispose()}
  for(const b of f.capBones||[]){detachObj(b)}
  f.caps=[];f.capBones=[];componentVisibility(f);
  if(!flags){if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(null,f);return}
@@ -458,7 +458,9 @@ function prewarmWoundResources(){
  const tm=new T.Mesh(tg,tissueSurface());tm.userData.borrowedMat=true;
  warm.push(tm);
  if(typeof getBloodCardMat==='function'){for(let vi=0;vi<4;vi++)warm.push(new T.Mesh(quad,getBloodCardMat(vi)));}
- if(typeof initSkelRes==='function'){const sr=initSkelRes();if(sr?.boneMat)warm.push(new T.Mesh(quad,sr.boneMat));if(sr?.marrowMat)warm.push(new T.Mesh(quad,sr.marrowMat));}
+ if(typeof capMaterial==='function')warm.push(new T.Mesh(tg,capMaterial()));
+ if(typeof getSeveredLimbMat==='function'){warm.push(new T.Mesh(tg,getSeveredLimbMat(true)));warm.push(new T.Mesh(tg,getSeveredLimbMat(false)));}
+ if(typeof initSkelRes==='function'){const sr=initSkelRes();if(sr?.boneMat)warm.push(new T.Mesh(quad,sr.boneMat));if(sr?.marrowMat)warm.push(new T.Mesh(quad,sr.marrowMat));if(sr?.stumpMat)warm.push(new T.Mesh(sr.stumpGeo,sr.stumpMat));}
  return warm;
 }
 function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=false){
@@ -560,7 +562,7 @@ function updateDamage(a,f){
     }
    }
    // Crisp 3D head & face wounds + blood streaks (up to 16) on Ethan, clones, AND Fuse soldiers
-   const headMarks=marks.filter(h=>!h.edge&&(h.headHit||h.uv||h.face||h.bone===4)).slice(0,16);
+   const headMarks=marks.filter(h=>!h.edge&&(h.headHit||h.uv||h.face||h.bone===4)).slice(0,6);
    if(f.head.visible&&headMarks.length){
     const hParent=f.isFuse?f.r[4]:f.head;
     for(const h of headMarks){
@@ -580,7 +582,7 @@ function updateDamage(a,f){
    }
    // v0.18: Crisp 3D body wounds + blood streaks on Fuse soldiers, Ethan clones, AND Ethan lower/body hits!
    if(f.isFuse||f.isClone||f.hero){
-    for(const h of bodyMarks.slice(0,24)){
+    for(const h of bodyMarks.slice(0,10)){
      const bIdx=clamp(h.bone||0,0,16);
      const bParent=f.r[bIdx]||f.r[0];
      const lp=h.boneLocal||[h.x-(rest[bIdx]?.x||0),h.y-(rest[bIdx]?.y||0),h.z-(rest[bIdx]?.z||0)];
@@ -614,20 +616,72 @@ function updateDamage(a,f){
   }
  }
 }
+const MAX_TISSUE_FRAGS=80;
+const _tissueFrags=[],_tissueFragMeshes=[null,null];
+const _tfQuat=new T.Quaternion(),_tfEuler=new T.Euler(),_tfScale=new T.Vector3(),_tfMat4=new T.Matrix4();
+function _getTissueFragMesh(u){
+ const fl=u?1:0;
+ if(!_tissueFragMeshes[fl]){
+  if(!_sharedFragMatA)_sharedFragMatA=new T.MeshPhongMaterial({color:0x702120,shininess:53});
+  if(!_sharedFragGeo)_sharedFragGeo=new T.IcosahedronGeometry(.024,1);
+  const m=new T.InstancedMesh(_sharedFragGeo,_sharedFragMatA,MAX_TISSUE_FRAGS);
+  m.count=0;m.frustumCulled=false;
+  (fl?cellar:city).add(m);
+  _tissueFragMeshes[fl]=m;
+ }
+ return _tissueFragMeshes[fl];
+}
 function fragmentTissue(a,f,h){
  if(prefs.less||h.edge||!h.deep)return;
  const point=bleedPos(a,f);if(!point)return;
- const parent=a.under?cellar:city;
- if(!_sharedFragMatA)_sharedFragMatA=new T.MeshPhongMaterial({color:0x702120,shininess:53});
- if(!_sharedFragMatB)_sharedFragMatB=new T.MeshPhongMaterial({color:0x521210,shininess:53});
- if(!_sharedFragGeo)_sharedFragGeo=new T.IcosahedronGeometry(.024,1);
- for(let j=0;j<(prefs.low?2:4);j++){
-  const root=group(parent);root.position.copy(point);
-  const m=new T.Mesh(_sharedFragGeo,j%2?_sharedFragMatA:_sharedFragMatB);
-  m.userData.borrowed=true;
-  m.scale.set(.75+randomDetail(j)*.45,1.05+randomDetail(j+3)*.45,.65);
-  root.add(m);
-  looseParts.push({root,u:a.under||0,velocity:V(ran(-1.9,1.9),ran(.71,2.7),ran(-1.9,1.9)),spin:V(5,3,8),samples:[V()],age:0,life:15,contact:false,small:true});
-  if(looseParts.length>200)removePart(looseParts.shift())
+ const fl=a.under?1:0;
+ _getTissueFragMesh(fl);
+ const cnt=prefs.low?2:4;
+ for(let j=0;j<cnt;j++){
+  if(_tissueFrags.length>=MAX_TISSUE_FRAGS)_tissueFrags.shift();
+  _tissueFrags.push({
+   u:fl,
+   pos:point.clone(),
+   vel:V(ran(-1.9,1.9),ran(.71,2.7),ran(-1.9,1.9)),
+   rot:V(ran(0,TAU),ran(0,TAU),ran(0,TAU)),
+   spin:V(5,3,8),
+   sx:.75+randomDetail(j)*.45,sy:1.05+randomDetail(j+3)*.45,sz:.65,
+   age:0,settled:false
+  });
  }
+}
+function tickTissueFrags(){
+ const counts=[0,0];
+ for(let i=_tissueFrags.length-1;i>=0;i--){
+  const s=_tissueFrags[i];
+  if(prefs.less){_tissueFrags.splice(i,1);continue;}
+  s.age+=dt;
+  if(s.age>20){_tissueFrags.splice(i,1);continue;}
+  if(!s.settled){
+   s.vel.y-=9.81*dt;
+   s.pos.addScaledVector(s.vel,dt);
+   s.rot.addScaledVector(s.spin,dt);
+   const gy=levelAt(s.pos.x,s.pos.z,s.pos.y,s.u)+0.012;
+   if(s.pos.y<=gy){
+    s.pos.y=gy;s.vel.y=abs(s.vel.y)*0.18;s.vel.x*=0.6;s.vel.z*=0.6;s.spin.multiplyScalar(0.6);
+    if(s.vel.lengthSq()<0.03)s.settled=true;
+   }
+  }
+  const inst=_tissueFragMeshes[s.u];
+  if(inst&&counts[s.u]<MAX_TISSUE_FRAGS){
+   _tfEuler.set(s.rot.x,s.rot.y,s.rot.z);_tfQuat.setFromEuler(_tfEuler);
+   _tfScale.set(s.sx,s.sy,s.sz);_tfMat4.compose(s.pos,_tfQuat,_tfScale);
+   inst.setMatrixAt(counts[s.u]++,_tfMat4);
+  }
+ }
+ for(let fl=0;fl<2;fl++){
+  if(_tissueFragMeshes[fl]){
+   _tissueFragMeshes[fl].count=counts[fl];
+   _tissueFragMeshes[fl].instanceMatrix.needsUpdate=true;
+  }
+ }
+}
+function clearTissueFrags(){
+ _tissueFrags.length=0;
+ for(let fl=0;fl<2;fl++)if(_tissueFragMeshes[fl]){_tissueFragMeshes[fl].count=0;_tissueFragMeshes[fl].instanceMatrix.needsUpdate=true;}
 }

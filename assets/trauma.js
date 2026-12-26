@@ -1,6 +1,8 @@
 'use strict';
+let _sharedCapMat=null;
 function capMaterial(){
- return new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x583131,shininess:26})
+ if(!_sharedCapMat)_sharedCapMat=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x583131,shininess:26});
+ return _sharedCapMat
 }
 function makeCap(parent,rim){
  const g=new T.BufferGeometry(),count=rim.length*1.5;
@@ -24,14 +26,103 @@ function makeCap(parent,rim){
 }
 function removePart(c){
  detachObj(c.root);
- c.root.traverse(m=>{if(m.isMesh&&!m.userData.borrowed){m.geometry.dispose();m.material.dispose()}})
+ c.root.traverse(m=>{if(m.isMesh&&!m.userData.borrowed){if(!m.userData.borrowedGeo&&m.geometry)m.geometry.dispose();if(!m.userData.borrowedMat&&m.material&&m.material!==_sharedCapMat)m.material.dispose()}})
+}
+const _ptV0=new T.Vector3(),_ptV1=new T.Vector3(),_ptV2=new T.Vector3(),_ptQ=new T.Quaternion();
+function _tickRagChain(c){
+ const rc=c.ragChain,nodes=rc.nodes,prev=rc.prev,L=rc.restLen,u=c.u;
+ if(rc.settled)return;
+ const sub=3,h=min(dt,0.033)/sub,gStep=9.81*h*h;
+ let maxMove=0;
+ for(let s=0;s<sub;s++){
+  // Verlet integrate
+  for(let k=0;k<nodes.length;k++){
+   const cur=nodes[k],pr=prev[k];
+   const vx=(cur.x-pr.x)*0.985,vy=(cur.y-pr.y)*0.985,vz=(cur.z-pr.z)*0.985;
+   pr.copy(cur);
+   cur.x+=vx;cur.y+=vy-gStep;cur.z+=vz;
+   // Wall collision
+   const wall=trace(pr,cur,u);
+   if(wall<1){
+    cur.lerpVectors(pr,cur,max(0,wall-0.04));
+    pr.x=cur.x+vx*0.25;pr.z=cur.z+vz*0.25;
+   }
+  }
+  // Distance & anatomical hinge constraints (3 iterations)
+  for(let it=0;it<3;it++){
+   for(let k=0;k<L.length;k++){
+    const a=nodes[k],b=nodes[k+1];
+    _ptV0.subVectors(b,a);
+    const d=_ptV0.length();
+    if(d>1e-4){
+     const diff=(d-L[k])/d*0.5;
+     _ptV0.multiplyScalar(diff);
+     a.add(_ptV0);b.sub(_ptV0);
+    }
+   }
+   // Strict anatomical joint limit at middle joint (knee/elbow/ankle/wrist)
+   if(nodes.length===3){
+    _ptV0.subVectors(nodes[1],nodes[0]).normalize(); // proximal bone dir
+    _ptV1.subVectors(nodes[2],nodes[1]).normalize(); // distal bone dir
+    const dotV=clamp(_ptV0.dot(_ptV1),-1,1);
+    const maxBendCos=(rc.hingeType==='knee'||rc.hingeType==='elbow')?-0.70:0.78; // 135 deg for knee/elbow, ~38 deg for ankle/wrist
+    if(dotV<maxBendCos){
+     // Pull distal node back within anatomical flexion limit
+     _ptV2.copy(_ptV1).lerp(_ptV0,0.35).normalize();
+     nodes[2].copy(nodes[1]).addScaledVector(_ptV2,L[1]);
+    }
+    // Prevent hyperextension / backward knee-or-elbow bend using bendDir
+    if(rc.hingeType==='knee'||rc.hingeType==='elbow'){
+     _ptV2.subVectors(_ptV1,_ptV0);
+     const bendSign=_ptV2.dot(rc.bendDir);
+     if(bendSign<-0.06){
+      // Project out forbidden hyperextension direction
+      nodes[2].addScaledVector(rc.bendDir,-bendSign*L[1]*0.55);
+      _ptV1.subVectors(nodes[2],nodes[1]).normalize();
+      nodes[2].copy(nodes[1]).addScaledVector(_ptV1,L[1]);
+     }
+    }
+   }
+   // Ground collision (flush on ground, +0.012m radius so never floating or sinking)
+   for(let k=0;k<nodes.length;k++){
+    const nd=nodes[k],pr=prev[k];
+    const gy=levelAt(nd.x,nd.z,pr.y,u)+0.014;
+    if(nd.y<gy){
+     const vy=nd.y-pr.y;
+     nd.y=gy;
+     pr.x=mix(pr.x,nd.x,0.35);pr.z=mix(pr.z,nd.z,0.35);
+     pr.y=nd.y+vy*0.18;
+     if(!c.contact){c.contact=true;feedPool(nd.x,nd.z,u,0.28,gy)}
+    }
+   }
+  }
+ }
+ // Sync articulated segment meshes to live joint nodes
+ for(let k=0;k<rc.segs.length;k++){
+  const sg=rc.segs[k];
+  sg.root.position.copy(nodes[k]);
+  _ptV0.subVectors(nodes[k+1],nodes[k]);
+  if(_ptV0.lengthSq()>1e-6){
+   _ptV0.normalize();
+   _ptQ.setFromUnitVectors(ey,_ptV0);
+   sg.root.quaternion.copy(_ptQ);
+  }
+  maxMove=max(maxMove,nodes[k].distanceTo(prev[k]));
+ }
+ maxMove=max(maxMove,nodes[nodes.length-1].distanceTo(prev[nodes.length-1]));
+ if(c.age>1.1&&maxMove<0.0012&&c.contact)rc.settled=true;
 }
 function partTick(){
+ if(typeof tickBoneShards==='function')tickBoneShards();
+ if(typeof tickTissueFrags==='function')tickTissueFrags();
  for(let i=looseParts.length-1;i>=0;i--){
   let c=looseParts[i],{root,spin,velocity:v,u}=c;
   if(prefs.less){removePart(c);looseParts.splice(i,1);continue}
-  if((c.age+=dt)>3.6)continue;
-  const n=Math.ceil(dt*90),h=dt/n,q=root.position;
+  c.age+=dt;
+  if(c.ragChain){_tickRagChain(c);continue;}
+  if(c.settled||c.age>4.8)continue;
+  const n=Math.ceil(dt*60),h=dt/n,q=root.position;
+  let onGround=false;
   for(let j=0;j<n;j++){
    const before=q.clone();v.y-=9.81*h;q.addScaledVector(v,h);
    const wall=trace(before,q,u);
@@ -39,14 +130,16 @@ function partTick(){
    root.rotateX(spin.x*h);root.rotateY(spin.y*h);root.rotateZ(spin.z*h);
    let adjust=-Infinity;
    for(const t of c.samples){
-    const tip=t.clone().applyQuaternion(root.quaternion).add(q);
-    adjust=max(adjust,levelAt(tip.x,tip.z,before.y,u)+.048-tip.y)
+    const tip=_ptV0.copy(t).applyQuaternion(root.quaternion).add(q);
+    adjust=max(adjust,levelAt(tip.x,tip.z,before.y,u)+.004-tip.y)
    }
    if(adjust>0){
-    q.y+=adjust;v.y=abs(v.y)*.23;v.x*=.77;v.z*=.77;spin.multiplyScalar(.82);
+    onGround=true;
+    q.y+=adjust;v.y=abs(v.y)*.20;v.x*=.74;v.z*=.74;spin.multiplyScalar(.78);
     if(!c.contact){c.contact=true;feedPool(q.x,q.z,u,.23,q.y)}
    }
   }
+  if(onGround&&v.lengthSq()<0.015&&spin.lengthSq()<0.08&&c.age>0.7)c.settled=true;
  }
 }
 function readyToRise(){
@@ -95,10 +188,20 @@ function blastImpulse(f,center,amount,under=0){
 }
 function shockWave(origin){
  for(const c of looseParts){
+  if(c.u)continue;
+  if(c.ragChain){
+   const nd0=c.ragChain.nodes[0],d=nd0.distanceTo(origin);
+   if(d>6||trace(origin,nd0)<.99)continue;
+   const imp=delta(nd0,origin).normalize().multiplyScalar((7-d)*0.85);imp.y+=2.8;
+   for(let k=0;k<c.ragChain.nodes.length;k++){
+    c.ragChain.prev[k].copy(c.ragChain.nodes[k]).addScaledVector(imp,-fixedStep);
+   }
+   c.ragChain.settled=false;c.age=0;continue;
+  }
   const q=c.root.position,d=q.distanceTo(origin);
-  if(c.u||d>6||trace(origin,q)<.99)continue;
+  if(d>6||trace(origin,q)<.99)continue;
   c.velocity.copy(delta(q,origin)).normalize().multiplyScalar(8-d);c.velocity.y+=3.3;
-  c.spin.set(7,-11,6);c.age=0
+  c.spin.set(7,-11,6);c.age=0;c.settled=false
  }
  for(const a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])]){
   if(a.under)continue;

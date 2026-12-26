@@ -720,10 +720,14 @@ function spawnMountainKingEnemies() {
 
  // Machine-Gunners at every MG nest (9 MG nests studding the ДОТ & hill!)
  for (const n of mkMgNests) {
+  const mgB = turn(PI - n.yaw);
   spawn('mg', n.x, n.z, n.y, {
    hp: 110,
-   bearing: n.yaw,
-   yaw: n.yaw
+   bearing: mgB,
+   mgBearing: mgB,
+   yaw: mgB,
+   mountedMg: true,
+   mgPos: { x: n.x + sin(n.yaw) * 1.15, y: n.y + 1.24, z: n.z + cos(n.yaw) * 1.15 }
   });
  }
 
@@ -750,8 +754,9 @@ function spawnMountainKingEnemies() {
  }
 }
 
-function spawnArtilleryShell(tx, tz) {
- const ty = mkTerrainY(tx, tz);
+function spawnArtilleryShell(tx, tz, yOverride = null) {
+ const isMK = typeof isMountainKing === 'function' && isMountainKing();
+ const ty = yOverride !== null ? yOverride : (isMK ? mkTerrainY(tx, tz) : levelAt(tx, tz, 0, 0));
  // Pooled falling streak mesh
  let streak = _mkShellPool.pop();
  if (!streak) {
@@ -890,6 +895,82 @@ function tickArtillery() {
  }
  if (nearestWarn < 12) mkArtillery.warn = 0.6;
 }
+
+function resetCityArtillery() {
+ mkArtillery.timer = 5.5;
+ mkArtillery.warn = 0;
+ for (const s of mkArtillery.shells) {
+  if (s.streak) { s.streak.visible = false; _mkShellPool.push(s.streak); }
+  if (s.ring) { s.ring.visible = false; _mkRingPool.push(s.ring); }
+ }
+ mkArtillery.shells.length = 0;
+ for (const c of mkArtillery.craters) {
+  if (c) c.visible = false;
+ }
+}
+window.resetCityArtillery = resetCityArtillery;
+
+// v0.26: Atmospheric artillery bombardment in the City map («СЕВЕРНЫЙ РАЙОН / 07»)
+function tickCityArtillery() {
+ if (!playing || !p) return;
+ mkArtillery.timer -= dt;
+ mkArtillery.warn = max(0, mkArtillery.warn - dt);
+
+ if (mkArtillery.timer <= 0) {
+  mkArtillery.timer = ran(4.4, 7.2);
+  let tx = 0, tz = 0, ty = 0, ok = false;
+  for (let tries = 0; tries < 14; tries++) {
+   if (rand() < 0.60 && p) {
+    const ang = rand() * TAU;
+    const rad = ran(11.0, 30.0);
+    tx = clamp(p.x + cos(ang) * rad, -26, 26);
+    tz = clamp(p.z + sin(ang) * rad, -66, 62);
+   } else {
+    tx = ran(-24, 24);
+    tz = ran(-56, 48);
+   }
+   if (p && p.time < 7.0 && hypot(tx - p.x, tz - p.z) < 14.0) continue;
+   if (typeof insideRoom === 'function' && insideRoom(tx, tz)) {
+    if (tries < 11) continue;
+    ty = (typeof slabTop !== 'undefined' ? slabTop : 3.2) + 0.45;
+    ok = true;
+    break;
+   }
+   ty = levelAt(tx, tz, 0, 0);
+   ok = true;
+   break;
+  }
+  if (ok) spawnArtilleryShell(tx, tz, ty);
+ }
+
+ let nearestWarn = Infinity;
+ for (let i = mkArtillery.shells.length - 1; i >= 0; i--) {
+  const s = mkArtillery.shells[i];
+  s.t -= dt;
+  const u = clamp(1 - s.t / s.dur, 0, 1);
+  if (s.streak) {
+   s.streak.position.set(
+    mix(s.tx - 4.5, s.tx, u),
+    mix(s.ty + 38, s.ty + 0.5, u * u),
+    mix(s.tz - 3.5, s.tz, u)
+   );
+  }
+  if (s.ring) {
+   s.ring.scale.setScalar(0.7 + u * 2.2);
+   s.ring.material.opacity = 0.2 + 0.35 * sin(u * PI);
+  }
+  const dp = dist(p, { x: s.tx, z: s.tz });
+  if (dp < 12 && !p.under) nearestWarn = min(nearestWarn, dp);
+  if (s.t <= 0) {
+   if (s.streak) { s.streak.visible = false; _mkShellPool.push(s.streak); }
+   if (s.ring) { s.ring.visible = false; _mkRingPool.push(s.ring); }
+   mkArtillery.shells.splice(i, 1);
+   detonateArtillery(s);
+  }
+ }
+ if (nearestWarn < 12 && !p.under) mkArtillery.warn = 0.65;
+}
+window.tickCityArtillery = tickCityArtillery;
 
 function updateMountainKingObjectives() {
  if (!p) return;

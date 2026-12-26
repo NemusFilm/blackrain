@@ -15,7 +15,39 @@ function initSkelRes(){
  const box=new T.BoxGeometry(1,1,1);
  const shardGeo=new T.ConeGeometry(.0055,.034,4,1);
  shardGeo.scale(1,1,.45);
- skelRes={boneMat,bloodyBoneMat,fractureMat,marrowMat,cyl,cyl6,cone,sph,box,shardGeo};
+ // Pre-build single merged vertex-colored bone stump geometry (1 draw call instead of 6!)
+ const stumpMat=new T.MeshPhongMaterial({vertexColors:true,specular:0x664640,shininess:48});
+ const _parts=[];
+ const _addPart=(gSrc,sx,sy,sz,px,py,pz,rx,ry,rz,hex)=>{
+  const g=gSrc.clone().toNonIndexed();
+  const m4=new T.Matrix4().compose(new T.Vector3(px,py,pz),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(sx,sy,sz));
+  g.applyMatrix4(m4);
+  const cnt=g.attributes.position.count,col=new Float32Array(cnt*3),tc=new T.Color(hex);
+  for(let k=0;k<cnt;k++)tc.toArray(col,k*3);
+  g.setAttribute('color',new T.BufferAttribute(col,3));
+  _parts.push(g);
+ };
+ _addPart(cyl,0.68,0.42,0.68, 0,0.18,0, 0,0,0, 0x4a0b0b);
+ _addPart(cyl6,0.85,0.72,0.85, 0,0.36,0, 0,0,0, 0xb89682);
+ for(let i=0;i<4;i++){
+  const a=i*TAU/4+0.3;
+  _addPart(cone,0.38,0.52+(i%2)*0.24,0.28, cos(a)*0.48,0.62+(i%2)*0.18,sin(a)*0.48, sin(a)*0.22,a,-cos(a)*0.22, 0xe8dec8);
+ }
+ let totV=0;for(const g of _parts)totV+=g.attributes.position.count;
+ const sPos=new Float32Array(totV*3),sNrm=new Float32Array(totV*3),sCol=new Float32Array(totV*3);
+ let off=0;
+ for(const g of _parts){
+  const n=g.attributes.position.count;
+  sPos.set(g.attributes.position.array,off*3);
+  sNrm.set(g.attributes.normal.array,off*3);
+  sCol.set(g.attributes.color.array,off*3);
+  off+=n;g.dispose();
+ }
+ const stumpGeo=new T.BufferGeometry();
+ stumpGeo.setAttribute('position',new T.BufferAttribute(sPos,3));
+ stumpGeo.setAttribute('normal',new T.BufferAttribute(sNrm,3));
+ stumpGeo.setAttribute('color',new T.BufferAttribute(sCol,3));
+ skelRes={boneMat,bloodyBoneMat,fractureMat,marrowMat,stumpMat,stumpGeo,cyl,cyl6,cone,sph,box,shardGeo};
  return skelRes
 }
 function skelMesh(parent,geo,mat,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){
@@ -251,20 +283,11 @@ function buildInternalSkeleton(f){
 // Create a jagged splintered bone stump attached to a cut cap (either on body stump or detached limb).
 function makeBoneStump(parent,radius=.016,length=.058){
  const R=initSkelRes();
- const g=new T.Group();
- skelMesh(g,R.cyl,R.marrowMat,0,length*.18,0,radius*.68,length*.42,radius*.68);
- skelMesh(g,R.cyl6,R.bloodyBoneMat,0,length*.36,0,radius*.85,length*.72,radius*.85);
- for(let i=0;i<4;i++){
-  const a=i*TAU/4+.3;
-  const sp=new T.Mesh(R.cone,R.fractureMat);
-  sp.position.set(cos(a)*radius*.48,length*(.62+(i%2)*.18),sin(a)*radius*.48);
-  sp.scale.set(radius*.38,length*(.52+(i%2)*.24),radius*.28);
-  sp.rotation.set(sin(a)*.22,a,-cos(a)*.22);
-  sp.userData.borrowed=true;
-  g.add(sp)
- }
- parent.add(g);
- return g
+ const m=new T.Mesh(R.stumpGeo,R.stumpMat);
+ m.scale.set(radius,length,radius);
+ m.userData.borrowed=true;
+ parent.add(m);
+ return m
 }
 
 // Orient a bone stump group cleanly at a cut cap center pointing along outward normal.
@@ -275,27 +298,72 @@ function fitBoneStump(stump,center,normal){
  }
 }
 
-// Spawn flying jagged ivory bone splinters/shards on bone fracture or limb dismemberment.
+// Pooled InstancedMesh bone splinters/shards (1 draw call per floor, zero per-shard GC!)
+const MAX_BONE_SHARDS=80;
+const _boneShards=[],_boneShardMeshes=[null,null];
+const _bsQuat=new T.Quaternion(),_bsEuler=new T.Euler(),_bsScale=new T.Vector3(),_bsMat4=new T.Matrix4();
+function _getBoneShardMesh(u){
+ const fl=u?1:0;
+ if(!_boneShardMeshes[fl]){
+  const R=initSkelRes();
+  const m=new T.InstancedMesh(R.shardGeo,R.fractureMat,MAX_BONE_SHARDS);
+  m.count=0;m.frustumCulled=false;
+  (fl?cellar:city).add(m);
+  _boneShardMeshes[fl]=m;
+ }
+ return _boneShardMeshes[fl];
+}
 function spawnBoneShards(pos,under=0,count=7,impulse=1){
  if(prefs.less||!pos)return;
- const R=initSkelRes();
- const parent=under?cellar:city;
- const n=prefs.low?min(3,count):count;
+ const fl=under?1:0;
+ _getBoneShardMesh(fl);
+ const n=prefs.low?min(3,count):min(8,count);
  for(let i=0;i<n;i++){
-  const root=group(parent);
-  root.position.copy(pos).add(V(ran(-.03,.03),ran(-.03,.03),ran(-.03,.03)));
-  const m=new T.Mesh(R.shardGeo,i%3===0?R.bloodyBoneMat:R.fractureMat);
-  m.scale.setScalar(ran(.7,1.45));
-  m.userData.borrowed=true;
-  root.add(m);
-  looseParts.push({
-   root,u:under||0,
-   velocity:V(ran(-2.6,2.6)*impulse,ran(1.1,3.6)*impulse,ran(-2.6,2.6)*impulse),
-   spin:V(ran(-18,18),ran(-18,18),ran(-18,18)),
-   samples:[V()],age:0,life:18,contact:false,small:true,boneShard:true
+  if(_boneShards.length>=MAX_BONE_SHARDS)_boneShards.shift();
+  _boneShards.push({
+   u:fl,
+   pos:pos.clone().add(V(ran(-.03,.03),ran(-.03,.03),ran(-.03,.03))),
+   vel:V(ran(-2.6,2.6)*impulse,ran(1.1,3.6)*impulse,ran(-2.6,2.6)*impulse),
+   rot:V(ran(0,TAU),ran(0,TAU),ran(0,TAU)),
+   spin:V(ran(-15,15),ran(-15,15),ran(-15,15)),
+   sc:ran(.75,1.4),age:0,settled:false
   });
-  if(looseParts.length>200)removePart(looseParts.shift())
  }
+}
+function tickBoneShards(){
+ const counts=[0,0];
+ for(let i=_boneShards.length-1;i>=0;i--){
+  const s=_boneShards[i];
+  if(prefs.less){_boneShards.splice(i,1);continue;}
+  s.age+=dt;
+  if(s.age>22){_boneShards.splice(i,1);continue;}
+  if(!s.settled){
+   s.vel.y-=9.81*dt;
+   s.pos.addScaledVector(s.vel,dt);
+   s.rot.addScaledVector(s.spin,dt);
+   const gy=levelAt(s.pos.x,s.pos.z,s.pos.y,s.u)+0.008;
+   if(s.pos.y<=gy){
+    s.pos.y=gy;s.vel.y=abs(s.vel.y)*0.22;s.vel.x*=0.65;s.vel.z*=0.65;s.spin.multiplyScalar(0.65);
+    if(s.vel.lengthSq()<0.04)s.settled=true;
+   }
+  }
+  const inst=_boneShardMeshes[s.u];
+  if(inst&&counts[s.u]<MAX_BONE_SHARDS){
+   _bsEuler.set(s.rot.x,s.rot.y,s.rot.z);_bsQuat.setFromEuler(_bsEuler);
+   _bsScale.setScalar(s.sc);_bsMat4.compose(s.pos,_bsQuat,_bsScale);
+   inst.setMatrixAt(counts[s.u]++,_bsMat4);
+  }
+ }
+ for(let fl=0;fl<2;fl++){
+  if(_boneShardMeshes[fl]){
+   _boneShardMeshes[fl].count=counts[fl];
+   _boneShardMeshes[fl].instanceMatrix.needsUpdate=true;
+  }
+ }
+}
+function clearBoneShards(){
+ _boneShards.length=0;
+ for(let fl=0;fl<2;fl++)if(_boneShardMeshes[fl]){_boneShardMeshes[fl].count=0;_boneShardMeshes[fl].instanceMatrix.needsUpdate=true;}
 }
 
 // Update internal 3D skeleton visibility & fractured states for actor a / rig f.

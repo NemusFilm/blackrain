@@ -163,13 +163,13 @@ function footprint(a,angle,point=null){
   if(depth>5)p.wet=clamp(p.wet+(belly?11:1.7),0,100);
   if(depth>1)sound(rand()>.5?'splash1':'splash2',.13+.159*wetness,a,.87)
  }
- if(!nearHero||effects.length>40)return;
+ if(!nearHero||effects.length>18)return;
  if(depth>0){
   let circle=new T.Mesh(ringMesh,ringFx);
   circle.position.set(x,soil[k+1]*scaleY+.006,z);circle.rotation.x=-PI/2;circle.scale.setScalar(.04);city.add(circle);
   effects.push({mesh:circle,t:.66,ring:true,fade:false})
  }
- if(wetness>.12)for(let i=0;i<(prefs.low?3:6);i++){
+ if(wetness>.12)for(let i=0;i<(prefs.low?1:2);i++){
   const splash=new T.Mesh(stone,depth>0?waterFx:siltFx);
   let t=ran(0,TAU),r=ran(.4,1.44);
   splash.position.set(x+.09*sin(t),wetness*.15,z+.09*cos(t));

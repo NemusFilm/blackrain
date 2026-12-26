@@ -636,8 +636,8 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
   let nx=cx,nz=cz,bearing=0;
   if(sideDir==='W'){nx=cx-w*.5+1.55;bearing=-PI/2;}
   else if(sideDir==='E'){nx=cx+w*.5-1.55;bearing=PI/2;}
-  else if(sideDir==='S'){nz=cz+d*.5-1.55;bearing=0;}
-  else {nz=cz-d*.5+1.55;bearing=PI;}
+  else if(sideDir==='S'){nz=cz+d*.5-1.55;bearing=PI;}
+  else {nz=cz-d*.5+1.55;bearing=0;}
   if(sideDir==='W'||sideDir==='E') nz=cz-d*.14; else nx=cx-w*.14;
   const kind=(id%2)?'mg':'sniper';
   nests.push({kind,x:nx,y:ny,z:nz,bearing,inBuilding:true});

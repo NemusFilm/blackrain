@@ -78,12 +78,15 @@ function _pickEnemyTarget(a){
 function perceive(a,d,sn,mg,tgt=p){
  const isP=tgt===p;
  const quiet=(isP&&(p.under||p.out||p.guard>0))||(!isP&&(tgt.dead||tgt.hp<=0))||(a.hold>now&&a.alert>0);
- const rel=abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-a.yaw));
+ const tgtAng=atan2(tgt.x-a.x,a.z-tgt.z);
+ const rel=abs(turn(tgtAng-a.yaw));
+ const mgArcLimit=PI/4; // Strict ±45° firing sector for mounted MG emplacements!
+ const mgOutOfArc=!!(mg&&a.mountedMg&&abs(turn(tgtAng-(a.mgBearing??a.bearing??PI)))>mgArcLimit);
  const range=(sn?58:mg?44:(a.alarmed||a.alert>0?52:30))*[1,.80,.52][tgt.stance||0]*(insideRoom(tgt.x,tgt.z)?.85:1);
  const tEye=_targetEye(tgt);
  if(a.check<=0){
   a.check=.087+rand()*.064;
-  const inView=d<range*(a.watch>.65?1.18:1)&&(rel<(a.watch>.7?1.57:sn?.8:1.12)||d<2.5);
+  const inView=!mgOutOfArc&&d<range*(a.watch>.65?1.18:1)&&(rel<(a.watch>.7?1.57:sn?.8:1.12)||(!mg&&d<2.5));
   a.see=!quiet&&inView&&trace(facePoint(a),tEye)>.997;
   if(!quiet&&!a.see&&(tgt.striding||0)>.18&&d<(tgt.running?11:[6,2.9,1.3][tgt.stance||0])&&a.alert<1.6){
    let audible=abs(a.y-tgt.y)<1.9&&(d<3||trace(facePoint(a),tEye)>.95);
@@ -101,7 +104,18 @@ function perceive(a,d,sn,mg,tgt=p){
   a.exposed=max(0,a.exposed-dt*1.6)
  }
  if(isP&&!quiet)seen=max(seen,a.watch);
- if(a.alert>0){
+ if(mg&&a.mountedMg){
+  const baseB=a.mgBearing??a.bearing??PI;
+  if(mgOutOfArc)a.see=false;
+  if(a.alert>0){
+   const targetB=atan2(a.lastX-a.x,a.z-a.lastZ);
+   const clampedOff=clamp(turn(targetB-baseB),-mgArcLimit,mgArcLimit);
+   const wantYaw=turn(baseB+clampedOff);
+   a.yaw=turn(a.yaw+turn(wantYaw-a.yaw)*min(1,dt*(a.see?8:4)));
+  }
+  const finalOff=clamp(turn(a.yaw-baseB),-mgArcLimit,mgArcLimit);
+  a.yaw=turn(baseB+finalOff);
+ }else if(a.alert>0){
   const bearing=atan2(a.lastX-a.x,a.z-a.lastZ);
   a.yaw+=turn(bearing-a.yaw+(!a.see&&now-a.fixAt>1.3?.83*sin(now*1.56+a.uid):0))*min(1,dt*(a.see?8:4));
  }
@@ -295,7 +309,7 @@ function patrol(a,gunner,sn,mg,d){
   const lines=insideRoom(a.x,a.z)?['Я на входе. Проверь окно.','Когда нас сменят?','Здесь хотя бы сухо.']:['Третий, доложи.','Снова ливень…','Проверю двор.','На улице чисто.'];
   sub((mg?'Пулемётчик':sn?'Снайпер':'Патруль')+'  /  '+pick(lines));chatterTimer=ran(8,15)
  }
- if(gunner){a.yaw=a.bearing+sin(now*.52+a.x)*.92;a.pause=2;a.reload=max(0,sin(now*.6+a.z)-.65)*2;return}
+ if(gunner){const _b=mg&&a.mountedMg?(a.mgBearing??a.bearing??PI):a.bearing;const _amp=mg&&a.mountedMg?0.55:0.92;a.yaw=turn(_b+sin(now*.52+a.x)*_amp);a.pause=2;a.reload=max(0,sin(now*.6+a.z)-.65)*2;return}
  if(a.pause>0){a.pause-=dt;a.yaw+=.51*cos(now*1.61+a.x)*dt;a.reload=(1+sin(now*2+a.z))*.34;return}
  a.reload=0;
  if(!a.path.length){
@@ -335,7 +349,7 @@ function npc(a){
  takeCover(a);
  if(!gunner)tactics(a,d);
  if(a.see&&a.watch>.92&&a.flinch<.1){
-  if(d<1.83&&!sn&&abs(a.y-tgt.y)<.9&&safe(a,tgt)){
+  if(d<1.83&&!sn&&!(mg&&a.mountedMg)&&abs(a.y-tgt.y)<.9&&safe(a,tgt)){
    if(!enemy.some(b=>b!==a&&b.close&&b.hp>0)){
     fight(a,d,tgt);return
    }
@@ -350,7 +364,9 @@ function npc(a){
    if(!a.burst&&rand()<.55&&toss(a,tgt))return
   }
   if(a.fire<=0&&rel<.22&&d>1.9){
-   if(lineSafe(a,a.model.gun.userData.muzzle.getWorldPosition(V()),_targetEye(tgt)))hostileFire(a,d,tgt);
+   const _mgOk=!(mg&&a.mountedMg)||abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-(a.mgBearing??a.bearing??PI)))<=PI/4;
+   const _muz=(mg&&a.mountedMg)?V(a.x+sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-cos(a.yaw)*1.12):a.model.gun.userData.muzzle.getWorldPosition(V());
+   if(_mgOk&&lineSafe(a,_muz,_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
   }
  }else{a.wind=0;a.glint=0;if(sn&&a.fire>1.1)a.stance=1;else if(sn)a.stance=0;}

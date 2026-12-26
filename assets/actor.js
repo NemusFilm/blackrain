@@ -525,7 +525,7 @@ function animate(a,f){
   gun.rotation.x+=loose*(-.09*stride.lean+.27*stride.impact)
  }
  const workingHand=hero?positionAction(a,gun,action):null;
- gun.visible=!guard&&!dead&&f.treat<.4&&!goneArms(a);
+ gun.visible=!guard&&!dead&&!a.mountedMg&&f.treat<.4&&!goneArms(a);
  for(let side=0;side<2;side++){
   const s=side?1:-1,i=side?11:5,h=i+3,step=s*cos(phase)*walk;
   follow(r,i,0);
@@ -563,8 +563,10 @@ function animate(a,f){
    aimLimb(r,i,i+1);r[i+1].quaternion.copy(r[i].quaternion);follow(r,i+2,i+1)
   }
   follow(r,h,2);
-  let grip=V(s<0?-.023:.012,-.048,s<0?-.207:.074).applyQuaternion(gun.quaternion).add(gun.position);
-  grip.y+=.018;
+  let grip=a.mountedMg&&!dead
+   ? V(s*0.12, 1.08, -0.58)
+   : V(s<0?-.023:.012,-.048,s<0?-.207:.074).applyQuaternion(gun.quaternion).add(gun.position);
+  if(!a.mountedMg)grip.y+=.018;
   if(!hero&&s<0&&load>0)grip.lerp(gun.position.clone().add(V(-.06,.094,-.054)),load);
   if(guard){
    const fighting=strike>0.04||prep>0.04||!!a.knife;

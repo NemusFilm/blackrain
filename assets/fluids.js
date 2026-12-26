@@ -546,20 +546,26 @@ function getBloodCardMat(variant) {
  return bloodCardMats[variant % bloodCardMats.length];
 }
 
+const _bloodCardMeshes = [null, null];
+const _bcQuat = new T.Quaternion(), _bcScale = new T.Vector3(), _bcMat4 = new T.Matrix4();
+function _getBloodCardInstMesh(u) {
+ const fl = u ? 1 : 0;
+ if (!_bloodCardMeshes[fl]) {
+  if (!bloodCardGeo) bloodCardGeo = new T.PlaneGeometry(1, 1);
+  const m = new T.InstancedMesh(bloodCardGeo, getBloodCardMat(0), MAX_BLOOD_CARDS);
+  m.count = 0;
+  m.frustumCulled = false;
+  m.renderOrder = 4;
+  (fl ? cellar : city).add(m);
+  _bloodCardMeshes[fl] = m;
+ }
+ return _bloodCardMeshes[fl];
+}
 function spawnBloodCard(pos, vel, u, width, height, life) {
  if (prefs.less || !pos) return;
- if (bloodCards.length >= MAX_BLOOD_CARDS) {
-  const old = bloodCards.shift();
-  detachObj(old.mesh);
- }
- if (!bloodCardGeo) bloodCardGeo = new T.PlaneGeometry(1, 1);
- const mesh = new T.Mesh(bloodCardGeo, getBloodCardMat(rand() < 0.5 ? 0 : 1));
- mesh.frustumCulled = false;
- mesh.renderOrder = 4;
- mesh.scale.set(width, height, 1);
- mesh.position.copy(pos);
- (u ? cellar : city).add(mesh);
- bloodCards.push({ mesh, u, pos: pos.clone(), vel: vel.clone(), w0: width, h0: height, age: 0, life });
+ if (bloodCards.length >= MAX_BLOOD_CARDS) bloodCards.shift();
+ _getBloodCardInstMesh(u);
+ bloodCards.push({ u: u ? 1 : 0, pos: pos.clone(), vel: vel.clone(), w0: width, h0: height, age: 0, life });
 }
 
 // Impact burst ONLY at moment of bullet/melee hit
@@ -1359,33 +1365,44 @@ function tickBloodStreams() {
  }
  _bloodMetrics.activePuddles = _bloodPuddles.length;
 
- // 4. Integrate brief impact spray cards
+ // 4. Integrate brief impact spray cards (single InstancedMesh per floor -> 1 draw call!)
  if (camera) camera.getWorldPosition(_bCamPos);
+ const bcCounts = [0, 0];
  for (let i = bloodCards.length - 1; i >= 0; i--) {
   const c = bloodCards[i];
   c.age += dt;
   const u01 = c.age / c.life;
   if (prefs.less || u01 >= 1) {
-   detachObj(c.mesh);
    bloodCards.splice(i, 1);
    continue;
   }
   c.pos.addScaledVector(c.vel, dt);
   c.vel.y -= 6.8 * dt;
   c.vel.multiplyScalar(max(0, 1 - 3.6 * dt));
-  c.mesh.position.copy(c.pos);
-  _bToCam.subVectors(_bCamPos, c.pos);
-  if (_bToCam.lengthSq() < 1e-5) _bToCam.set(0, 0, 1);
-  else _bToCam.normalize();
-  _bUp.set(0, 1, 0);
-  _bRight.crossVectors(_bUp, _bToCam);
-  if (_bRight.lengthSq() < 1e-4) _bRight.set(1, 0, 0);
-  else _bRight.normalize();
-  _bFwd.crossVectors(_bRight, _bUp).normalize();
-  _bMat.makeBasis(_bRight, _bUp, _bFwd);
-  c.mesh.quaternion.setFromRotationMatrix(_bMat);
-  const expand = 1 + u01 * 0.42;
-  c.mesh.scale.set(c.w0 * expand, c.h0 * expand * (1 + u01 * 0.25), 1);
+  const fl = c.u ? 1 : 0;
+  const inst = _bloodCardMeshes[fl];
+  if (inst && bcCounts[fl] < MAX_BLOOD_CARDS) {
+   _bToCam.subVectors(_bCamPos, c.pos);
+   if (_bToCam.lengthSq() < 1e-5) _bToCam.set(0, 0, 1);
+   else _bToCam.normalize();
+   _bUp.set(0, 1, 0);
+   _bRight.crossVectors(_bUp, _bToCam);
+   if (_bRight.lengthSq() < 1e-4) _bRight.set(1, 0, 0);
+   else _bRight.normalize();
+   _bFwd.crossVectors(_bRight, _bUp).normalize();
+   _bMat.makeBasis(_bRight, _bUp, _bFwd);
+   _bcQuat.setFromRotationMatrix(_bMat);
+   const expand = 1 + u01 * 0.42;
+   _bcScale.set(c.w0 * expand, c.h0 * expand * (1 + u01 * 0.25), 1);
+   _bcMat4.compose(c.pos, _bcQuat, _bcScale);
+   inst.setMatrixAt(bcCounts[fl]++, _bcMat4);
+  }
+ }
+ for (let fl = 0; fl < 2; fl++) {
+  if (_bloodCardMeshes[fl]) {
+   _bloodCardMeshes[fl].count = bcCounts[fl];
+   _bloodCardMeshes[fl].instanceMatrix.needsUpdate = true;
+  }
  }
 }
 
@@ -1393,12 +1410,12 @@ function tickBloodStreams() {
 function clearBloodState() {
  _bloodPuddles.length = 0;
  for (let i = 0; i < MAX_BLOOD_DROPS; i++) _bloodDrops[i].active = false;
- for (let i = bloodCards.length - 1; i >= 0; i--) detachObj(bloodCards[i].mesh);
  bloodCards.length = 0;
  for (let fl = 0; fl < 2; fl++) {
   if (_puddleMeshes[fl]) { _puddleMeshes[fl].count = 0; _puddleMeshes[fl].instanceMatrix.needsUpdate = true; }
   if (_bloodDropMeshes[fl]) { _bloodDropMeshes[fl].count = 0; _bloodDropMeshes[fl].instanceMatrix.needsUpdate = true; }
   if (_rivuletMeshes[fl]) { _rivuletMeshes[fl].count = 0; _rivuletMeshes[fl].instanceMatrix.needsUpdate = true; }
+  if (_bloodCardMeshes[fl]) { _bloodCardMeshes[fl].count = 0; _bloodCardMeshes[fl].instanceMatrix.needsUpdate = true; }
  }
 }
 window.clearBloodState = clearBloodState;

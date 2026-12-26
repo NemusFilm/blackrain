@@ -305,7 +305,7 @@ function eject(a){
  city.add(model);port.getWorldPosition(model.position);port.getWorldQuaternion(model.quaternion);
  const velocity=V(ran(1.5,2.66),ran(1.1,2.2),.27).applyQuaternion(model.quaternion);
  looseCases.push({model,velocity,u:0,spin:V(23,ran(-19,19),ran(-24,24)),age:0,bounces:0,resting:false});
- if(looseCases.length>256)detachObj(looseCases.shift().model)
+ if(looseCases.length>12)detachObj(looseCases.shift().model)
 }
 const bodyRay=new T.Raycaster();
 function contactOnMesh(a,A,B){
@@ -565,13 +565,13 @@ function fragments(pos){
   _blastLight.intensity=7.5;
   _blastLight.userData.life=.28;
  }
- const count=prefs.low?8:10;
+ const count=prefs.low?4:6;
  for(let k=0;k<count;k++){
   const yaw=k*2.39996,h=ran(-.21,.77),dir=V(cos(yaw),h,sin(yaw)).normalize();
   const o=_fragMesh();
   ordnance(o,null,pos,pos.clone().addScaledVector(dir,ran(4,10)),0,ran(35,88),true)
  }
- for(let k=0;k<8;k++){
+ for(let k=0;k<5;k++){
   const isAdd=k<3;
   const m=_blastSprite(isAdd?0xffad56:0x312e28,isAdd?T.AdditiveBlending:T.NormalBlending);
   m.position.set(pos.x,pos.y+.1,pos.z);m.scale.setScalar(ran(.9,2.4));

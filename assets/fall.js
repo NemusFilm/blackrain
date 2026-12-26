@@ -340,7 +340,7 @@ function wound(a,i,hard,exact=null){
  let side=rand()<.5?1:-1;
  if(!a.holes)a.holes=[];
  const baseG=f.baseGeo||(f.hero?mainSuit:skinGeo),G=baseG.attributes;
- if(exact)a.holes.unshift({...exact,r:exact.deep?(exact.open?.091:.061):hard?.038:.024,time:now});
+ if(exact){const _mh={...exact,r:exact.deep?(exact.open?.091:.061):hard?.038:.024,time:now};a.holes.unshift(_mh);if(typeof recordMicroZoneHit==='function')recordMicroZoneHit(a,_mh,exact.deep?48:hard?30:18);}
  else if(i!==0){
   let near=[],x=[0,ran(-.07,.07),ran(-.075,.075),side*.255,side*.13][i],y=[1.49,ran(1.132,1.255),ran(.968,1.099),1.187,ran(.41,.725)][i];
   for(let sign of [1,-1]){
@@ -352,9 +352,10 @@ function wound(a,i,hard,exact=null){
     if(d<score){score=d;id=j}
    }
    const q=V().fromBufferAttribute(G.position,id);
-   near.push({time:now,x:q.x,y:q.y,z:q.z,r:a.trauma?.119:hard?.063:ran(.034,.047),bone:G.skinIndex.getX(id)})
+   const _rawB=G.skinIndex.getX(id),_drvB=f.hero?mh.driver[_rawB]:_rawB;
+   near.push({time:now,x:q.x,y:q.y,z:q.z,r:a.trauma?.119:hard?.063:ran(.034,.047),bone:_drvB})
   }
-  a.holes.unshift(...near)
+  a.holes.unshift(...near);if(typeof recordMicroZoneHit==='function')for(const _nm of near)recordMicroZoneHit(a,_nm,hard?32:20)
  }else{
   const _hfSpots=[
    [-.038,.055,-.096],[.036,.058,-.095],[.0,.068,-.098],[-.052,.024,-.091],[.052,.022,-.091],

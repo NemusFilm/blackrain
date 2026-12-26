@@ -146,7 +146,7 @@ function startSim(save){
  p.facing??=p.yaw;p.shots??=0;p.fallenAt??=-20;
  now=p.time;updateItems();createGrid();
  city.add(player.root);
- applyLoss(player,p.loss);
+ if(typeof ensureHitZones==='function')ensureHitZones(p);applyLoss(player,p.loss);
  if(p.out&&!p.captive){p.out=1;startRag(p,player);loadPose(player,save?.pose,p.under)}
  for(let [i,a] of enemy.entries()){
   if(a.mudLevel>0.06&&typeof applyNpcMudTier==='function')applyNpcMudTier(a,a.model,typeof npcMudTierFor==='function'?npcMudTierFor(a.mudLevel):1);
@@ -183,6 +183,14 @@ function _isOverStairHole(x,z,y){
 function spawn(kind,x,z,y,state){
  let a={x,z,y,kind,isCommander:kind==='commander',hp:kind==='commander'?145:kind==='mg'?105:82,injury:[0,0,0,0,0],step:0,striding:0,yaw:(kind==='soldier'||kind==='commander')?ran(-PI,PI):PI,wait:ran(.5,2),pause:ran(0,4),watch:0,alert:0,lastX:x,lastZ:z,see:0,burst:0,fire:ran(1.2,3),grenade:ran(6,14),swing:0,wind:0,chain:0,flinch:0,close:false,bleed:0,reload:0,action:0,life:0,scan:0,check:0,path:[],nav:0};
  if(state)Object.assign(a,state);
+ if(typeof ensureHitZones==='function')ensureHitZones(a);
+ if(kind==='mg'){
+  a.mountedMg=true;
+  a.mgBearing=a.mgBearing??a.bearing??PI;
+  a.bearing=a.mgBearing;
+  a.yaw=a.mgBearing;
+  if(!a.mgPos)a.mgPos={x:a.x+sin(a.mgBearing)*0.82,y:a.y+1.16,z:a.z-cos(a.mgBearing)*0.82};
+ }
  // v0.25 hotfix: validate spawn position against ALL walls, stairs, guardrails, furniture & upper-floor stair holes!
  if(!a.dead&&a.hp>0&&typeof collides==='function'){
   const u=a.under||0, rad=0.38;
@@ -600,7 +608,7 @@ function hostileFire(a,d,tgt=p){
  const gun=a.model.gun;
  a.model.root.updateMatrixWorld(true);
  tf.root.updateMatrixWorld(true);
- const A=gun.userData.muzzle.getWorldPosition(V()),B=V();
+ const A=(a.mountedMg?V(a.x+sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-cos(a.yaw)*1.12):gun.userData.muzzle.getWorldPosition(V())),B=V();
  const node=tf.r[boneIdx];
  node.getWorldPosition(B);
  if(boneIdx===0){B.y+=ran(-.06,.05);B.x+=ran(-.07,.07);B.z+=ran(-.07,.07)}
@@ -1013,7 +1021,7 @@ function tick(){
  if(typeof tickHeadFragments==='function')tickHeadFragments();
  tickDoors();
  dirtTick(p);advanceGait(p,player,dt);breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
- if(typeof isMountainKing==='function'&&isMountainKing()){if(typeof tickMountainKing==='function')tickMountainKing();}
+ if(typeof isMountainKing==='function'&&isMountainKing()){if(typeof tickMountainKing==='function')tickMountainKing();}else if(typeof tickCityArtillery==='function'){tickCityArtillery();}
  else{p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}}
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
  if(notice>0&&(notice-=dt)<=0)$('note').textContent='';

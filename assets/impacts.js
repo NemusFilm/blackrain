@@ -819,6 +819,7 @@ function _coneDir(normal, spread) {
 
 // Material-specific impact VFX + persistent bullet hole
 function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, noDecal = false) {
+ if (_impactVfx.length >= 24) return;
  const world = u ? cellar : city;
  // 1. Persistent bullet hole (except water)
  if (!noDecal && !fragment && matKind !== 'water') {

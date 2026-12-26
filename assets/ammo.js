@@ -331,7 +331,7 @@ function throwCase(){
  velocity.x+=.48*cos(p.yaw);velocity.z+=.48*sin(p.yaw);
  const spin=V(23,ran(-14,14),ran(-17,17));
  looseCases.push({model,u,velocity,spin,age:0,bounces:0,resting:false});
- if(looseCases.length>256)detachObj(looseCases.shift().model)
+ if(looseCases.length>12)detachObj(looseCases.shift().model)
 }
 function flyCase(c,h){
  let {model,velocity:v,spin,u}=c;

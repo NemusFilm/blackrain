@@ -25,9 +25,11 @@ const byFlag=Object.fromEntries(regions.map(z=>[z.flag,z]));
 const limbs=[1,2,4,8].map(n=>byFlag[n]),headBits=12288,bodyBits=245760;
 const goneArms=a=>((a.loss||0)|a.loss>>4|a.loss>>8)&3;
 const goneLegs=a=>a.loss&bodyBits?12:((a.loss||0)|a.loss>>4|a.loss>>8)&12;
-// v0.12 play-on rule: bisection is playable! Forced reattachment ONLY if head/neck is severed,
-// OR if all limbs are gone (both arms AND both legs/lower body).
-const vital=a=>!!(a.loss&headBits)||(goneArms(a)===3&&goneLegs(a)===12);
+// v0.26 play-on rule: forced reattachment ("СРАСТИСЬ") ONLY if head/neck/shoulders are severed,
+// OR if BOTH arms are completely gone at the shoulder/upper-arm (zero arms left).
+// Minimum playable state without fusing: head + neck + shoulders + at least one arm!
+const bothArmsCompletelyGone=a=>!!((a.loss||0)&256)&&!!((a.loss||0)&512);
+const vital=a=>!!((a.loss||0)&(headBits|131072))||bothArmsCompletelyGone(a);
 const limbChain=(a,b)=>a.group===b.group&&a.side===b.side;
 const missing=(a,z)=>!!(z.group==='leg'&&a.loss&bodyBits)||regions.some(b=>a.loss&b.flag&&limbChain(z,b)&&b.rank>=z.rank);
 const lossName=a=>regions.filter(z=>a.loss&z.flag&&!(z.group==='leg'&&a.loss&bodyBits)&&!regions.some(b=>a.loss&b.flag&&limbChain(z,b)&&b.rank>z.rank)).map(z=>z.label).join(' · ');
@@ -177,9 +179,92 @@ function getZoneState(a,z){
  const map=a.zoneState||(a.zoneState={});
  return map[z.code]||(map[z.code]={hp:z.maxHp,hits:0,damaged:false,fractured:false,eviscerated:false,severed:false})
 }
+// ============================================================================
+// 1,024 MICRO-HIT & DESTRUCTION ZONES (16 body parts x 8 axial x 8 radial, v0.26)
+// Stored in compact Uint8Array(1024) per actor: 0=intact, 1=torn/bruised, 2=deep, 3=crater/bone
+// ============================================================================
+const HIT_ZONE_COUNT=1024;
+const _HZ_PARTS=[
+ // [partId, boneMin, boneMax, y0, y1, cx, cz]
+ [0, 4, 4, 1.39, 1.68, 0, 0],         // head
+ [1, 3, 3, 1.32, 1.40, 0, 0],         // neck
+ [2, 2, 2, 1.12, 1.35, 0, 0],         // chest
+ [3, 0, 1, 0.80, 1.12, 0, 0],         // abdomen + pelvis
+ [4, 8, 8, 1.04, 1.32, -0.22, 0],     // L upper arm
+ [5, 9, 9, 0.82, 1.06, -0.28, 0],     // L forearm
+ [6, 10, 10, 0.68, 0.84, -0.32, 0],   // L hand
+ [7, 14, 14, 1.04, 1.32, 0.22, 0],    // R upper arm
+ [8, 15, 15, 0.82, 1.06, 0.28, 0],    // R forearm
+ [9, 16, 16, 0.68, 0.84, 0.32, 0],    // R hand
+ [10, 5, 5, 0.45, 0.86, -0.10, 0],    // L thigh
+ [11, 6, 6, 0.11, 0.46, -0.10, 0],    // L shin
+ [12, 7, 7, 0.00, 0.12, -0.10, -0.05],// L foot
+ [13, 11, 11, 0.45, 0.86, 0.10, 0],   // R thigh
+ [14, 12, 12, 0.11, 0.46, 0.10, 0],   // R shin
+ [15, 13, 13, 0.00, 0.12, 0.10, -0.05]// R foot
+];
+function ensureHitZones(a){
+ if(!a)return null;
+ if(!(a.hitZones instanceof Uint8Array)||a.hitZones.length!==HIT_ZONE_COUNT){
+  a.hitZones=new Uint8Array(HIT_ZONE_COUNT);
+ }
+ return a.hitZones
+}
+function hitZoneIndexAt(mark){
+ if(!mark)return 0;
+ const b=mark.bone!=null?mark.bone:1;
+ const x=mark.x||0,y=mark.y!=null?mark.y:1.0,z=mark.z||0;
+ let part=3;
+ if(mark.headHit||mark.uv||mark.face||b===4)part=0;
+ else if(b===3)part=1;
+ else if(b===2)part=2;
+ else if(b===0||b===1)part=3;
+ else if(b===8)part=4;
+ else if(b===9)part=5;
+ else if(b===10)part=6;
+ else if(b===14)part=7;
+ else if(b===15)part=8;
+ else if(b===16)part=9;
+ else if(b===5)part=10;
+ else if(b===6)part=11;
+ else if(b===7)part=12;
+ else if(b===11)part=13;
+ else if(b===12)part=14;
+ else if(b===13)part=15;
+ else part=y>1.39?0:y>1.32?1:y>1.12?2:y>0.80?3:(x<0?(y>0.45?10:y>0.11?11:12):(y>0.45?13:y>0.11?14:15));
+ const cfg=_HZ_PARTS[part];
+ const u=clamp((y-cfg[3])/max(0.01,cfg[4]-cfg[3]),0,0.9999);
+ const axial=Math.floor(u*8);
+ const ang=atan2(z-cfg[6],x-cfg[5]);
+ const sector=Math.floor(((ang+PI)/TAU)*8)&7;
+ return (part<<6)|(axial<<3)|sector
+}
+function recordMicroZoneHit(a,mark,power=24){
+ if(!a||!mark)return null;
+ const hz=ensureHitZones(a);
+ const idx=hitZoneIndexAt(mark);
+ const add=power>=45?3:power>=26?2:1;
+ const prev=hz[idx];
+ const next=min(3,prev+add);
+ hz[idx]=next;
+ if(prev===0&&next>0)a.hitZoneCount=(a.hitZoneCount||0)+1;
+ // Spread minor bruising to adjacent radial neighbors on heavy hits
+ const base=idx&~7,sec=idx&7;
+ if(power>=32){
+  const nL=base|((sec+7)&7),nR=base|((sec+1)&7);
+  if(hz[nL]<2){if(hz[nL]===0)a.hitZoneCount=(a.hitZoneCount||0)+1;hz[nL]=min(2,hz[nL]+1)}
+  if(hz[nR]<2){if(hz[nR]===0)a.hitZoneCount=(a.hitZoneCount||0)+1;hz[nR]=min(2,hz[nR]+1)}
+ }
+ let ringSum=0;
+ for(let k=0;k<8;k++)ringSum+=hz[base|k];
+ mark.microZone=idx;mark.microLevel=next;
+ return {idx,partId:idx>>6,axial:(idx>>3)&7,sector:sec,level:next,ringSum}
+}
 function resetAnatomyState(a){
  if(!a)return;
- a.zoneState={};a.limbHits={}
+ a.zoneState={};a.limbHits={};
+ a.hitZones=new Uint8Array(HIT_ZONE_COUNT);
+ a.hitZoneCount=0
 }
 function activeEviscZones(a){
  const out=new Set();
@@ -254,18 +339,235 @@ function detachMesh(root,object,c){
   m.matrixWorld.decompose(copy.position,copy.quaternion,copy.scale);copy.position.sub(c);root.add(copy)
  })
 }
-function separatePart(f,l,origin,u){
+let _severedMatHero=null,_severedMatNpc=null;
+function getSeveredLimbMat(hero){
+ if(hero){
+  if(!_severedMatHero)_severedMatHero=new T.MeshPhongMaterial({vertexColors:true,color:0xffffff,specular:0x4a4c54,shininess:64,side:T.DoubleSide});
+  return _severedMatHero;
+ }
+ if(!_severedMatNpc)_severedMatNpc=new T.MeshPhongMaterial({vertexColors:true,color:0xffffff,specular:0x2a2626,shininess:20,side:T.DoubleSide});
+ return _severedMatNpc;
+}
+function _bakeSeveredColor(i,base,f,actor,isRim,outRGB){
+ // Base suit/skin tone
+ let r=f.hero?0.065:0.225, g=f.hero?0.070:0.245, b=f.hero?0.088:0.188;
+ const posA=base.attributes.position;
+ const bx=posA.getX(i),by=posA.getY(i),bz=posA.getZ(i);
+ // 1. Preserve dirt/mud from clay attribute (Ethan) or npc mudLevel
+ const clayAttr=f.skin.geometry.attributes.clay||base.attributes.clay;
+ let mud=0;
+ if(clayAttr&&i<clayAttr.count)mud=clamp(clayAttr.getX(i));
+ else if(actor?.mudLevel)mud=clamp(actor.mudLevel*(by<0.65?1.15:0.7));
+ else if(actor?.dirt)mud=clamp(actor.dirt*0.65);
+ if(mud>0.01){
+  r=mix(r,0.125,mud*0.85);g=mix(g,0.082,mud*0.85);b=mix(b,0.046,mud*0.85);
+ }
+ // 2. Preserve burn/scorch darkening
+ const burns=min(1,(actor?.burns||0)*0.22);
+ if(burns>0.01){r*=(1-0.6*burns);g*=(1-0.65*burns);b*=(1-0.7*burns);}
+ // 3. Preserve carved wounds from scar attribute
+ const scarAttr=f.skin.geometry.attributes.scar||base.attributes.scar;
+ let scar=0,deepScar=0;
+ if(scarAttr&&i<scarAttr.count){scar=clamp(scarAttr.getX(i));deepScar=clamp(scarAttr.getY(i));}
+ // 4. Preserve blood runoff stream
+ const runAttr=f.stream||f.skin.geometry.attributes.runoff;
+ let blood=0;
+ if(runAttr&&i<runAttr.count)blood=clamp(runAttr.getX(i));
+ // 5. Preserve exact wound holes on this limb
+ const holes=actor?.holes||[];
+ for(let hi=0;hi<holes.length;hi++){
+  const h=holes[hi];
+  if(!h||h.edge||h.uv||h.face)continue;
+  const dx=bx-(h.x||0),dy=by-(h.y||0),dz=bz-(h.z||0);
+  const hr=max(0.035,(h.r||0.045)*1.45);
+  const d2=dx*dx+dy*dy+dz*dz;
+  if(d2<hr*hr){
+   const w=1-Math.sqrt(d2)/hr;
+   scar=max(scar,w);
+   if(h.deep||h.open)deepScar=max(deepScar,w);
+   blood=max(blood,w*0.95);
+  }
+ }
+ if(isRim){blood=max(blood,0.92);scar=max(scar,0.65);}
+ if(blood>0.02){
+  r=mix(r,0.28,blood*0.85);g=mix(g,0.018,blood*0.92);b=mix(b,0.024,blood*0.90);
+ }
+ if(scar>0.02){
+  const k=clamp(scar);
+  r=mix(r,deepScar>0.25?0.42:0.32,k*0.9);
+  g=mix(g,0.022,k*0.95);
+  b=mix(b,0.028,k*0.95);
+ }
+ outRGB[0]=r;outRGB[1]=g;outRGB[2]=b;
+}
+function separatePart(f,l,origin,u,actor){
  if(prefs.less)return;
  f.root.updateMatrixWorld(true);
  const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
  const {inside,rim}=partition(base,f.hero,l.flag,true,f.loss||0);
- const root=group(u?cellar:city),lookup=new Map(),pos=[],indices=[],vertices=[];
+ const root=group(u?cellar:city);
  const c=f.r[l.at].getWorldPosition(V()).lerp(f.r[l.end].getWorldPosition(V()),l.core?.19:.58);
  root.position.copy(c);
+ const rimSet=new Set();
+ for(const ids of Object.values(rim))for(const id of ids)rimSet.add(id);
+
+ const out=delta(c,origin);out.y=0;
+ if(out.length()<.05)out.x=l.side||1;
+ out.normalize().multiplyScalar(ran(2.8,5.2)*(l.group==='body'?.55:1));out.y=ran(2.2,4.2);
+
+ // Determine if this is a multi-segment articulated limb (thigh+shin+foot, shin+foot, upperArm+forearm+hand, forearm+hand)
+ const isMulti=(l.group==='leg'||l.group==='arm')&&l.rank>=2&&indicesCanArticulate(inside);
+ function indicesCanArticulate(arr){return arr&&arr.length>=12;}
+
+ if(isMulti){
+  // Build articulated ragdoll segments split by driver bone along the limb chain!
+  const b0=l.at; // proximal bone (5/11 thigh, 6/12 shin, 8/14 upperArm, 9/15 forearm)
+  const segCount=l.rank===3?2:2; // rank 3: proximal+distal(with extremity), rank 2: mid+extremity
+  const j0=f.r[b0].getWorldPosition(V());
+  const j1=f.r[b0+1]?f.r[b0+1].getWorldPosition(V()):j0.clone().add(V(0,-0.32,0));
+  let j2;
+  if(l.rank===3&&f.r[b0+2]){
+   j2=f.r[b0+2].getWorldPosition(V());
+  }else{
+   // Distal tip past ankle/wrist
+   const dir=delta(j1,j0);
+   if(dir.lengthSq()<1e-4)dir.set(0,-0.16,0);
+   else dir.normalize().multiplyScalar(l.group==='leg'?0.18:0.15);
+   j2=j1.clone().add(dir);
+  }
+  const nodes=[j0.clone(),j1.clone(),j2.clone()];
+  const skinIdxA=base.attributes.skinIndex;
+  const segBuckets=[[],[]];
+  const triMap=(vIdx)=>{
+   const rawB=skinIdxA.getX(vIdx);
+   const db=f.hero?mh.driver[rawB]:rawB;
+   if(l.rank===3)return db===b0?0:1;
+   return db===b0?0:1;
+  };
+  for(let t=0;t<inside.length;t+=3){
+   const a0=inside[t],a1=inside[t+1],a2=inside[t+2];
+   const sId=(triMap(a0)+triMap(a1)+triMap(a2))>=2?1:0;
+   segBuckets[sId].push(a0,a1,a2);
+  }
+  // Fallback if one bucket is empty: split geometrically by projection onto (j0->j1)
+  if(!segBuckets[0].length||!segBuckets[1].length){
+   segBuckets[0].length=0;segBuckets[1].length=0;
+   const axis=delta(j1,j0);const lenSq=max(1e-4,axis.lengthSq());
+   for(let t=0;t<inside.length;t+=3){
+    const a0=inside[t],a1=inside[t+1],a2=inside[t+2];
+    const vw=f.skin.getVertexPosition(a0,V()).applyMatrix4(f.skin.matrixWorld);
+    const proj=vw.sub(j0).dot(axis)/lenSq;
+    (proj<0.92?segBuckets[0]:segBuckets[1]).push(a0,a1,a2);
+   }
+  }
+  const mat=getSeveredLimbMat(f.hero);
+  const segs=[];
+  const rgb=[0,0,0];
+  for(let si=0;si<2;si++){
+   const segRoot=new T.Group();
+   const pA=nodes[si],pB=nodes[si+1];
+   const initDir=delta(pB,pA).normalize();
+   const initQ=new T.Quaternion().setFromUnitVectors(ey,initDir);
+   const invInitQ=initQ.clone().invert();
+   segRoot.position.copy(pA);
+   segRoot.quaternion.copy(initQ);
+   (u?cellar:city).add(segRoot);
+   const bucket=segBuckets[si];
+   if(bucket.length){
+    const lmap=new Map(),pos=[],col=[],idx=[];
+    const vLocs=[];
+    const addV=(vi)=>{
+     if(!lmap.has(vi)){
+      const vw=f.skin.getVertexPosition(vi,V()).applyMatrix4(f.skin.matrixWorld).sub(pA).applyQuaternion(invInitQ);
+      lmap.set(vi,vLocs.length);vLocs.push(vw);
+      pos.push(vw.x,vw.y,vw.z);
+      _bakeSeveredColor(vi,base,f,actor,rimSet.has(vi),rgb);
+      col.push(rgb[0],rgb[1],rgb[2]);
+     }
+     return lmap.get(vi);
+    };
+    for(let k=0;k<bucket.length;k++)idx.push(addV(bucket[k]));
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    geo.setIndex(idx);geo.computeVertexNormals();
+    const mesh=new T.Mesh(geo,mat);mesh.userData.borrowedMat=true;
+    segRoot.add(mesh);
+    // Attach cut cap + single-mesh bone stump to proximal segment (si===0)
+    if(si===0){
+     for(const edge of Object.values(rim)){
+      const capEdge=[];
+      for(const ei of edge){addV(ei);capEdge.push(ei);}
+      if(capEdge.length>=4){
+       const cap=makeCap(segRoot,capEdge);
+       cap.userData.fit((i,v)=>v.copy(vLocs[lmap.get(i)]));
+       if(typeof makeBoneStump==='function'){
+        const ctr=V(),nrm=V(),a0=V(),b1=V();
+        for(const i of capEdge)ctr.add(vLocs[lmap.get(i)]);
+        ctr.multiplyScalar(1/capEdge.length);
+        for(let k=0;k+1<capEdge.length;k+=2){
+         a0.subVectors(vLocs[lmap.get(capEdge[k])],ctr);
+         b1.subVectors(vLocs[lmap.get(capEdge[k+1])],ctr);
+         nrm.add(a0.cross(b1));
+        }
+        if(nrm.lengthSq()<1e-6)nrm.set(0,-1,0);else nrm.normalize();
+        const rad=l.group==='leg'?.019:.014,len=l.group==='leg'?.060:.046;
+        const stump=makeBoneStump(segRoot,rad,len);
+        fitBoneStump(stump,ctr,nrm);
+       }
+      }
+     }
+    }
+   }
+   // Attach boot to distal leg segment (si===1)
+   if(si===1&&l.group==='leg'){
+    const bootIdx=l.side<0?7:13;
+    if(f.r[bootIdx]&&f.r[bootIdx].visible){
+     const tmpG=new T.Group();
+     detachMesh(tmpG,f.r[bootIdx],pA);
+     for(const ch of [...tmpG.children]){
+      ch.position.applyQuaternion(invInitQ);
+      ch.quaternion.premultiply(invInitQ);
+      segRoot.add(ch);
+     }
+    }
+   }
+   segs.push({root:segRoot,initDir,initQ});
+  }
+  // Remove unused placeholder root group (segments are directly in city/cellar)
+  detachObj(root);
+  const ragRoot=new T.Group();
+  (u?cellar:city).add(ragRoot);
+  for(const sg of segs)ragRoot.add(sg.root);
+  // Initialize Verlet prev positions with blast velocity + slight angular kick
+  const prev=nodes.map((nd,k)=>{
+   const vel=out.clone();
+   vel.x+=ran(-0.8,0.8)*(k+1)*0.45;
+   vel.y+=ran(-0.4,0.9)*(k+1)*0.35;
+   vel.z+=ran(-0.8,0.8)*(k+1)*0.45;
+   return nd.clone().addScaledVector(vel,-fixedStep);
+  });
+  const restLen=[max(0.08,nodes[0].distanceTo(nodes[1])),max(0.08,nodes[1].distanceTo(nodes[2]))];
+  const hingeType=l.group==='leg'?(l.rank===3?'knee':'ankle'):(l.rank===3?'elbow':'wrist');
+  // Capture anatomical hinge bend axis in world space from character facing
+  const bendDir=V(0,0,hingeType==='knee'?1:-1).applyQuaternion(f.root.quaternion).normalize();
+  if(typeof spawnBoneShards==='function')spawnBoneShards(c,u,l.core?8:5,1);
+  looseParts.push({
+   root:ragRoot,u,velocity:out,spin:V(),samples:[V()],age:0,life:56,contact:false,
+   ragChain:{nodes,prev,restLen,segs,hingeType,bendDir,side:l.side||1,settled:false}
+  });
+  if(looseParts.length>24)removePart(looseParts.shift());
+  return;
+ }
+
+ // Single-segment severed limb (hand, foot, head, torso)
+ const lookup=new Map(),pos=[],col=[],indices=[],vertices=[],rgb=[0,0,0];
  function vertex(i){
   if(!lookup.has(i)){
    let v=f.skin.getVertexPosition(i,V()).applyMatrix4(f.skin.matrixWorld).sub(c);
-   lookup.set(i,vertices.length);vertices.push(v);v.toArray(pos,pos.length)
+   lookup.set(i,vertices.length);vertices.push(v);v.toArray(pos,pos.length);
+   _bakeSeveredColor(i,base,f,actor,rimSet.has(i),rgb);
+   col.push(rgb[0],rgb[1],rgb[2]);
   }
   return lookup.get(i)
  }
@@ -273,13 +575,15 @@ function separatePart(f,l,origin,u){
  for(let ids of Object.values(rim))for(const i of ids)vertex(i);
  if(indices.length){
   const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const mat=new T.MeshPhongMaterial({color:f.hero?0x0c0d12:0x3b4031,specular:f.hero?0x646770:0x242526,shininess:f.hero?90:14});
-  root.add(new T.Mesh(geo,mat));
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  const m=new T.Mesh(geo,getSeveredLimbMat(f.hero));
+  m.userData.borrowedMat=true;
+  root.add(m);
   for(let edge of Object.values(rim)){
    const cap=makeCap(root,edge);
    cap.userData.fit((i,v)=>v.copy(vertices[lookup.get(i)]));
-   // Protruding jagged shattered bone stump on the detached limb
    if(typeof makeBoneStump==='function'&&edge.length>=4){
     const ctr=V(),nrm=V(),a0=V(),b0=V();
     for(const i of edge)ctr.add(vertices[lookup.get(i)]);
@@ -297,26 +601,23 @@ function separatePart(f,l,origin,u){
    }
   }
  }
- if(typeof spawnBoneShards==='function')spawnBoneShards(c,u,l.core?10:7,l.core?1.2:1);
+ if(typeof spawnBoneShards==='function')spawnBoneShards(c,u,l.core?8:5,l.core?1.2:1);
  if(l.group==='head'){
   detachMesh(root,f.head,c);if(l===cervical)detachMesh(root,f.collar,c)
  }
  if(l.group==='body'||l.group==='leg')for(const i of [7,13]){
   if(l.core||(i===7?-1:1)===l.side)detachMesh(root,f.r[i],c)
  }
- const out=delta(c,origin);out.y=0;
- if(out.length()<.05)out.x=l.side||1;
- out.normalize().multiplyScalar(ran(3.1,5.8)*(l.group==='body'?.56:1));out.y=ran(2.4,4.6);
  const samples=[V()];
- for(let i=0;i<vertices.length;i+=max(1,Math.floor(vertices.length/24)))samples.push(vertices[i]);
+ for(let i=0;i<vertices.length;i+=max(1,Math.floor(vertices.length/18)))samples.push(vertices[i]);
  if(l.group==='head')samples.push(V(0,.118,0),V(0,-.077,0),V(.087,0,0),V(-.087,0,0));
- looseParts.push({root,u,velocity:out,spin:V(ran(-9,9),ran(-8,8),(l.side||1)*ran(7,11)),samples,age:0,life:56,contact:false});
- if(looseParts.length>200)removePart(looseParts.shift())
+ looseParts.push({root,u,velocity:out,spin:V(ran(-8,8),ran(-7,7),(l.side||1)*ran(6,10)),samples,age:0,life:56,contact:false});
+ if(looseParts.length>24)removePart(looseParts.shift())
 }
 function loseLimb(a,l,origin){
  if(!l||missing(a,l))return false;
  const f=liveRig(a),u=a.under||0;
- separatePart(f,l,origin,u);
+ separatePart(f,l,origin,u,a);
  a.loss=(a.loss||0)|l.flag;applyLoss(f,a.loss);
  if(f.rag)updateRagMask(f);
  for(const z of ANATOMY_ZONES)if(z.regFlag===l.flag){const st=getZoneState(a,z);st.severed=true;st.fractured=true;st.hp=0}
@@ -356,14 +657,15 @@ function localTrauma(a,mark,bullet,bloody,power){
  const f=liveRig(a);
  // Update 100-zone anatomical state
  let st=null;
+ const mz=recordMicroZoneHit(a,mark,power||24);
  if(az){
   st=getZoneState(a,az);
   st.hits++;st.damaged=true;
-  st.hp=max(0,st.hp-(power||24));
+  st.hp=max(0,st.hp-(power||24)*1.45);
  }
  const stress=a.limbHits||(a.limbHits={});
  const score=stress[l.flag]=(stress[l.flag]||0)+(bullet?1:power/26);
- const threshold=l.core?5:(l.rank===1?2:l.rank===2?3:4);
+ const threshold=l.core?4:(l.rank===1?1:l.rank===2?2:2.5);
  const h=a.holes?.[0];
  if(h&&!h.edge&&az){
   h.zoneId=az.id;h.zoneCode=az.code;h.zoneLabel=az.label;h.boneKey=az.boneKey;
@@ -395,7 +697,7 @@ function localTrauma(a,mark,bullet,bloody,power){
  // Weapon realism: rifle bullets shred zones & sever small/distal extremities, but don't cut torso/head in half.
  if(l.core&&bullet&&power<68)return false;
  if(az&&!az.severable&&bullet&&power<68)return false;
- if(score<threshold&&(!st||st.hp>0))return false;
+ if(score<threshold&&(!st||st.hp>0)&&(!mz||mz.ringSum<5))return false;
  return loseLimb(a,l,facePoint(a,1))
 }
 function blastZones(a,nodes,origin,visible,force){
@@ -408,13 +710,20 @@ function blastZones(a,nodes,origin,visible,force){
    if(l.at!==l.end)Q.lerp(nodes[l.end],clamp(t))
   }else if(l.rank>1)Q.lerp(nodes[l.end],.26);
   const distance=Q.distanceTo(origin);
-  if(l.core&&(force<.75||distance>.68))continue;
+  if(l.core&&(force<.68||distance>.95))continue;
   options.push({l,d:distance})
  }
  options.sort((a,b)=>a.d-b.d);
  const chosen=[];
+ // Record blast shrapnel destruction across ALL exposed body parts (legs, arms, torso, head)
+ for(const option of options.slice(0,5)){
+  const l=option.l,rp=rest[l.at];
+  if(rp)recordMicroZoneHit(a,{x:rp.x,y:l.level||rp.y,z:rp.z,bone:l.at},force*65);
+ }
+ // v0.26: Lower blast dismemberment threshold so close grenades/artillery reliably sever 1-2 limbs!
+ const maxSever=force>.56?2:force>.26?1:0;
  for(const option of options){
-  if(chosen.length>=(force>.79?2:force>.59?1:0))break;
+  if(chosen.length>=maxSever)break;
   const l=option.l;
   if(chosen.some(z=>limbChain(l,z)||z.group==='body'&&l.group==='leg'||l.group==='body'&&z.group==='leg'))continue;
   if(loseLimb(a,l,origin))chosen.push(l)
@@ -423,17 +732,17 @@ function blastZones(a,nodes,origin,visible,force){
 // For a core injury the player decides whether to rejoin the body with wounds or fully heal.
 function rejoin(){
  if(!vital(p))return;
- const noLimbs=goneArms(p)===3&&goneLegs(p)===12;
- if(noLimbs){
-  p.loss=0;
-  if(p.limbHits)p.limbHits={};
-  if(p.zoneState)p.zoneState={};
-  for(const h of p.holes||[])if(h.edge){h.rejoined=h.edge;h.edge=0;h.r=.055}
- }else{
-  p.loss&=~(headBits|bodyBits);
-  for(const l of regions)if(l.core&&p.limbHits)delete p.limbHits[l.flag];
-  if(p.zoneState)for(const z of ANATOMY_ZONES)if(z.region.core)delete p.zoneState[z.code];
-  for(const h of p.holes||[])if(h.edge&(headBits|bodyBits)){
+ if(bothArmsCompletelyGone(p)){
+  p.loss&=~(256|512|1|2|16|32);
+  if(p.limbHits)for(const fl of [256,512,1,2,16,32])delete p.limbHits[fl];
+  if(p.zoneState)for(const z of ANATOMY_ZONES)if(z.regFlag&(256|512|1|2|16|32))delete p.zoneState[z.code];
+  for(const h of p.holes||[])if(h.edge&(256|512|1|2|16|32)){h.rejoined=h.edge;h.edge=0;h.r=.055}
+ }
+ if(p.loss&(headBits|131072)){
+  p.loss&=~(headBits|131072);
+  for(const l of regions)if(l.core&&(l.flag&(headBits|131072))&&p.limbHits)delete p.limbHits[l.flag];
+  if(p.zoneState)for(const z of ANATOMY_ZONES)if(z.region.core&&(z.regFlag&(headBits|131072)))delete p.zoneState[z.code];
+  for(const h of p.holes||[])if(h.edge&(headBits|131072)){
    const z=byFlag[h.edge];
    h.y=z.level-.006;h.z=z.group==='head'?-.066:-.092;h.x=0;h.r=.061;h.rejoined=z.flag;h.edge=0
   }
