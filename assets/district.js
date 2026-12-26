@@ -212,6 +212,18 @@ function addFurniture(X,Z,y,rot){
  box('wood',X+.86,y+.22,Z,.38,.44,.38,0x45372a,0,rot+.25);
  box('wood',X+.86,y+.72,Z-.19,.44,.52,.05,0x504032,0,rot+.25);
 }
+// v0.23 hotfix: the south side wall of the last Sector 2 side buildings (cz=-172) ran straight
+// through the north-end perimeter building at (26,-183) and blocked its stair flights on every floor.
+// Clip that side wall so it stops at the north-end building's outer wall (|x|>=32.1).
+function cornerSideWall(t,cx,cz,w,d,sideDir,floors,which,c){
+ const wz=cz+which*d*.5;
+ if(abs(cz+172)<.1&&abs(abs(cx)-31.9)<.1&&which<0){
+  const inner=Math.sign(cx)*32.1, outer=cx+Math.sign(cx)*(w*.5);
+  const len=abs(outer-inner);
+  if(len>.05){block(t,(outer+inner)*.5,wz,len,.45,floors*3.0,c);return;}
+ }
+ block(t,cx,wz,w,.45,floors*3.0,c);
+}
 function edgeRoom(cx,cz,w,d,sideDir,floors,id){
  const t=id%2?'red':'wall',c=pick([0x969898,0x888f92,0x918c86,0x9b968e]);
  const er={x:cx,z:cz,w,d,id,floors};
@@ -224,7 +236,7 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
   facade(cx-w*.5,cz,PI*.5,d,floors,t,c,true);
   // Solid back wall (east) and north/south side walls
   block(t,cx+w*.5,cz,.45,d,floors*3.0,0x676b6e);
-  block(t,cx,cz-d*.5,w,.45,floors*3.0,0x6e7275);
+  cornerSideWall(t,cx,cz,w,d,sideDir,floors,-1,0x6e7275);
   block(t,cx,cz+d*.5,w,.45,floors*3.0,0x6e7275);
   // Interior partition dividing into 2 tighter rooms with central doorway
   block('wall',cx,cz-d*.28,.22,d*.36,2.95,0x7f8285);
@@ -246,7 +258,7 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
  }else if(sideDir==='E'){
   facade(cx+w*.5,cz,-PI*.5,d,floors,t,c,true);
   block(t,cx-w*.5,cz,.45,d,floors*3.0,0x676b6e);
-  block(t,cx,cz-d*.5,w,.45,floors*3.0,0x6e7275);
+  cornerSideWall(t,cx,cz,w,d,sideDir,floors,-1,0x6e7275);
   block(t,cx,cz+d*.5,w,.45,floors*3.0,0x6e7275);
   block('wall',cx,cz-d*.28,.22,d*.36,2.95,0x7f8285);
   block('wall',cx,cz+d*.28,.22,d*.36,2.95,0x7f8285);
@@ -346,19 +358,39 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
   }
   const ix0=cx-w*.5+.25, ix1=cx+w*.5-.25, iz0=cz-d*.5+.25, iz1=cz+d*.5-.25;
   // cut holes across the perpendicular axis: build slab as grid of 0.6m cells, skip cells inside holes
+  // v0.23 hotfix: the slab used to be a 0.7 m cell grid; every cell became its own
+  // solid (~30k extra floor solids), and collides() ran ramp() over all stairs for each
+  // of them, which froze city entry for ~50 s and made every frame crawl.
+  // Same hole rule, but emit maximal rectangles (greedy merge) instead of cells.
   const cell=0.7;
-  for(let x=ix0;x<ix1-.01;x+=cell){
-   for(let z=iz0;z<iz1-.01;z+=cell){
-    const cw=min(cell,ix1-x), cd=min(cell,iz1-z), mx=x+cw*.5, mz=z+cd*.5;
-    let hole=false;
-    for(const st of holes){
-     const along=st.axis==='x'?mx:mz, across=st.axis==='x'?mz:mx, ac=st.axis==='x'?st.z:st.x;
-     if(abs(across-ac)<st.halfW+.25 && along>min(st.a0,st.a1)-.3 && along<max(st.a0,st.a1)+.3){hole=true;break;}
-    }
-    if(hole)continue;
-    box('grit',mx,fy-.08,mz,cw+.01,.16,cd+.01,0x6d7376);
-    solid(mx,mz,cw,cd,fy,fy-.16,'floor');
+  const xs=[],zs=[];
+  for(let x=ix0;x<ix1-.01;x+=cell)xs.push(x);
+  for(let z=iz0;z<iz1-.01;z+=cell)zs.push(z);
+  const nx=xs.length,nz=zs.length;
+  const occ=new Uint8Array(nx*nz); // 1 = slab cell present
+  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){
+   const cw=min(cell,ix1-xs[a]), cd=min(cell,iz1-zs[b]), mx=xs[a]+cw*.5, mz=zs[b]+cd*.5;
+   let hole=false;
+   for(const st of holes){
+    const along=st.axis==='x'?mx:mz, across=st.axis==='x'?mz:mx, ac=st.axis==='x'?st.z:st.x;
+    if(abs(across-ac)<st.halfW+.25 && along>min(st.a0,st.a1)-.3 && along<max(st.a0,st.a1)+.3){hole=true;break;}
    }
+   occ[a*nz+b]=hole?0:1;
+  }
+  const used=new Uint8Array(nx*nz);
+  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){
+   if(!occ[a*nz+b]||used[a*nz+b])continue;
+   let b1=b; while(b1+1<nz&&occ[a*nz+b1+1]&&!used[a*nz+b1+1])b1++;
+   let a1=a;
+   outer: while(a1+1<nx){
+    for(let q=b;q<=b1;q++)if(!occ[(a1+1)*nz+q]||used[(a1+1)*nz+q])break outer;
+    a1++;
+   }
+   for(let u=a;u<=a1;u++)for(let q=b;q<=b1;q++)used[u*nz+q]=1;
+   const x0=xs[a], x1=min(xs[a1]+cell,ix1), z0=zs[b], z1=min(zs[b1]+cell,iz1);
+   const cw=x1-x0, cd=z1-z0, mx=(x0+x1)*.5, mz=(z0+z1)*.5;
+   box('grit',mx,fy-.08,mz,cw+.01,.16,cd+.01,0x6d7376);
+   solid(mx,mz,cw,cd,fy,fy-.16,'floor');
   }
  }
  // Upper-floor nest: sniper or MG on a floor 2..floors overlooking the street

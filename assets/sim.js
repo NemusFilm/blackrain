@@ -168,9 +168,10 @@ function collides(x,z,y,h,r=.28,floor=0){
  if(floor===1){if(abs(x)>25.5||z>42.0||z<-176.0)return true;}
  else{if(abs(x)>36.8||z>84.0||z<-187.8)return true;}
  for(let b of solids[floor]){
+  // v0.23 hotfix: cheap bounds rejection first; ramp() scans every stair, so only run it for solids that overlap.
+  if(b.top<=y+.04||b.base>=y+h||x+r<=b.l||x-r>=b.r||z+r<=b.n||z-r>=b.s)continue;
   if(b.kind==='stair'&&abs(ramp(x,z,.29)-y)<.37)continue;
   if(b.kind==='floor'&&ramp(x,z,.04)>=0&&abs(ramp(x,z,.04)-y)<.27)continue;
-  if(b.top<=y+.04||b.base>=y+h||x+r<=b.l||x-r>=b.r||z+r<=b.n||z-r>=b.s)continue;
   return b
  }
  return false
