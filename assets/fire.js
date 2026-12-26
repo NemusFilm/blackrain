@@ -1,3 +1,58 @@
+let _sharedFlameMat=null,_sharedSparkLineMat=null,_sharedHaloMat=null;
+function getFlameMat(){
+ if(_sharedFlameMat)return _sharedFlameMat;
+ _sharedFlameMat=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.DoubleSide,
+  uniforms:{time:{value:0}},
+  vertexShader:`varying vec3 localPos;varying vec3 vRay;
+   void main(){localPos=position;vec3 wp=(modelMatrix*vec4(position,1.)).xyz;vRay=normalize(wp-cameraPosition);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float time;varying vec3 localPos;varying vec3 vRay;
+   float h(vec3 p){p=fract(p*.3183099+vec3(.11,.17,.23));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+   float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+               mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+   float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<3;i++){v+=a*n3(p);p=p*2.03+vec3(1.4,0.,-1.1);a*=.5;}return v;}
+   void main(){
+    vec3 orig=localPos,dir=normalize(vRay);
+    vec3 acc=vec3(0.);float alpha=0.;
+    const int count=14;
+    for(int i=0;i<count;i++){
+     vec3 q=orig+dir*(float(i)/float(count)*.92);
+     if(abs(q.x)>.55||abs(q.z)>.55||q.y<-.55||q.y>.65)continue;
+     float hgt=clamp(q.y+.5,0.,1.);
+     float sway=sin(time*5.2+hgt*4.5)*.08*hgt;
+     vec3 w=vec3((q.x+sway)*2.6,(q.y-time*1.35)*2.1,q.z*2.6);
+     float d=1.-length(vec2(q.x+sway,q.z))/(max(.05,.46*(1.-hgt*.72)));
+     d+=fbm(w)*.78-.36;
+     if(d>0.){
+      float e=d*(1.-hgt*.55)*.17;
+      vec3 col=mix(vec3(1.,.92,.58),mix(vec3(1.,.42,.08),vec3(.26,.09,.04),clamp(hgt*1.35,0.,1.)),clamp(hgt*1.4,0.,1.));
+      acc+=(1.-alpha)*col*e*1.55;alpha+=(1.-alpha)*e;
+      if(alpha>.93)break;
+     }
+    }
+    if(alpha<.02)discard;
+    gl_FragColor=vec4(acc,alpha);
+   }`
+ });
+ return _sharedFlameMat;
+}
+function getSparkLineMat(){
+ if(!_sharedSparkLineMat)_sharedSparkLineMat=new T.LineBasicMaterial({color:0xffbe68,transparent:true,opacity:.85});
+ return _sharedSparkLineMat;
+}
+function getHaloMat(){
+ if(!_sharedHaloMat)_sharedHaloMat=new T.SpriteMaterial({map:glowTex,color:0xff7b28,transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending});
+ return _sharedHaloMat;
+}
+function prewarmFire(){
+ const pt=firePoint||(firePoint=new T.PointLight(0xff862c,0,5.7));
+ if(!pt.parent)city.add(pt);
+ const m=new T.Mesh(unit,getFlameMat());m.position.set(0,-999,0);m.scale.set(.01,.01,.01);city.add(m);
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3));
+ const l=new T.LineSegments(g,getSparkLineMat());l.position.set(0,-999,0);city.add(l);
+ const s=new T.Sprite(getHaloMat());s.position.set(0,-999,0);s.scale.set(.01,.01,.01);city.add(s);
+}
 'use strict';
 const fires=[];
 function fireMesh(parent,geometry,c,x,y,z,w=1,h=1,d=1,rx=0){
@@ -7,43 +62,12 @@ function drumPart(t,c,x,y,z,w,h,d,rx=0,ry=0,rz=0,geo=unit){
  scenery(t==='lit'?'shine':t,geo,x,y,z,w,h,d,c,rx,ry,rz)
 }
 let noise3D,barrelMat;
-function flame(x,y,z,size,phase){
- if(!noise3D){
-  let a=new Uint8Array(64**3);for(let i=0;i<a.length;i++)a[i]=rand()*256;
-  noise3D=new T.Data3DTexture(a,64,64,64);noise3D.format=T.RedFormat;noise3D.minFilter=noise3D.magFilter=T.LinearFilter;
-  noise3D.wrapS=noise3D.wrapT=noise3D.wrapR=T.RepeatWrapping;noise3D.needsUpdate=true
- }
- let shader=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.BackSide,uniforms:{time:{value:phase},field:{value:noise3D}},
- vertexShader:`varying vec3 v,eye;void main(){v=position;eye=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);}`,
- fragmentShader:`precision highp sampler3D;uniform sampler3D field;uniform float time;varying vec3 v,eye;
- float n(vec3 u){return texture(field,u/64.).r;}
- void main(){
- vec3 d=normalize(eye-v);vec3 bound=(sign(d)*.50001-v)/(d+.000001);
- const int count=${prefs.low||size<.74?13:24};
- float dl=min(min(bound.x,bound.y),bound.z)/float(count);
- vec3 q=v+d*dl*.49;vec4 sum=vec4(0.);float t=time;
- for(int i=0;i<count;i++,q+=d*dl){
-  float h=q.y+.5;vec2 radial=q.xz-vec2(.159,.06)*h;float r=length(radial);if(r>.49)continue;
-  vec3 u=vec3(radial.x,h*1.08-t*.64,radial.y);
-  float a=n(u*6.4+vec3(t*.23,0.,0.)),b=n(u*15.3+2.7*a+vec3(0.,-t*1.7,t*.59)),c=n(u*34.2+b*2.35);
-  float density=.5*a+.32*b+.18*c;float edge=1.-smoothstep(.26,.495,r);
-  float f=.259-r-.447*h+(density-.5)*(.6+.51*h)-.125*smoothstep(.53,1.,h);
-  float heat=smoothstep(-.018,.152,f);
-  vec3 col=mix(vec3(.82,.105,.007),vec3(1.,.51,.055),smoothstep(0.,.4,heat));
-  col=mix(col,vec3(1.,.96,.68),smoothstep(.34,.98,heat));
-  float smoke=max(0.,density-.32)*.65*smoothstep(.22,.51,h)*(1.-smoothstep(.59,1.,h))*edge;
-  float fire=smoothstep(-.052,.062,f)*edge*(1.-smoothstep(.68,.92,h));
-  float k=1.-exp(-dl*(fire*11.+smoke*9.));
-  sum=vec4(mix(vec3(.105,.099,.108)+a*.115,col,smoothstep(.015,.39,fire))*k,k)+sum*(1.-k);
- }
- if(sum.a<.004)discard;
- gl_FragColor=vec4(sum.rgb/sum.a,sum.a);
- }`});
- const _fp=window.worldRoot||city;let m=fireMesh(_fp,unit,shader,x,y+size*1.07,z,size*1.32,size*2.14,size*1.32);m.renderOrder=2;
- let halo=sprite(_fp,x,y+.21*size,z,2.4*size,0xff6821);halo.renderOrder=3;
+function flame(x,y,z,size=.89,phase=0){
+ let m=new T.Mesh(unit,getFlameMat());m.position.set(x,y+.45*size,z);m.scale.set(size*1.12,size*1.32,size*1.12);m.renderOrder=4;city.add(m);
  let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(24*6),3));
- let sparks=new T.LineSegments(g,new T.LineBasicMaterial({color:0xffbd66,transparent:true,opacity:.87,depthWrite:false,blending:T.AdditiveBlending}));_fp.add(sparks);sparks.position.set(x,y,z);sparks.frustumCulled=false;
- return {m,halo,sparks,size,x,y,z,phase}
+ let sparks=new T.LineSegments(g,getSparkLineMat());sparks.position.set(x,y,z);city.add(sparks);
+ let halo=new T.Sprite(getHaloMat());halo.position.set(x,y+.22*size,z);halo.scale.set(size*2.3,size*2.3,1);city.add(halo);
+ return {x,y,z,size,phase,m,sparks,halo};
 }
 function drum(x,z){
  if(!barrelMat){
@@ -77,14 +101,14 @@ function flameTick(){
  for(let j=fires.length-1;j>=0;j--){
   let f=fires[j],{m,sparks,halo,phase,actor:a,size}=f;
   if((f.life-=dt)<=0||a&&(!a.burn||a.dead)){
-   for(let o of [m,sparks,halo]){detachObj(o);o.material.dispose()}sparks.geometry.dispose();fires.splice(j,1);continue
+   for(let o of [m,sparks,halo])detachObj(o);sparks.geometry.dispose();fires.splice(j,1);continue
   }
   if(a){const _af=a===p?player:a.model;let q=_af?.rag?.n?.[2]||(_af?.r?.[2]?.localToWorld?_af.r[2].localToWorld(V(.091,0,.137)):V(a.x||0,(a.y||0)+1,a.z||0));f.x=q.x;f.y=q.y-.21;f.z=q.z;m.position.set(q.x,q.y+.24,q.z);halo.position.copy(q);sparks.position.copy(q)}
   let d=dist(f,p),u=now+phase;
   m.visible=halo.visible=sparks.visible=!p.under&&d<(prefs.low?22:47)&&(!a||a!==p||player.root.visible);
   if(!m.visible)continue;
   if(d<nearest){nearest=d;point.position.set(f.x,f.y+.36,f.z)}
-  m.material.uniforms.time.value=u;halo.material.opacity=.39+.115*cos(u*13.9)+.066*sin(u*24.8);
+  if(_sharedFlameMat)_sharedFlameMat.uniforms.time.value=now;
   let b=sparks.geometry.attributes.position;
   for(let i=0;i<24;i++){
    let h=((u*(.52+.22*sin(i))+i*.381)%1+1)%1;

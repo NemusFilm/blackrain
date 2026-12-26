@@ -310,9 +310,9 @@ function bang(x,z,r){
  const rr=max(r,46);for(let a of enemy)if(a.hp>0&&hypot(a.x-x,a.z-z)<rr){contact(a,{x,z,y:p.y},34,false);a.replan=0;a.watch=max(a.watch,.62);if(hypot(a.x-x,a.z-z)<26&&typeof raiseSquadAlarm==='function')raiseSquadAlarm(a,{x,z,y:p.y},0)}
 }
 function spark(A,B,blast=false){
- let m=sprite(city,A.x,A.y,A.z,blast?9:1.5,0xff913e);
- effects.push({mesh:m,t:blast?.42:.095,fade:true});
-
+ const m=typeof _blastSprite==='function'?_blastSprite(0xff913e,T.AdditiveBlending):sprite(city,A.x,A.y,A.z,blast?9:1.5,0xff913e);
+ m.position.set(A.x,A.y,A.z);m.scale.setScalar(blast?9:1.5);
+ effects.push({mesh:m,t:blast?.42:.095,fade:true,pooled:typeof _blastSprite==='function',isAdd:true});
 }
 function particles(){
  for(let i=effects.length-1;i>=0;i--){
@@ -322,7 +322,7 @@ function particles(){
   if(o.ring){m.scale.setScalar(.05+(.66-o.t)*.66);m.material.opacity=.62*o.t}else if(o.fade)m.material.opacity=o.puff?clamp(o.t*.52):clamp(o.t*7);
   if(o.t<=0||m.position.y<0){
    detachObj(m);
-   if(o.pooled){if(_blastSpritePool.length<24)_blastSpritePool.push(m);}
+   if(o.pooled){const _sp=o.isAdd?_blastSpritePoolAdd:_blastSpritePoolNorm;if(_sp.length<24)_sp.push(m);}
    else if(o.tracer&&typeof _cloneTracerPool!=='undefined'){if(_cloneTracerPool.length<40)_cloneTracerPool.push(m);}
    else if(o.fade)m.material.dispose();
    effects.splice(i,1)
@@ -452,7 +452,7 @@ function awake(){
   p.x=hip.x;p.z=hip.z;
   if(!p.under){
    if(typeof isMountainKing==='function'&&isMountainKing()){p.y=terrainY(p.x,p.z);}
-   else{const rr=ramp(p.x,p.z);p.y=rr>=0?rr:(insideRoom(p.x,p.z)&&hip.y>slabTop-.05?slabTop:0);}
+   else{const rr=ramp(p.x,p.z),ef=typeof edgeFloorAt==='function'?edgeFloorAt(p.x,p.z,hip.y):-1;p.y=rr>=0?rr:(ef>=0?ef:(insideRoom(p.x,p.z)&&hip.y>slabTop-.05?slabTop:0));}
   }
  }else if(p._deathX!=null){p.x=p._deathX;p.z=p._deathZ;}
  const _wantStance=goneLegs(p)?2:(collides(p.x,p.z,p.y,1.23,.28,p.under)?2:1);
@@ -911,7 +911,8 @@ function tickPlayer(){
  if(p.vault>0)dz=1;
  let x=(dx*cos(p.yaw)+dz*sin(p.yaw))*speed*dt,z=(dx*sin(p.yaw)-dz*cos(p.yaw))*speed*dt;
  const _gY=p.under?0:(typeof terrainY==='function'?terrainY(p.x,p.z):0);
- if(p.v||(p.y>_gY+0.02&&ramp(p.x,p.z,.03)<0&&abs(p.y-slabTop)>.005)){
+ const _efY=p.under?-1:(typeof edgeFloorAt==='function'?edgeFloorAt(p.x,p.z,p.y):-1);
+  if(p.v||(p.y>_gY+0.02&&ramp(p.x,p.z,.03)<0&&abs(p.y-slabTop)>.005&&(_efY<0||abs(p.y-_efY)>.12))){
   p.v-=10.5*dt;let Y=max(_gY,p.y+p.v*dt);
   let hit=collides(p.x,p.z,Y,moverHeight(),.27,p.under);
   if(hit&&p.v<0&&hit.top<=p.y+.15){Y=hit.top;p.v=0}

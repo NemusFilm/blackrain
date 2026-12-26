@@ -206,41 +206,9 @@ function makeRoad(){
 function renderPuddles(){
  if(p.under||p.climb||(typeof isMountainKing==='function'&&isMountainKing()))return;
  road.position.x=Math.round(p.x*16)/16;road.position.z=Math.round(p.z*16)/16;
- wet.time.value=now;wet.useMirror.value=prefs.low?0:1;
- if(prefs.low)return;
- if((frame%8)!==0)return;
- let rc=reflectCam;rc.copy(camera,false);rc.position.y=.09-rc.position.y;
- let look=camera.getWorldDirection(V());look.y*=-1;
- rc.up.set(0,-1,0).applyQuaternion(camera.quaternion);rc.up.y*=-1;
- rc.lookAt(rc.position.clone().add(look));rc.updateMatrixWorld();
- wet.matrix.value.multiplyMatrices(rc.projectionMatrix,rc.matrixWorldInverse);
- const _hadCellar=cellar.visible;cellar.visible=false;road.visible=false;rain.visible=false;
- const hiddenClones=[];
- if(typeof clones!=='undefined'){
-  for(let i=0;i<clones.length;i++){
-   const r=clones[i].model?.root;
-   if(r&&r.visible){r.visible=false;hiddenClones.push(r);}
-  }
- }
- const hiddenEnemies=[];
- if(typeof enemy!=='undefined'){
-  for(let i=0;i<enemy.length;i++){
-   const e=enemy[i],r=e.model?.root;
-   if(r&&r.visible&&dist(e,p)>10){r.visible=false;hiddenEnemies.push(r);}
-  }
- }
- const hiddenDoors=[];
- if(typeof doors!=='undefined'){
-  for(let i=0;i<doors.length;i++){
-   const dp=doors[i].pivot;
-   if(dp&&dp.visible){dp.visible=false;hiddenDoors.push(dp);}
-  }
- }
- renderer.setRenderTarget(reflection);renderer.render(city,rc);renderer.setRenderTarget(null);
- for(let i=0;i<hiddenClones.length;i++)hiddenClones[i].visible=true;
- for(let i=0;i<hiddenEnemies.length;i++)hiddenEnemies[i].visible=true;
- for(let i=0;i<hiddenDoors.length;i++)hiddenDoors[i].visible=true;
- road.visible=true;rain.visible=true;cellar.visible=_hadCellar;
+ wet.time.value=now;
+ // Fast procedural wet sky/ripple reflection (no 2nd full-scene render pass -> 0 ms GPU stall, 0 shader compiles)
+ wet.useMirror.value=0;
 }
 function makeRain(){
  const g=new T.BufferGeometry(),pts=[];
@@ -272,11 +240,11 @@ function animateWeather(){
     u=x+ran(-14,14);v=y0+ran(6,13);w=z+ran(-14,14);
   }
   const rh=hasRoofFn?roofHeightAt(u,w):(insideRoom(u,w)?6.3:0);
-  a[i]=u;a[i+1]=v;a[i+2]=w;
-  if(rh>0&&v<rh){
-   a[i+3]=u;a[i+4]=v;a[i+5]=w;
+  if(rh>0&&(v-h)<rh){
+   // Completely hide raindrop under any roofed building (zero indoor rain streaks or dots)
+   a[i]=u;a[i+1]=-999;a[i+2]=w;a[i+3]=u;a[i+4]=-999;a[i+5]=w;
   }else{
-   a[i+3]=u+.16*h;a[i+4]=v-h;a[i+5]=w+.05*h;
+   a[i]=u;a[i+1]=v;a[i+2]=w;a[i+3]=u+.16*h;a[i+4]=v-h;a[i+5]=w+.05*h;
   }
  }
  rain.geometry.attributes.position.needsUpdate=true;

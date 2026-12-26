@@ -180,11 +180,15 @@ function loadPose(f,pose,u){
 }
 function syncBodyPosition(a,rag){
  const q=rag.n[0];
- // hotfix: follow the ragdoll hip across the whole map (old clamp pinned the body to a map chunk)
- a.x=clamp(q.x,-36.6,36.6);a.z=clamp(q.z,-187.5,57.8);
+ const isMK=typeof isMountainKing==='function'&&isMountainKing();
+ if(isMK){a.x=clamp(q.x,-55.8,55.8);a.z=clamp(q.z,-71.8,71.8);}
+ else{a.x=clamp(q.x,-36.6,36.6);a.z=clamp(q.z,-187.5,83.8);}
  if(!a.under){
-  const r=ramp(a.x,a.z);
-  a.y=r>=0?r:insideRoom(a.x,a.z)&&q.y>slabTop-.05?slabTop:0
+  if(isMK){a.y=terrainY(a.x,a.z);}
+  else{
+   const r=ramp(a.x,a.z),ef=typeof edgeFloorAt==='function'?edgeFloorAt(a.x,a.z,q.y):-1;
+   a.y=r>=0?r:(ef>=0?ef:(insideRoom(a.x,a.z)&&q.y>slabTop-.05?slabTop:0));
+  }
  }
 }
 // One planted foot, then a short ballistic transfer. No contacts or footprints
@@ -263,7 +267,25 @@ function injuredFirstPerson(){
 function rememberRise(f){
  if(!f.rag)return;
  f.root.updateMatrixWorld(true);applyRag(p,f);
- f.rise={time:now,pose:f.r.map(b=>({p:b.position.clone(),q:b.quaternion.clone()}))}
+ // Sanitize ragdoll snapshot before riseBlend so blast-inverted pelvis/stretched limbs never mangle recovery
+ const pose=f.r.map((b,i)=>{
+  b.scale.set(1,1,1);
+  const pos=b.position.clone(), q=b.quaternion.clone();
+  if(!Number.isFinite(pos.x)||!Number.isFinite(pos.y)||!Number.isFinite(pos.z))pos.copy(rest[i]);
+  if(i===0){
+   pos.x=clamp(pos.x,-.45,.45);pos.y=clamp(pos.y,.14,1.05);pos.z=clamp(pos.z,-.45,.45);
+   const up=ey.clone().applyQuaternion(q);
+   if(up.y<-.15){q.setFromEuler(new T.Euler(0.35,0,0));}
+  }
+  return {p:pos,q};
+ });
+ for(const i of chains){
+  const rootIdx=legChain(i)?0:2;
+  const maxR=boneScale(i,i+1)+boneScale(i+1,i+2)+.08;
+  const d=pose[i+2].p.clone().sub(pose[rootIdx].p);
+  if(d.length()>maxR)pose[i+2].p.copy(pose[rootIdx].p).addScaledVector(d.normalize(),maxR);
+ }
+ f.rise={time:now,pose};
 }
 function riseBlend(a,f){
  const start=f.rise;if(!start)return;
@@ -286,7 +308,8 @@ function riseBlend(a,f){
    const support=V(s*.32,.085,-.26);
    goal.lerp(support,easeBand(u,0,.28)*(1-easeBand(u,.39,.76)))
   }
-  bend(r,i,goal,hingePole(i,r[parent].quaternion));
+  const _pole=a.stance===2?(leg?V(s*.35,.32,-.45):V(s*.85,.28,.55)):hingePole(i,r[parent].quaternion);
+  bend(r,i,goal,_pole);
   r[i+2].quaternion.slerp(from[i+2].q,1-weight)
  }
  f.gun.visible=f.gun.visible&&u>.74

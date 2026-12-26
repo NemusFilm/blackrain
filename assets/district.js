@@ -13,11 +13,11 @@ function insideRoom(x,z){
 function roofHeightAt(x,z){
  for(let i=0;i<rooms.length;i++){
   const r=rooms[i];
-  if(abs(x-r.x)<6.1&&abs(z-r.z)<7.1)return 6.3;
+  if(abs(x-r.x)<6.45&&abs(z-r.z)<7.45)return max(6.3,(r.floors||2)*3.0+0.45);
  }
  for(let i=0;i<edgeRooms.length;i++){
   const r=edgeRooms[i];
-  if(abs(x-r.x)<r.w*.5+.15&&abs(z-r.z)<r.d*.5+.15)return (r.floors||2)*3.0+0.45;
+  if(abs(x-r.x)<r.w*.5+.45&&abs(z-r.z)<r.d*.5+.45)return (r.floors||2)*3.0+0.45;
  }
  return 0;
 }
@@ -109,7 +109,7 @@ function facade(x,z,dir,length,floors,t,c,open){
 function addPlace(kind,x,z,id,floor=0){let b={kind,x,z,id,floor};places.push(b);return b}
 function room(x,z,id){
  let t=id%3?'wall':'red',c=pick([0xa6a8a5,0x858e91,0x909497,0x9d9993]),floors=[2,4,3,5,3,5,2,4][id%8];
- rooms.push({x,z,id});box('grit',x,.02,z,12,.08,14,0x777e81);
+ rooms.push({x,z,id,floors});box('grit',x,.02,z,12,.08,14,0x777e81);
  for(let s of [-1,1]){
   facade(x+6*s,z,s*PI*.5,14,floors,t,c,true);
   facade(x,z+7*s,s<0?PI:0,12,floors,t,c,true);
@@ -241,7 +241,7 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
  edgeRooms.push(er);
  // Concrete floor & roof slab
  box('grit',cx,.02,cz,w,.08,d,0x73797c);
- box('grit',cx,3.04,cz,w,.16,d,0x525658);
+ box('grit',cx,floors*3.0+.08,cz,w+.24,.18,d+.24,0x525658);
  // Open street-facing facade with real doorway + upper floors (2 to 5 stories)
  if(sideDir==='W'){
   facade(cx-w*.5,cz,PI*.5,d,floors,t,c,true);
@@ -320,71 +320,79 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
 const EDGE_FH=3.0;
 function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
  if(floors<2)return;
- // Stair runs along the axis parallel to the street facade, against the back wall.
  const alongZ = sideDir==='W'||sideDir==='E';
  const wid=1.5;
  for(let f=0;f<floors-1;f++){
   const y0=f*EDGE_FH, y1=(f+1)*EDGE_FH;
-  // alternate direction each flight (switchback), offset sideways so flights don't overlap
-  const lane=(f%2?1:-1);
   let st;
-  const len = alongZ ? min(4.8, (sideDir==='W'? w : w) *.5 - 1.3) : min(4.8, d*.5 - 1.3);
   if(alongZ){
-   // street side of the central partition (x=cx), running across the depth
    const sz = cz + d*.5 - 1.6;
-   const a0 = sideDir==='W' ? cx - w*.5 + 1.0 : cx + w*.5 - 1.0;
-   const a1 = sideDir==='W' ? cx - 0.35 : cx + 0.35;
+   const a0 = sideDir==='W' ? cx - w*.5 + 1.15 : cx + w*.5 - 1.15;
+   const a1 = sideDir==='W' ? cx - 0.55 : cx + 0.55;
    st={v023:true,axis:'x',x:(a0+a1)*.5,z:sz,a0:f%2?a1:a0,a1:f%2?a0:a1,y0,y1,halfW:wid*.5};
   }else{
    const sx = cx + w*.5 - 1.6;
-   const a0 = sideDir==='S' ? cz + d*.5 - 1.0 : cz - d*.5 + 1.0;
-   const a1 = sideDir==='S' ? cz + 0.35 : cz - 0.35;
+   const a0 = sideDir==='S' ? cz + d*.5 - 1.15 : cz - d*.5 + 1.15;
+   const a1 = sideDir==='S' ? cz + 0.55 : cz - 0.55;
    st={v023:true,axis:'z',x:sx,z:(a0+a1)*.5,a0:f%2?a1:a0,a1:f%2?a0:a1,y0,y1,halfW:wid*.5};
   }
-  // if flights share the same footprint, shift odd flights sideways
-  // every flight gets its own lane so stacked flights never overlap in plan (ramp would pick the wrong height)
   if(alongZ) st.z -= wid*f; else st.x -= wid*f;
   stairs.push(st);
-  const steps=16;
+  const steps=16, span=abs(st.a1-st.a0), dir=st.a1>=st.a0?1:-1;
+  const stepLen=span/steps;
+  // Solid concrete staircase all the way down to y0 (zero floating gap!) + under-stair collision blocks
   for(let k=0;k<steps;k++){
    const t=(k+.5)/steps;
    const along=mix(st.a0,st.a1,t), h=mix(y0,y1,(k+1)/steps);
+   const stepH=max(.18, h-y0);
    const X=st.axis==='x'?along:st.x, Z=st.axis==='z'?along:st.z;
-   const sw=st.axis==='x'?len/steps+.02:wid, sd=st.axis==='z'?len/steps+.02:wid;
-   box('grit',X,h-.08,Z,sw,.16,sd,0xa2a6a6);
+   const sw=st.axis==='x'?stepLen+.03:wid, sd=st.axis==='z'?stepLen+.03:wid;
+   box('grit',X,y0+stepH*.5,Z,sw,stepH,sd,0xa2a6a6);
+   // Solid under-stair support collider on upper steps so player CANNOT crawl underneath
+   if(k>=3){
+    solid(X,Z,sw-.04,sd-.04,h-.36,y0,'stair');
+   }
   }
-  // stair volume is walkable: height comes from ramp(); no blocking solid
+  // Side stringer curbs framing the concrete staircase
+  for(const s of [-1,1]){
+   const midA=(st.a0+st.a1)*.5;
+   const X=st.axis==='x'?midA:st.x+s*(wid*.5+.04);
+   const Z=st.axis==='x'?st.z+s*(wid*.5+.04):midA;
+   box('grit',X,y0+(y1-y0)*.5,Z,st.axis==='x'?span+.06:.08,y1-y0,st.axis==='x'?.08:span+.06,0x6e7275);
+  }
+  // Flush top landing slab directly past st.a1 at y1 so player walks/crawls seamlessly onto upper floor!
+  const landLen=1.1;
+  const landA=st.a1+dir*(landLen*.5-.04);
+  const landX=st.axis==='x'?landA:st.x, landZ=st.axis==='x'?st.z:landA;
+  box('grit',landX,y1-.08,landZ,st.axis==='x'?landLen:wid+.24,.16,st.axis==='x'?wid+.24:landLen,0x7d8285);
+  solid(landX,landZ,st.axis==='x'?landLen:wid+.24,st.axis==='x'?wid+.24:landLen,y1,y1-.16,'floor');
  }
- // Floor slabs for floors 2..floors, with a hole over the stair footprints
+ // Floor slabs for floors 2..floors, cutting stairwell hole ONLY over lower 78% of stair run (NEVER past st.a1!)
  for(let f=1;f<floors;f++){
   const fy=f*EDGE_FH;
-  // slab split into strips along the stair axis, skipping strips overlapping any stair of this level
   const holes=[];
   for(const st of stairs){
    if(!st.v023)continue;
    if(abs(max(st.y0,st.y1)-fy)>.05)continue;
-   // stair belongs to this building?
    if(abs(st.x-cx)>w*.5||abs(st.z-cz)>d*.5)continue;
    holes.push(st);
   }
   const ix0=cx-w*.5+.25, ix1=cx+w*.5-.25, iz0=cz-d*.5+.25, iz1=cz+d*.5-.25;
-  // cut holes across the perpendicular axis: build slab as grid of 0.6m cells, skip cells inside holes
-  // v0.23 hotfix: the slab used to be a 0.7 m cell grid; every cell became its own
-  // solid (~30k extra floor solids), and collides() ran ramp() over all stairs for each
-  // of them, which froze city entry for ~50 s and made every frame crawl.
-  // Same hole rule, but emit maximal rectangles (greedy merge) instead of cells.
   const cell=0.7;
   const xs=[],zs=[];
   for(let x=ix0;x<ix1-.01;x+=cell)xs.push(x);
   for(let z=iz0;z<iz1-.01;z+=cell)zs.push(z);
   const nx=xs.length,nz=zs.length;
-  const occ=new Uint8Array(nx*nz); // 1 = slab cell present
+  const occ=new Uint8Array(nx*nz);
   for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){
    const cw=min(cell,ix1-xs[a]), cd=min(cell,iz1-zs[b]), mx=xs[a]+cw*.5, mz=zs[b]+cd*.5;
    let hole=false;
    for(const st of holes){
     const along=st.axis==='x'?mx:mz, across=st.axis==='x'?mz:mx, ac=st.axis==='x'?st.z:st.x;
-    if(abs(across-ac)<st.halfW+.25 && along>min(st.a0,st.a1)-.3 && along<max(st.a0,st.a1)+.3){hole=true;break;}
+    const dir=st.a1>=st.a0?1:-1, span=abs(st.a1-st.a0);
+    // Cut ONLY over lower 78% of stair run so top step connects directly to solid upper floor!
+    const hA0=min(st.a0, st.a0+dir*span*.78), hA1=max(st.a0, st.a0+dir*span*.78);
+    if(abs(across-ac)<st.halfW+.12 && along>hA0-.15 && along<hA1+.05){hole=true;break;}
    }
    occ[a*nz+b]=hole?0:1;
   }
@@ -400,8 +408,20 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
    for(let u=a;u<=a1;u++)for(let q=b;q<=b1;q++)used[u*nz+q]=1;
    const x0=xs[a], x1=min(xs[a1]+cell,ix1), z0=zs[b], z1=min(zs[b1]+cell,iz1);
    const cw=x1-x0, cd=z1-z0, mx=(x0+x1)*.5, mz=(z0+z1)*.5;
-   box('grit',mx,fy-.08,mz,cw+.01,.16,cd+.01,0x6d7376);
-   solid(mx,mz,cw,cd,fy,fy-.16,'floor');
+   box('grit',mx,fy-.08,mz,cw+.02,.16,cd+.02,0x6d7376);
+   solid(mx,mz,cw+.02,cd+.02,fy,fy-.16,'floor');
+  }
+  // Waist-high safety guardrail along the open side of each stairwell opening on floor fy
+  for(const st of holes){
+   const dir=st.a1>=st.a0?1:-1, span=abs(st.a1-st.a0);
+   const hA0=min(st.a0, st.a0+dir*span*.78), hA1=max(st.a0, st.a0+dir*span*.78);
+   const railSide=(st.axis==='x'?(st.z<cz?1:-1):(st.x<cx?1:-1));
+   const railC=(st.axis==='x'?st.z:st.x)+railSide*(st.halfW+.14);
+   const railLen=max(.6, hA1-hA0);
+   const railMid=(hA0+hA1)*.5;
+   const rx=st.axis==='x'?railMid:railC, rz=st.axis==='x'?railC:railMid;
+   box('rust',rx,fy+.46,rz,st.axis==='x'?railLen:.08,.92,st.axis==='x'?.08:railLen,0x585c60);
+   solid(rx,rz,st.axis==='x'?railLen:.16,st.axis==='x'?.16:railLen,fy+1.05,fy,'rail');
   }
  }
  // Upper-floor nest: sniper or MG on a floor 2..floors overlooking the street

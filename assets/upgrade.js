@@ -38,7 +38,7 @@ function apartments(X,Z,id){
  // Solid stair treads, including bullet stops. Character contact uses a continuous slope.
  for(let k=0;k<18;k++){
   let z=Z+2.55-.30*k,h=slabTop*(k+1)/18;
-  box('grit',stair.x,h-.093,z,1.79,.186,.31,0xa2a6a6);
+  box('grit',stair.x,h*.5,z,1.79,h,.31,0xa2a6a6);
   solid(stair.x,z,1.79,.30,h,0,'stair');
   box('rust',stair.x,h-.012,z+.149,1.8,.024,.04,0xa88b5d);
   if(k%3===0)for(let s of [-1,1])pole('rust',stair.x+s*.85,h+.42,z,.023,.87,0x51483d)
@@ -495,33 +495,44 @@ function flyRounds(){
   inFlight.splice(j,1)
  }
 }
-const _fragPool=[],_blastSpritePool=[];
-let _blastLight=null;
+const _fragPool=[],_blastSpritePoolAdd=[],_blastSpritePoolNorm=[];
+let _blastLight=null,_fragSharedMat=null;
 function _fragMesh(){
- const o=_fragPool.pop()||new T.Mesh(stone,material(0x434343));
+ if(!_fragSharedMat)_fragSharedMat=material(0x434343);
+ const o=_fragPool.pop()||new T.Mesh(stone,_fragSharedMat);
  o.visible=true;o.scale.set(.031,.018,.062);
  return o;
 }
 function _blastSprite(col,blend){
- const m=_blastSpritePool.pop()||sprite(city,0,0,0,1,col);
+ const isAdd=blend===T.AdditiveBlending;
+ const pool=isAdd?_blastSpritePoolAdd:_blastSpritePoolNorm;
+ let m=pool.pop();
+ if(!m){
+  m=sprite(city,0,0,0,1,col);
+  m.material.blending=blend;
+  m.userData.isAdd=isAdd;
+ }
  if(!m.parent)city.add(m);
- m.visible=true;m.material.color.setHex(col);m.material.opacity=1;m.material.blending=blend;m.material.needsUpdate=false;
+ m.visible=true;m.material.color.setHex(col);m.material.opacity=1;
  return m;
 }
 function fragments(pos){
- _blastLight.position.set(pos.x,pos.y+0.6,pos.z);
- _blastLight.intensity=7.5;
- _blastLight.userData.life=.28;
- const count=prefs.low?14:20;
+ if(_blastLight){
+  _blastLight.position.set(pos.x,pos.y+0.6,pos.z);
+  _blastLight.intensity=7.5;
+  _blastLight.userData.life=.28;
+ }
+ const count=prefs.low?8:10;
  for(let k=0;k<count;k++){
   const yaw=k*2.39996,h=ran(-.21,.77),dir=V(cos(yaw),h,sin(yaw)).normalize();
   const o=_fragMesh();
-  ordnance(o,null,pos,pos.clone().addScaledVector(dir,ran(4,11)),0,ran(35,97),true)
+  ordnance(o,null,pos,pos.clone().addScaledVector(dir,ran(4,10)),0,ran(35,88),true)
  }
- for(let k=0;k<10;k++){
-  const m=_blastSprite(k<3?0xffad56:0x312e28,k<3?T.AdditiveBlending:T.NormalBlending);
-  m.position.set(pos.x,pos.y+.1,pos.z);m.scale.setScalar(ran(.9,2.5));
-  effects.push({mesh:m,t:k<3?.18:ran(.68,1.67),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true,pooled:true})
+ for(let k=0;k<8;k++){
+  const isAdd=k<3;
+  const m=_blastSprite(isAdd?0xffad56:0x312e28,isAdd?T.AdditiveBlending:T.NormalBlending);
+  m.position.set(pos.x,pos.y+.1,pos.z);m.scale.setScalar(ran(.9,2.4));
+  effects.push({mesh:m,t:isAdd?.18:ran(.62,1.45),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true,pooled:true,isAdd})
  }
 }
 function makeBlade(grip){
@@ -551,6 +562,9 @@ function advancePair(){
 
 function prewarmBlast(){
  if(!_blastLight){_blastLight=new T.PointLight(0xffa24a,0,16);city.add(_blastLight);}
- for(let i=0;i<20;i++)_fragPool.push(new T.Mesh(stone,material(0x434343)));
- for(let i=0;i<10;i++){const m=sprite(city,0,-20,0,.01,i<3?0xffad56:0x312e28);m.visible=false;_blastSpritePool.push(m);}
+ if(!_fragSharedMat)_fragSharedMat=material(0x434343);
+ while(_fragPool.length<16){const o=new T.Mesh(stone,_fragSharedMat);o.position.set(0,-999,0);city.add(o);_fragPool.push(o);}
+ while(_blastSpritePoolAdd.length<8){const m=sprite(city,0,-999,0,.01,0xffad56);m.material.blending=T.AdditiveBlending;m.userData.isAdd=true;_blastSpritePoolAdd.push(m);}
+ while(_blastSpritePoolNorm.length<10){const m=sprite(city,0,-999,0,.01,0x312e28);m.material.blending=T.NormalBlending;m.userData.isAdd=false;_blastSpritePoolNorm.push(m);}
+ if(typeof prewarmFire==='function')prewarmFire();
 }
