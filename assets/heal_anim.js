@@ -199,7 +199,7 @@ window.attachBodyBandage = attachBodyBandage;
 function clearBodyBandages(a, f) {
  if (a) a.bandagedZones = [];
  if (f?._bodyBandages) {
-  for (const k in f._bodyBandages) f._bodyBandages[k].removeFromParent();
+  for (const k in f._bodyBandages) detachObj(f._bodyBandages[k]);
   f._bodyBandages = {};
  }
 }

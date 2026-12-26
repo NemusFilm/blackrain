@@ -325,22 +325,22 @@ function resume(){
 }
 let needFreshReset=false;
 function resetWorldEntitiesOnly(){
- for(let i=enemy.length-1;i>=0;i--){if(enemy[i].model?.root)enemy[i].model.root.removeFromParent();if(enemy[i].model?._glintMesh)enemy[i].model._glintMesh.removeFromParent()}
+ for(let i=enemy.length-1;i>=0;i--){if(enemy[i].model?.root)detachObj(enemy[i].model.root);if(enemy[i].model?._glintMesh)detachObj(enemy[i].model._glintMesh)}
  enemy.length=0;
  if(typeof clearClones==='function')clearClones();
  if(typeof clearPersistentImpacts==='function')clearPersistentImpacts();
  if(typeof clearBloodState==='function')clearBloodState();
- for(let i=marks.length-1;i>=0;i--){if(marks[i].spot)marks[i].spot.removeFromParent()}
+ for(let i=marks.length-1;i>=0;i--){if(marks[i].spot)detachObj(marks[i].spot)}
  marks.length=0;
  steps.length=0;
- if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)looseCases[i].model.removeFromParent();looseCases.length=0}
+ if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)detachObj(looseCases[i].model);looseCases.length=0}
  if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}
- if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)effects[i].mesh.removeFromParent();effects.length=0}
- if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)ord[i].mesh.removeFromParent();ord.length=0}
- if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)bombs[i].mesh.removeFromParent();bombs.length=0}
- if(typeof hazards!=='undefined'){for(let i=hazards.length-1;i>=0;i--)if(hazards[i].m)hazards[i].m.removeFromParent();hazards.length=0}
+ if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)detachObj(effects[i].mesh);effects.length=0}
+ if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)detachObj(ord[i].mesh);ord.length=0}
+ if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)detachObj(bombs[i].mesh);bombs.length=0}
+ if(typeof hazards!=='undefined'){for(let i=hazards.length-1;i>=0;i--)if(hazards[i].m)detachObj(hazards[i].m);hazards.length=0}
  if(typeof evacuation!=='undefined'&&evacuation)evacuation.visible=false;
- if(typeof groundGun!=='undefined'&&groundGun){groundGun.removeFromParent();groundGun=null}
+ if(typeof groundGun!=='undefined'&&groundGun){detachObj(groundGun);groundGun=null}
  if(typeof player!=='undefined'&&player){
   if(typeof clearRag==='function')clearRag(player);
   if(typeof applyLoss==='function')applyLoss(player,0);
@@ -356,7 +356,7 @@ function resetWorldEntitiesOnly(){
 window.resetWorldEntitiesOnly=resetWorldEntitiesOnly;
 function resetWorldForNewGame(){
  // Remove all enemies
- for(let i=enemy.length-1;i>=0;i--){if(enemy[i].model?.root)enemy[i].model.root.removeFromParent()}
+ for(let i=enemy.length-1;i>=0;i--){if(enemy[i].model?.root)detachObj(enemy[i].model.root)}
  enemy.length=0;
  // Remove all clones
  if(typeof clearClones==='function')clearClones();
@@ -364,16 +364,16 @@ function resetWorldForNewGame(){
  if(typeof clearPersistentImpacts==='function')clearPersistentImpacts();
  if(typeof clearBloodState==='function')clearBloodState();
  // Clear dynamic world arrays
- for(let i=marks.length-1;i>=0;i--){if(marks[i].spot)marks[i].spot.removeFromParent()}
+ for(let i=marks.length-1;i>=0;i--){if(marks[i].spot)detachObj(marks[i].spot)}
  marks.length=0;
  steps.length=0;
- if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)looseCases[i].model.removeFromParent();looseCases.length=0}
+ if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)detachObj(looseCases[i].model);looseCases.length=0}
  if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}
- if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)effects[i].mesh.removeFromParent();effects.length=0}
- if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)ord[i].mesh.removeFromParent();ord.length=0}
- if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)bombs[i].mesh.removeFromParent();bombs.length=0}
+ if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)detachObj(effects[i].mesh);effects.length=0}
+ if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)detachObj(ord[i].mesh);ord.length=0}
+ if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)detachObj(bombs[i].mesh);bombs.length=0}
  if(typeof evacuation!=='undefined'&&evacuation)evacuation.visible=false;
- if(typeof groundGun!=='undefined'&&groundGun){groundGun.removeFromParent();groundGun=null}
+ if(typeof groundGun!=='undefined'&&groundGun){detachObj(groundGun);groundGun=null}
  if(typeof player!=='undefined'&&player){
   if(typeof clearRag==='function')clearRag(player);
   if(typeof applyLoss==='function')applyLoss(player,0);
@@ -432,7 +432,7 @@ function play(){
    renderer.compile(city,camera);
    if(typeof endPrewarmFluidResources==='function')endPrewarmFluidResources(_warmFluids);
    if(_ov){_ov.uMesh.visible=false;_ov.dMesh.visible=false;}
-   for(const wm of _warmMeshes)wm.removeFromParent();
+   for(const wm of _warmMeshes)detachObj(wm);
    if(typeof imprints!=='undefined'&&imprints&&steps.length===0)imprints.count=0;
    draw();ui();loaded=true;loading=false;resume();if(!saveData)voice(0)}
   catch(e){console.error(e);$('load').textContent='Ошибка 3D · '+e.message;loading=false}

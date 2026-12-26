@@ -550,7 +550,7 @@ function spawnBloodCard(pos, vel, u, width, height, life) {
  if (prefs.less || !pos) return;
  if (bloodCards.length >= MAX_BLOOD_CARDS) {
   const old = bloodCards.shift();
-  old.mesh.removeFromParent();
+  detachObj(old.mesh);
  }
  if (!bloodCardGeo) bloodCardGeo = new T.PlaneGeometry(1, 1);
  const mesh = new T.Mesh(bloodCardGeo, getBloodCardMat(rand() < 0.5 ? 0 : 1));
@@ -1366,7 +1366,7 @@ function tickBloodStreams() {
   c.age += dt;
   const u01 = c.age / c.life;
   if (prefs.less || u01 >= 1) {
-   c.mesh.removeFromParent();
+   detachObj(c.mesh);
    bloodCards.splice(i, 1);
    continue;
   }
@@ -1393,7 +1393,7 @@ function tickBloodStreams() {
 function clearBloodState() {
  _bloodPuddles.length = 0;
  for (let i = 0; i < MAX_BLOOD_DROPS; i++) _bloodDrops[i].active = false;
- for (let i = bloodCards.length - 1; i >= 0; i--) bloodCards[i].mesh.removeFromParent();
+ for (let i = bloodCards.length - 1; i >= 0; i--) detachObj(bloodCards[i].mesh);
  bloodCards.length = 0;
  for (let fl = 0; fl < 2; fl++) {
   if (_puddleMeshes[fl]) { _puddleMeshes[fl].count = 0; _puddleMeshes[fl].instanceMatrix.needsUpdate = true; }

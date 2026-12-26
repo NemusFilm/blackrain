@@ -1,4 +1,11 @@
 'use strict';
+
+// v0.24 hotfix: safe detach. Blood-stain bookkeeping stores plain {visible:true} markers in marks[],
+// which have no removeFromParent(); calling it threw "removeFromParent is not a function" and aborted mission switching.
+function detachObj(o){
+ if(!o)return;
+ if(o.parent&&typeof o.parent.remove==='function')o.parent.remove(o);
+}
 const T=THREE, $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const PI=Math.PI, TAU=2*PI,{sin,cos,sqrt,abs,hypot,min,max,atan2}=Math;
 const clamp=(x,a=0,b=1)=>min(b,max(a,x)), mix=(a,b,k)=>a+(b-a)*k, turn=a=>atan2(sin(a),cos(a));

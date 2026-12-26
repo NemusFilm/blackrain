@@ -23,7 +23,7 @@ function makeCap(parent,rim){
  return m
 }
 function removePart(c){
- c.root.removeFromParent();
+ detachObj(c.root);
  c.root.traverse(m=>{if(m.isMesh&&!m.userData.borrowed){m.geometry.dispose();m.material.dispose()}})
 }
 function partTick(){

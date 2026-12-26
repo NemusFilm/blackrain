@@ -972,7 +972,7 @@ function tickImpactVFX() {
   const o = _impactVfx[i], m = o.mesh;
   o.t -= dt;
   if (o.t <= 0) {
-   m.removeFromParent();
+   detachObj(m);
    if (m.material) m.material.dispose();
    _impactVfx.splice(i, 1);
    continue;
@@ -1046,7 +1046,7 @@ function clearPersistentImpacts() {
  }
  for (let i = _impactVfx.length - 1; i >= 0; i--) {
   const m = _impactVfx[i].mesh;
-  m.removeFromParent();
+  detachObj(m);
   if (m.material) m.material.dispose();
  }
  _impactVfx.length = 0;

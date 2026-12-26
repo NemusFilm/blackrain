@@ -321,7 +321,7 @@ function particles(){
   if(o.puff){m.scale.multiplyScalar(1+dt*1.1);m.position.addScaledVector(o.v,dt);o.v.multiplyScalar(1-dt*1.5)}else if(o.v){o.v.y-=9.81*dt;m.position.addScaledVector(o.v,dt);m.rotation.z+=dt*9}
   if(o.ring){m.scale.setScalar(.05+(.66-o.t)*.66);m.material.opacity=.62*o.t}else if(o.fade)m.material.opacity=o.puff?clamp(o.t*.52):clamp(o.t*7);
   if(o.t<=0||m.position.y<0){
-   m.removeFromParent();
+   detachObj(m);
    if(o.pooled){if(_blastSpritePool.length<24)_blastSpritePool.push(m);}
    else if(o.tracer&&typeof _cloneTracerPool!=='undefined'){if(_cloneTracerPool.length<40)_cloneTracerPool.push(m);}
    else if(o.fade)m.material.dispose();
@@ -554,7 +554,7 @@ function grenades(){
   if(g.t<=0){
    spill(pos,3.7);fragments(pos);spark(pos,null,true);sound('blast',clamp(10/(d+1),.13,1.21),pos,.6,0,true);fx(82,1.4,.51,true);
    shockWave(pos);
-   g.m.traverse(o=>o.geometry?.dispose());g.m.removeFromParent();hazards.splice(i,1)
+   g.m.traverse(o=>o.geometry?.dispose());detachObj(g.m);hazards.splice(i,1)
   }
  }
 }

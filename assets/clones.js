@@ -65,7 +65,7 @@ function updateCloneButton() {
 function clearClones() {
  for (let i = 0; i < clones.length; i++) {
   const c = clones[i];
-  if (c.model?.root) c.model.root.removeFromParent();
+  if (c.model?.root) detachObj(c.model.root);
  }
  clones.length = 0;
  _cloneSpawnSeq = 0;

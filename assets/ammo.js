@@ -331,7 +331,7 @@ function throwCase(){
  velocity.x+=.48*cos(p.yaw);velocity.z+=.48*sin(p.yaw);
  const spin=V(23,ran(-14,14),ran(-17,17));
  looseCases.push({model,u,velocity,spin,age:0,bounces:0,resting:false});
- if(looseCases.length>256)looseCases.shift().model.removeFromParent()
+ if(looseCases.length>256)detachObj(looseCases.shift().model)
 }
 function flyCase(c,h){
  let {model,velocity:v,spin,u}=c;
@@ -385,7 +385,7 @@ function tickOrdnance(){
   if(c.resting&&typeof commitPersistentCasing==='function'){
    c.model.updateMatrixWorld(true);
    commitPersistentCasing(c.model.position,c.model.quaternion,c.u||0);
-   c.model.removeFromParent();
+   detachObj(c.model);
    looseCases.splice(i,1);
   }
  }

@@ -162,7 +162,7 @@ function resetMountainKingRuntime() {
  }
  mkArtillery.shells.length = 0;
  for (const c of mkArtillery.craters) {
-  if (c) c.removeFromParent();
+  if (c) detachObj(c);
  }
  mkArtillery.craters.length = 0;
  mkArtillery.craterIdx = 0;
@@ -1129,7 +1129,7 @@ function clearMissionWorldGroup() {
  if (typeof nests !== 'undefined') nests.length = 0;
  if (typeof stairs !== 'undefined') stairs.length = 0;
  if (typeof vents !== 'undefined') vents.length = 0;
- if (typeof evacuation !== 'undefined' && evacuation) { evacuation.removeFromParent(); evacuation = null; }
+ if (typeof evacuation !== 'undefined' && evacuation) { detachObj(evacuation); evacuation = null; }
  mkGrassMat = null;
  mkGrassMesh = null;
  mkTerrainMesh = null;
@@ -1202,6 +1202,20 @@ function selectMission(id) {
 
 function switchMissionInGame(targetId, forceFresh = false) {
  if (!MISSIONS.some(m => m.id === targetId)) return;
+ if (window._missionSwitchBusy) return;
+ window._missionSwitchBusy = true;
+ try {
+  _switchMissionInGame(targetId, forceFresh);
+ } catch (e) {
+  console.error(e);
+  loading = false;
+  if (window.__reportRuntimeError) window.__reportRuntimeError(e?.message || String(e), 'mission');
+ } finally {
+  window._missionSwitchBusy = false;
+  loading = false;
+ }
+}
+function _switchMissionInGame(targetId, forceFresh = false) {
  // 1. Always save current mission state independently before switching (unless forceFresh on same mission)
  if (p && activeWorldId && !(forceFresh && activeWorldId === targetId)) {
   saveGame();

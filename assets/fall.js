@@ -210,7 +210,7 @@ function addMark(spot,v,field=null){
  if(index<0)index=marks.findIndex(m=>!m.field||m.field.age>12);
  let old=marks.splice(max(0,index),1)[0];
  if(old?.spot){
-  if(typeof old.spot.removeFromParent==='function')old.spot.removeFromParent();
+  if(typeof old.spot.removeFromParent==='function')detachObj(old.spot);
   if(old.spot.material&&typeof old.spot.material.dispose==='function')old.spot.material.dispose();
  }
  if(old?.field){
@@ -323,7 +323,7 @@ function wallTrace(drop,pos){
  if(runs.length>128){
   let m=runs.shift();
   if(typeof commitPersistentWallBlood==='function')commitPersistentWallBlood(m.spot,m.streak,m.u);
-  m.spot.removeFromParent();m.spot.material.dispose();
+  detachObj(m.spot);m.spot.material.dispose();
  }
 }
 function dropAt(pos,u,hard,drip=false,arterial=false){

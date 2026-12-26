@@ -9,7 +9,7 @@ function surfaceShader(shader){
 }
 function releaseWounds(f){
  for(const m of f.interior||[]){
-  m.removeFromParent();
+  detachObj(m);
   m.traverse(c=>{if(c.isMesh&&!c.userData.borrowed){if(!c.userData.borrowedGeo&&c.geometry!==quad)c.geometry.dispose();if(!c.userData.borrowedMat)c.material.dispose()}})
  }
  f.interior=[];f.trailKey=null;
@@ -27,8 +27,8 @@ function applyLoss(f,flags=0){
  if((f.loss||0)===flags&&f.covered===!!prefs.less)return;
  f.loss=flags;f.covered=!!prefs.less;
  releaseWounds(f);
- for(const c of f.caps||[]){c.removeFromParent();c.material.dispose();c.geometry.dispose()}
- for(const b of f.capBones||[]){b.removeFromParent()}
+ for(const c of f.caps||[]){detachObj(c);c.material.dispose();c.geometry.dispose()}
+ for(const b of f.capBones||[]){detachObj(b)}
  f.caps=[];f.capBones=[];componentVisibility(f);
  if(!flags){if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(null,f);return}
  const base=f.baseGeo||(f.hero?mainSuit:skinGeo);

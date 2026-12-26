@@ -8,7 +8,11 @@ function show(msg,loc){
  if(items.indexOf(line)===-1){items.push(line);if(items.length>5)items.shift();}
  list.textContent=items.join('\n');box.style.display='block';
 }
-btn.onclick=function(){items.length=0;list.textContent='';box.style.display='none';};
+function dismissErr(ev){if(ev){ev.preventDefault();ev.stopPropagation();}items.length=0;list.textContent='';box.style.display='none';}
+btn.onclick=dismissErr;
+btn.addEventListener('pointerup',dismissErr);
+btn.addEventListener('touchend',dismissErr,{passive:false});
+btn.style.width='40px';btn.style.height='40px';btn.style.top='0';btn.style.right='0';
 window.__reportRuntimeError=show;
 window.addEventListener('error',function(e){
  var loc=e.filename?e.filename.split('/').pop()+':'+(e.lineno||0):'';

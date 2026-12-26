@@ -262,7 +262,7 @@ function eject(a){
  city.add(model);port.getWorldPosition(model.position);port.getWorldQuaternion(model.quaternion);
  const velocity=V(ran(1.5,2.66),ran(1.1,2.2),.27).applyQuaternion(model.quaternion);
  looseCases.push({model,velocity,u:0,spin:V(23,ran(-19,19),ran(-24,24)),age:0,bounces:0,resting:false});
- if(looseCases.length>256)looseCases.shift().model.removeFromParent()
+ if(looseCases.length>256)detachObj(looseCases.shift().model)
 }
 const bodyRay=new T.Raycaster();
 function contactOnMesh(a,A,B){
@@ -490,7 +490,7 @@ function flyRounds(){
     effects.push({mesh:flash,t:.074,fade:true})
    }
   }else if(b.t<b.travel){A.copy(B);continue}
-  m.removeFromParent();
+  detachObj(m);
   if(fragment&&_fragPool.length<64)_fragPool.push(m);
   inFlight.splice(j,1)
  }
