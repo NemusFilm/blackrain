@@ -16,7 +16,7 @@ let _streetPatrolNodes = null;
 function _getStreetPatrolNodes() {
  if (_streetPatrolNodes) return _streetPatrolNodes;
  const xs = [-21, -12, 0, 12, 21];
- const zs = [-160, -135, -110, -85, -62, -34, -22, -10, 4, 18, 32];
+ const zs = [-64, -52, -34, -22, -10, 4, 18, 32];
  const pts = [];
  for (let x of xs) {
   for (let z of zs) {

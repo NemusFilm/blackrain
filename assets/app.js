@@ -129,7 +129,9 @@ function cameraTick(){
   E.y+=proneLift-.162*behind;E_local.y+=proneLift-.162*behind;
   E.lerp(player.head.getWorldPosition(V()).add(V(0,-.038,0)),zooming);
   let q=E.clone().add(V(.49*behind*(1-zooming),-.037*behind,2.16-1.42*zooming).applyQuaternion(camera.quaternion));
-  q.y=max(_wOff+(typeof terrainY==='function'?terrainY(q.x,q.z):0)+.24,q.y);
+  const _camBr=typeof breachRampY==='function'?breachRampY(q.x,q.z,.25):null;
+  const _camFloor=_camBr?_camBr.worldY:(_wOff+(typeof terrainY==='function'?terrainY(q.x,q.z):0));
+  q.y=max(_camFloor+.24,q.y);
   const qL=q.clone();qL.y-=_wOff;
   let u=cameraTrace(E_local,qL,p.under,0.16);
   camera.position.copy(E).lerp(q,u<1?max(0,u-.085):1);
@@ -226,7 +228,7 @@ function draw(){
  scene=city;
  const isMK=typeof isMountainKing==='function'&&isMountainKing();
  const depthBlend=isMK?0:clamp((-camera.position.y+0.15)/1.85,0,1);
- const nearVent=!isMK&&!p.under&&vents.some(v=>hypot(v.x-p.x,v.z-p.z)<14);
+ const nearVent=!isMK&&!p.under&&(vents.some(v=>hypot(v.x-p.x,v.z-p.z)<14)||(typeof sewerBreaches!=='undefined'&&sewerBreaches.some(b=>hypot(b.x-p.x,b.z-p.z)<22)));
  cellar.visible=!isMK&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
  if(depthBlend<0.85)animateWeather();
  if(isMK){
@@ -509,25 +511,26 @@ function mapDraw(){
  let map=$('chart');
  if(typeof isMountainKing==='function'&&isMountainKing()&&typeof drawMountainKingMap==='function'){drawMountainKingMap(map);return;}
  let c=map.getContext('2d');
- // Horizontal landscape projection: left->right = -z (L-Alley at LEFT +60 -> Sector 2 far end at RIGHT -190), top->bottom = x (-42..+42)
+ // v0.25: Horizontal landscape projection for trimmed City + BOTH L-shaped Alley Bases (z +82 -> -82, x -40..+40)
  const W=map.width,H=map.height;
- const sX=(W-32)/254,sY=(H-24)/84,sc=min(sX,sY);
- const ox=16+62*sc,oy=H*0.5;
+ const sX=(W-32)/168,sY=(H-24)/84,sc=min(sX,sY);
+ const ox=W*0.5,oy=H*0.5;
  const X=z=>ox-z*sc;
  const Y=x=>oy+x*sc;
  c.fillStyle='#0d1d28';c.fillRect(0,0,W,H);
  // Subtle grid
  c.fillStyle='#192d3a';
- for(let z=-190;z<=60;z+=10)c.fillRect(X(z),0,1,H);
+ for(let z=-80;z<=80;z+=10)c.fillRect(X(z),0,1,H);
  for(let x=-40;x<=40;x+=10)c.fillRect(0,Y(x),W,1);
- // Playable road footprint: Sector 1, Right-Center Short Passage, Sector 2, and Left-Center L-shaped Alley
+ // Playable road footprint: Sector 1 + South L-Alley Base (left) + North L-Alley Base (right)
  c.fillStyle='#2a404e';
- c.fillRect(X(44.5),Y(-27),89*sc,54*sc); // Sector 1 streets
- c.fillRect(X(-44),Y(-4.6),10.5*sc,9.2*sc); // Right-Center short passage
- c.fillRect(X(-54),Y(-27),124*sc,54*sc); // Sector 2 streets (6 rows)
- // Left-Center L-shaped alley
- c.fillRect(X(58),Y(-4.6),14*sc,9.2*sc);
- c.fillRect(X(58),Y(-15.5),8*sc,11.5*sc);
+ c.fillRect(X(44.5),Y(-27),89*sc,54*sc); // City streets
+ // South/Left L-shaped alley base (straight leg z +44..+70, bent leg x -27.5..-4.5, z +58..+70)
+ c.fillRect(X(70.1),Y(-4.75),26.2*sc,9.5*sc);
+ c.fillRect(X(70.1),Y(-27.6),12.4*sc,23.2*sc);
+ // North/Right L-shaped alley base (straight leg z -70..-44, bent leg x +4.5..+27.5, z -70..-58)
+ c.fillRect(X(-43.9),Y(-4.75),26.2*sc,9.5*sc);
+ c.fillRect(X(-57.7),Y(4.4),12.4*sc,23.2*sc);
  // Outer playable enterable perimeter buildings (edgeRooms)
  for(let er of edgeRooms){
   c.fillStyle='#152733';c.strokeStyle='#395668';c.lineWidth=1;
@@ -551,14 +554,25 @@ function mapDraw(){
  for(let v of solids[0])if(v.kind==='vault'||v.kind==='crawl'){
   c.fillRect(X(v.s),Y(v.l),max(2,v.d*sc),max(2,v.w*sc));
  }
- // Unified sewer tunnel network (dashed cyan)
+ // Unified sewer tunnel network (dashed cyan, trimmed z -40..+40)
  c.strokeStyle='#6de2d8';c.lineWidth=p.under?4:1.5;c.setLineDash([6,5]);
  c.beginPath();
- for(let x of [-18.5,2.5,23.5]){c.moveTo(X(40),Y(x));c.lineTo(X(-160),Y(x))}
- for(let z of [40,0,-40,-80,-120,-160]){c.moveTo(X(z),Y(-18.5));c.lineTo(X(z),Y(23.5))}
+ for(let x of [-18.5,2.5,23.5]){c.moveTo(X(40),Y(x));c.lineTo(X(-40),Y(x))}
+ for(let z of [40,0,-40]){c.moveTo(X(z),Y(-18.5));c.lineTo(X(z),Y(23.5))}
  c.stroke();c.setLineDash([]);
  function disc(a,r,color){c.beginPath();c.arc(X(a.z),Y(a.x),r,0,TAU);c.fillStyle=color;c.fill()}
  for(let a of vents){disc(a,5,'#70e8d9');disc(a,2.5,'#122431')}
+ // v0.25: Open asphalt collapses / sinkholes into sewer
+ if(typeof sewerBreaches!=='undefined'){
+  for(let b of sewerBreaches){
+   const bx=X(b.z),by=Y(b.x);
+   c.save();c.translate(bx,by);
+   c.fillStyle='#ff8442';c.strokeStyle='#70e8d9';c.lineWidth=2;
+   c.beginPath();c.moveTo(0,-8);c.lineTo(9,0);c.lineTo(0,8);c.lineTo(-9,0);c.closePath();c.fill();c.stroke();
+   c.fillStyle='#101c24';c.font='bold 10px Arial';c.textAlign='center';c.fillText('▼',0,3.5);
+   c.restore();
+  }
+ }
  // Beacons 1, 2, 3 (Beacon 1 right at Ethan's start in the L-alley!)
  for(let a of places)if(a.kind==='beacon'){
   let color=p.beacons[a.id]?'#9efed0':'#ffad63';
@@ -566,9 +580,10 @@ function mapDraw(){
   c.fillStyle=color;c.fillRect(bx-9,by-9,18,18);
   c.fillStyle='#0e1e29';c.font='bold 13px Arial';c.textAlign='center';c.fillText(a.id+1,bx,by+5);
  }
- // Compass labels for horizontal orientation (Left = South/Start, Right = North/Sector 2)
- c.fillStyle='#d9e8ec';c.font='bold 14px sans-serif';c.textAlign='left';c.fillText('← Ю (СТАРТ)',12,20);
- c.textAlign='right';c.fillText('С (СЕКТОР 2) →',W-12,20);
+ // Compass labels for horizontal orientation (Left = South Base, Right = North Base)
+ c.fillStyle='#d9e8ec';c.font='bold 13px sans-serif';c.textAlign='left';c.fillText('← Ю (БАЗА · СТАРТ)',12,20);
+ c.textAlign='right';c.fillText('С (СЕВЕРНАЯ БАЗА) →',W-12,20);
+ c.textAlign='left';c.font='11px sans-serif';c.fillStyle='#9dc5d4';c.fillText('▼ — Обвал в коллектор',12,H-10);
  c.textAlign='center';
  if(p.lostGun){const q=p.lostGun;disc(q,8,'#edcc88');c.strokeStyle='#2d2417';c.lineWidth=2.5;c.beginPath();c.moveTo(X(q.z)-4,Y(q.x)+4);c.lineTo(X(q.z)+4,Y(q.x)-4);c.stroke()}
  if(p.beacons.every(Boolean)&&!p.finished){disc(extraction,9,'#80f4cb');c.fillStyle='#153729';c.font='bold 12px Arial';c.fillText('Э',X(extraction.z),Y(extraction.x)+4)}
@@ -653,7 +668,7 @@ function panel(tab){
   let n=p.beacons.filter(Boolean).length;
   c.innerHTML=`<canvas id="chart" width="760" height="420"></canvas><div><h3>СЕВЕРНЫЙ РАЙОН &nbsp; / &nbsp; 07</h3>
   <p><b>${n===3?'Связь восстановлена':'Включите аварийные маяки'} · ${n} из 3</b><br>${p.finished?'Эвакуация завершена. Город открыт для исследования.':n===3?'Ю · Южные ворота на проспекте Мира. Подойдите к зелёным огням и выберите «Эвакуироваться».':'Подойдите к антенне с оранжевым огнём. Третий маяк откроет путь к южным воротам.'}</p>
-  <p><span>1</span> &nbsp; Заводская &nbsp; / &nbsp; <span>2</span> &nbsp; Вокзальная &nbsp; / &nbsp; <span>3</span> &nbsp; Сектор 2</p>
+  <p><span>1</span> &nbsp; Заводская &nbsp; / &nbsp; <span>2</span> &nbsp; Вокзальная &nbsp; / &nbsp; <span>3</span> &nbsp; Северная база</p>
   <p><b>▲</b> &nbsp; Итан &nbsp; &nbsp; <b style="color:#3ae4ff">▲</b> &nbsp; Союзники &nbsp; &nbsp; <b style="color:#7a9bb0">✕</b> &nbsp; Павшие &nbsp; &nbsp; <span>★</span> &nbsp; Убежище &nbsp; &nbsp; ⌂ &nbsp; Дом &nbsp; &nbsp; <b style="color:#70e8d9">○ ┄</b> &nbsp; Люки</p>
   ${p.lostGun?'<p><span>◩</span> &nbsp; Винтовка · '+(p.lostGun.u?'коллектор':p.lostGun.y>2?'второй этаж':streetName(p.lostGun.x))+' · '+Math.ceil(dist(p,p.lostGun))+' м</p>':''}<p class="faint">${Math.floor(p.time/60)} мин в городе &nbsp; · &nbsp; Падений — ${p.comeback}<br>${saved?'Прогресс сохранён на устройстве.':'Сохранение сброшено.'}</p></div>`;
   mapDraw()

@@ -126,8 +126,8 @@ function ragStep(a,f){
     before.copy(q);
     const _mkR=typeof isMountainKing==='function'&&isMountainKing();
     if(_mkR){q.x=clamp(q.x,-55.8+r,55.8-r);q.z=clamp(q.z,-71.8+r,71.8-r);}
-    else if(a.under){q.x=clamp(q.x,-25.3+r,25.3-r);q.z=clamp(q.z,-175.8+r,41.8-r);}
-    else{q.x=clamp(q.x,-36.6+r,36.6-r);q.z=clamp(q.z,-187.5+r,83.8-r);}
+    else if(a.under){q.x=clamp(q.x,-25.3+r,25.3-r);q.z=clamp(q.z,-41.8+r,41.8-r);}
+    else{q.x=clamp(q.x,-36.6+r,36.6-r);q.z=clamp(q.z,-83.8+r,83.8-r);}
     for(const b of walls)displace(q,b,r,last);
     q.y=max(base,q.y);
     if(q.x!==before.x)last.x=q.x;

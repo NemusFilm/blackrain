@@ -1129,6 +1129,15 @@ function clearMissionWorldGroup() {
  if (typeof nests !== 'undefined') nests.length = 0;
  if (typeof stairs !== 'undefined') stairs.length = 0;
  if (typeof vents !== 'undefined') vents.length = 0;
+ if (typeof sewerBreaches !== 'undefined') sewerBreaches.length = 0;
+ if (typeof cellar !== 'undefined' && cellar) {
+  cellar.traverse(o => {
+   if (o.isMesh && o.geometry && o.geometry !== unit && o.geometry !== ball && o.geometry !== pipe && o.geometry !== stone && o.geometry !== quad) {
+    o.geometry.dispose();
+   }
+  });
+  cellar.clear();
+ }
  if (typeof evacuation !== 'undefined' && evacuation) { detachObj(evacuation); evacuation = null; }
  mkGrassMat = null;
  mkGrassMesh = null;
@@ -1157,6 +1166,7 @@ function buildMissionWorld(missionId) {
  } else {
   if (road) road.visible = true;
   buildDistrict(missionWorldGroup);
+  buildTunnels();
  }
 }
 

@@ -1,6 +1,6 @@
 'use strict';
 // World objects and campaign state. Only plain serializable data goes in p.
-const extraction={x:-11.5,z:54.0,y:0};
+const extraction={x:-12.0,z:64.0,y:0};
 let evacuation,groundGun,post;
 function fasten(o,b,x,y,z,rx=0,ry=0,rz=0){
  if(o.parent!==b)b.add(o);

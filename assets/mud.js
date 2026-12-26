@@ -1,7 +1,7 @@
 'use strict';
 // 16 ground samples per metre. RGBA stores the compressed bed, water, tread and soft sediment.
-const bedW=1280,bedH=4608,scaleY=.15/255; // v0.22 hotfix: z -192..+96 so the deepened L-alley (to z=+70) is inside the mud field
-const atGround=(x,z)=>4*(clamp(Math.floor((x+40)*16),0,bedW-1)+bedW*clamp(Math.floor((z+192)*16),0,bedH-1));
+const bedW=1280,bedH=2816,scaleY=.15/255; // v0.25: trimmed City z -88..+88 (both L-alleys inside mud field)
+const atGround=(x,z)=>4*(clamp(Math.floor((x+40)*16),0,bedW-1)+bedW*clamp(Math.floor((z+88)*16),0,bedH-1));
 const soil=new Uint8Array(bedW*bedH*4),soilMap=new T.DataTexture(soil,bedW,bedH);
 let pristine,steps=[],washers=[],ripples=[],suitMaterials=[],lastTrackReset=0;
 const stampPixels=new Uint8Array(12*12*4),stampMap=new T.DataTexture(stampPixels,12,12);
@@ -37,7 +37,7 @@ function flushSoilUpdates(force=false){
 function makeSoil(){
  soilMap.minFilter=soilMap.magFilter=T.LinearFilter;
  for(let j=0;j<bedH;j++){
-  let z=(j+.5)/16-192,edgeZ=clamp((abs(abs(z)%20-10)-6.85)*2.9);
+  let z=(j+.5)/16-88,edgeZ=clamp((abs(abs(z)%20-10)-6.85)*2.9);
   for(let i=0;i<bedW;i++){
    let x=(i+.5)/16-40,dx=abs(x-Math.round(x/21)*21),k=(j*bedW+i)*4;
    let open=max(edgeZ,clamp((4.44-dx)*2.9));
@@ -51,6 +51,8 @@ function makeSoil(){
    // Recessed street grates remain visible in wet weather.
    let grate=abs(dx-2.5)<1.01&&abs(z-Math.round(z/40)*40)<.99;
    if(grate){h*=.32;water*=.35}
+   // Keep sewer breach sinkhole rims flat (no raised mud inside collapsed asphalt holes)
+   if((abs(x-2.5)<2.4&&abs(z+12.0)<4.2)||(abs(x+18.5)<2.4&&abs(z-18.0)<4.2)){h=0;water=0;soft=0;}
    soil[k]=Math.round(255*h);soil[k+1]=Math.round(255*water);soil[k+3]=Math.round(255*soft*open)
   }
  }
@@ -58,7 +60,7 @@ function makeSoil(){
  // so footprints could not indent it. Lay soft deformable mud across both legs of the alley.
  const alleyMud=(x0,x1,z0,z1)=>{
   for(let j=0;j<bedH;j++){
-   const z=(j+.5)/16-192;if(z<z0||z>z1)continue;
+   const z=(j+.5)/16-88;if(z<z0||z>z1)continue;
    for(let i=0;i<bedW;i++){
     const x=(i+.5)/16-40;if(x<x0||x>x1)continue;
     const k=(j*bedW+i)*4;
@@ -69,8 +71,12 @@ function makeSoil(){
    }
   }
  };
+ // South L-alley base
  alleyMud(-4.7,4.7,43.6,70.1);
  alleyMud(-27.6,-4.4,57.6,70.1);
+ // North L-alley base
+ alleyMud(-4.7,4.7,-70.1,-43.6);
+ alleyMud(4.4,27.6,-70.1,-57.6);
  pristine=soil.slice();soilMap.needsUpdate=true;
 }
 function mudGrid(low=false){

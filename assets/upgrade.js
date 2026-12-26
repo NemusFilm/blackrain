@@ -82,6 +82,10 @@ function apartments(X,Z,id){
     if(typeof addFurniture==='function')addFurniture(X-4.55,Z+s*4.4,y,s>0?0:PI);
     block('wood',X+1.55,Z+s*4.8,1.35,.64,1.76,0x56483b,y);
     block('rust',X-.15,Z+s*5.5,.88,.72,.86,0x494b47,y);
+    // v0.25: richer ground-floor apartment furnishings along walls (sofa, bookshelf, kitchen counter, crates)
+    if(typeof addBookshelf==='function')addBookshelf(X-2.35,Z+s*6.2,y,s>0?PI:0);
+    if(typeof addSofa==='function')addSofa(X+2.45,Z+s*2.85,y,s>0?PI:0);
+    if(typeof addKitchenCounter==='function')addKitchenCounter(X-1.65,Z+s*6.15,y,0);
     registerShelterRoom(X-4.4,Z+s*4.2,y,3.1,4.6,'Комната '+(shelterRooms.length+1));
     registerShelterRoom(X+1.3,Z+s*4.2,y,3.4,4.6,'Комната '+(shelterRooms.length+1));
    }
@@ -93,7 +97,10 @@ function apartments(X,Z,id){
     box('grit',X-(X>0&&s<0?3.35:4.85),y+.61,Z+s*4.45,1.26,.086,1.09,0x486460);
     block('wood',X+1.86,Z+s*3.75,1.54,.75,.81,0x726450,y);
     for(let k=0;k<3;k++)box('wood',X+1.86,y+.17+.24*k,Z+s*4.13,1.5,.21,.036,0x8b7857);
-    pole('rust',X-1.39,y+.48,Z+s*5.9,.19,.91,0x5f594f)
+    pole('rust',X-1.39,y+.48,Z+s*5.9,.19,.91,0x5f594f);
+    // v0.25: upstairs desk, chairs & bookshelf along back wall
+    if(typeof addFurniture==='function')addFurniture(X+1.55,Z+s*5.65,y,0);
+    if(typeof addBookshelf==='function')addBookshelf(X-2.35,Z+s*6.2,y,s>0?PI:0);
    }
   }
   // Exposed reinforcement in the broken column outside the main path.
@@ -164,7 +171,21 @@ function edgeFloorAt(x,z,y){
  }
  return -1;
 }
+function breachRampY(x,z,margin=0){
+ if(typeof sewerBreaches==='undefined'||!sewerBreaches.length)return null;
+ if(typeof isMountainKing==='function'&&isMountainKing())return null;
+ for(let i=0;i<sewerBreaches.length;i++){
+  const b=sewerBreaches[i];
+  if(abs(x-b.x)<=b.hw+margin&&abs(z-b.z)<=b.hd+margin){
+   const u=clamp((z-b.rampTopZ)/(b.rampBotZ-b.rampTopZ),0,1);
+   return {breach:b,u,worldY:mix(0,SEWER_Y,u)};
+  }
+ }
+ return null;
+}
 function levelAt(x,z,y,u=0){
+ const br=breachRampY(x,z,.08);
+ if(br)return u?(br.worldY-SEWER_Y):br.worldY;
  if(u)return .008;
  const s=ramp(x,z);
  if(s>=0)return s;
@@ -192,7 +213,18 @@ function stepMove(a,dx,dz,h){
  }
  function take(x,z){
   let y=a.y;
-  if(!u&&a===p&&!p.v&&!p.vault){
+  const curU=a.under||0;
+  const br=breachRampY(x,z,.08), prevBr=breachRampY(a.x,a.z,.08);
+  if(br&&!(a===p&&p.vault)){
+   const bLocalY=curU?(br.worldY-SEWER_Y):br.worldY;
+   if(abs(bLocalY-y)<0.72)y=bLocalY;
+   else if(!curU&&bLocalY<y){/* allow stepping off sinkhole lip to drop onto rubble ramp */}
+   else return;
+  }else if(prevBr&&!br){
+   if(!curU&&y<0&&y>-0.65)y=0;
+   else if(curU&&y>0&&y<0.65)y=0;
+   else if(!curU&&y<=-0.65)return; // stay inside pit walls when deep in breach
+  }else if(!curU&&a===p&&!p.v&&!p.vault){
    const r=ramp(x,z,.015),q=ramp(a.x,a.z,.015);
    if(r>=0){if(abs(r-y)>.3)return;y=r}
    else if(q>=0){
@@ -201,11 +233,17 @@ function stepMove(a,dx,dz,h){
     else y=q>slabTop/2?slabTop:0
    }
   }
-  if(!u&&typeof isMountainKing==='function'&&isMountainKing()&&!(a===p&&p.v)){
+  if(!curU&&typeof isMountainKing==='function'&&isMountainKing()&&!(a===p&&p.v)){
    const ty=terrainY(x,z);
    if(abs(ty-y)<0.95)y=ty;
   }
-  if(!blockedProne(x,z,y)){a.x=x;a.z=z;a.y=y}
+  if(!blockedProne(x,z,y)){
+   a.x=x;a.z=z;a.y=y;
+   if(br&&a===p){
+    if(!a.under&&a.y<SEWER_Y*0.5){a.under=1;a.y-=SEWER_Y;}
+    else if(a.under&&a.y>-SEWER_Y*0.5){a.under=0;a.y+=SEWER_Y;}
+   }
+  }
  }
  take(a.x+dx,a.z);take(a.x,a.z+dz)
 }

@@ -1,4 +1,4 @@
-const streets=[-21,0,21],roads=['ЗАВОДСКАЯ','ПРОСПЕКТ МИРА','ВОКЗАЛЬНАЯ'],vents=[],nests=[];
+const streets=[-21,0,21],roads=['ЗАВОДСКАЯ','ПРОСПЕКТ МИРА','ВОКЗАЛЬНАЯ'],vents=[],nests=[],sewerBreaches=[];
 function insideRoom(x,z){
  for(let i=0;i<rooms.length;i++){
   const r=rooms[i];
@@ -215,13 +215,205 @@ function barricade(x,z,w,h=1.12){
 }
 
 function addFurniture(X,Z,y,rot){
- // Baked static furniture props (table, chairs, wardrobe, shelf, crates) — 0 extra draw calls
+ // Baked static furniture props (table, 2 chairs, tabletop items) — 0 extra draw calls
+ const c=cos(rot),s=sin(rot);
  box('wood',X,y+.74,Z,1.28,.06,.74,0x5f4d3b,0,rot);
- for(let sx of [-.56,.56])for(let sz of [-.30,.30])box('wood',X+sx,y+.37,Z+sz,.06,.74,.06,0x4a3b2c,0,rot);
- solid(X,Z,1.28,.74,y+.78,y,'vault',0,'wood');
- box('wood',X+.86,y+.44,Z,.44,.06,.44,0x564636,0,rot+.25);
- box('wood',X+.86,y+.22,Z,.38,.44,.38,0x45372a,0,rot+.25);
- box('wood',X+.86,y+.72,Z-.19,.44,.52,.05,0x504032,0,rot+.25);
+ for(let sx of [-.56,.56])for(let sz of [-.30,.30]){
+  box('wood',X+sx*c-sz*s,y+.37,Z+sx*s+sz*c,.06,.74,.06,0x4a3b2c,0,rot);
+ }
+ // Tabletop tin / lantern box
+ box('rust',X-.26*c,y+.84,Z-.26*s,.18,.14,.16,0x545956,0,rot+.2);
+ box('wall',X+.22*c,y+.78,Z+.22*s,.34,.025,.24,0xc8bda8,0,rot-.12);
+ solid(X,Z,abs(c)*1.28+abs(s)*.74,abs(s)*1.28+abs(c)*.74,y+.78,y,'vault',0,'wood');
+ // Chair 1
+ const c1x=X+.84*c,c1z=Z+.84*s;
+ box('wood',c1x,y+.44,c1z,.44,.06,.44,0x564636,0,rot+.25);
+ box('wood',c1x,y+.22,c1z,.38,.44,.38,0x45372a,0,rot+.25);
+ box('wood',c1x+.18*s,y+.72,c1z-.18*c,.44,.52,.05,0x504032,0,rot+.25);
+ // Chair 2 (opposite side)
+ const c2x=X-.84*c,c2z=Z-.84*s;
+ box('wood',c2x,y+.44,c2z,.44,.06,.44,0x524233,0,rot-.18);
+ box('wood',c2x,y+.22,c2z,.38,.44,.38,0x423528,0,rot-.18);
+ box('wood',c2x-.18*s,y+.72,c2z+.18*c,.44,.52,.05,0x4d3d2f,0,rot-.18);
+}
+function addBookshelf(X,Z,y,rot){
+ const c=cos(rot),s=sin(rot);
+ box('wood',X,y+.92,Z,1.16,1.84,.34,0x4f3f31,0,rot);
+ for(let k=0;k<4;k++){
+  const sy=y+.26+k*.42;
+  box('wood',X,sy,Z,1.08,.04,.36,0x63503e,0,rot);
+  box('red',X-.22*c,sy+.14,Z-.22*s,.44,.22,.24,k%2?0x6c4c3c:0x4b5c58,0,rot);
+  box('wall',X+.24*c,sy+.12,Z+.24*s,.38,.19,.22,k%2?0x8a7d68:0x585148,0,rot);
+ }
+ solid(X,Z,abs(c)*1.16+abs(s)*.36,abs(s)*1.16+abs(c)*.36,y+1.84,y,'wall',0,'wood');
+}
+function addSofa(X,Z,y,rot){
+ const c=cos(rot),s=sin(rot);
+ box('wood',X,y+.20,Z,1.64,.36,.74,0x463a30,0,rot);
+ box('grit',X,y+.42,Z,1.52,.16,.66,0x4c5856,0,rot);
+ box('grit',X+.28*s,y+.68,Z-.28*c,1.62,.46,.18,0x434e4d,0,rot);
+ for(let k of [-.76,.76])box('wood',X+k*c,y+.48,Z+k*s,.14,.42,.74,0x3f342b,0,rot);
+ solid(X,Z,abs(c)*1.66+abs(s)*.76,abs(s)*1.66+abs(c)*.76,y+.88,y,'vault',0,'wood');
+}
+function addKitchenCounter(X,Z,y,rot){
+ const c=cos(rot),s=sin(rot);
+ box('wood',X,y+.42,Z,1.18,.84,.54,0x5a4c3e,0,rot);
+ box('grit',X,y+.86,Z,1.22,.05,.58,0x8b8e8c,0,rot);
+ box('rust',X+.32*c,y+.90,Z+.32*s,.44,.04,.42,0x2c3032,0,rot);
+ solid(X,Z,abs(c)*1.22+abs(s)*.58,abs(s)*1.22+abs(c)*.58,y+.90,y,'vault',0,'metal');
+}
+function addCot(X,Z,y,rot){
+ const c=cos(rot),s=sin(rot);
+ box('rust',X,y+.24,Z,.92,.08,1.90,0x414648,0,rot);
+ for(let lx of [-.40,.40])for(let lz of [-.84,.84])box('rust',X+lx*c-lz*s,y+.12,Z+lx*s+lz*c,.05,.24,.05,0x383c3e,0,rot);
+ box('wall',X,y+.34,Z,.86,.13,1.82,0x9d9485,0,rot);
+ box('grit',X-.58*s,y+.43,Z+.58*c,.68,.11,.42,0xc5bcae,0,rot);
+ box('dry',X+.24*s,y+.42,Z-.24*c,.88,.07,1.02,0x42524a,0,rot);
+ solid(X,Z,abs(c)*.94+abs(s)*1.92,abs(s)*.94+abs(c)*1.92,y+.48,y,'vault',0,'wood');
+}
+function workLamp(X,y,Z,h=2.15){
+ pole('rust',X,y+h*.5,Z,.036,h,0x3c4144);
+ for(let a=0;a<3;a++){
+  const ang=a*TAU/3;
+  line(V(X,y+.55,Z),V(X+cos(ang)*.42,y+.02,Z+sin(ang)*.42),.024,0x383d40,'rust');
+ }
+ box('rust',X,y+h+.08,Z,.38,.24,.20,0x2c3032);
+ // Warm emissive work-lamp lens protruding from hood ('shine' = 0 dynamic lights!)
+ box('shine',X,y+h+.06,Z,.32,.16,.24,0xffd68c);
+}
+function sandbagWall(x,z,len,rot=0,rows=3){
+ const c=cos(rot),s=sin(rot);
+ const n=max(2,Math.round(len/.78));
+ for(let row=0;row<rows;row++){
+  for(let i=0;i<n;i++){
+   const u=(i-(n-1)*.5)*.78+(row%2)*.14;
+   scenery('grit',ball,x+u*c,0.14+row*.24,z+u*s,.44,.17,.29,row%2?0x9c9278:0xaca183,.03,rot+ran(-.08,.08),.04);
+  }
+ }
+ solid(x,z,abs(c)*len+abs(s)*.62,abs(s)*len+abs(c)*.62,rows*.26+.08,0,'vault',0,'concrete');
+}
+function jerseyBarrier(x,z,rot=0){
+ const c=cos(rot),s=sin(rot);
+ box('grit',x,.16,z,2.45,.32,.66,0x7d8183,0,rot);
+ box('wall',x,.56,z,2.42,.52,.36,0x8d9193,0,rot);
+ box('grit',x,.86,z,2.38,.12,.26,0x75797b,0,rot);
+ solid(x,z,abs(c)*2.45+abs(s)*.66,abs(s)*2.45+abs(c)*.66,.92,0,'vault',0,'concrete');
+}
+function drumCluster(x,z){
+ pole('rust',x-.34,.44,z-.22,.28,.88,0x495c4e);
+ pole('rust',x+.32,.44,z+.14,.28,.88,0x6e4334);
+ pole('rust',x-.02,.28,z+.62,.27,.86,0x3f474d,PI*.5,.4,0);
+ solid(x,z,1.35,1.45,.90,0,'vault',0,'metal');
+}
+function palletStack(x,z,rot=0){
+ const c=cos(rot),s=sin(rot);
+ box('wood',x,.07,z,1.35,.14,1.10,0x6a5843,0,rot);
+ box('wood',x-.22*c,y0Off(.46),z-.22*s,.76,.64,.68,0x5a4a38,0,rot+.04);
+ box('wood',x+.34*c,y0Off(.42),z+.34*s,.56,.56,.60,0x685640,0,rot-.08);
+ box('rust',x-.12*c,y0Off(.98),z-.12*s,.62,.42,.52,0x4c5448,0,rot+.15);
+ solid(x,z,abs(c)*1.42+abs(s)*1.18,abs(s)*1.42+abs(c)*1.18,1.18,0,'vault',0,'wood');
+}
+function y0Off(v){return v;}
+function fallenPole(x,z,rot=0){
+ const c=cos(rot),s=sin(rot);
+ line(V(x-2.4*c,.22,z-2.4*s),V(x+2.6*c,.14,z+2.6*s),.15,0x4f4a41,'rust');
+ box('rust',x+2.65*c,.18,z+2.65*s,.54,.14,.24,0x3a3e41,.1,rot,.12);
+ scatter(x-2.2*c,z-2.2*s,1.1,6,.36);
+}
+function kiosk(x,z,rot=0){
+ const c=cos(rot),s=sin(rot);
+ box('rust',x,1.28,z,2.5,2.56,1.65,0x465258,0,rot);
+ box('dry',x,1.42,z+.83*c-.83*s*0,2.15,1.12,.08,0x1a2228,0,rot);
+ box('rust',x,2.62,z,2.85,.14,2.05,0x373c3f,.05,rot,0);
+ solid(x,z,abs(c)*2.55+abs(s)*1.7,abs(s)*2.55+abs(c)*1.7,2.65,0,'wall',0,'metal');
+ scatter(x,z,2.2,10,.45);
+}
+function crater(x,z,r=2.1){
+ // v0.25: Artillery shell crater merged into staticBins (0 extra draw calls)
+ pole('dry',x,.02,z,r*.66,.04,0x1c1916);
+ pole('grit',x,.038,z,r*.86,.05,0x342e28);
+ const segs=11;
+ for(let i=0;i<segs;i++){
+  const a=(i/segs)*TAU+ran(-.12,.12);
+  const rad=r*(.88+ran(-.06,.08));
+  const rx=x+cos(a)*rad,rz=z+sin(a)*rad;
+  const h=ran(.16,.34),w=r*.46,d=ran(.34,.56);
+  box('grit',rx,h*.42,rz,w,h,d,i%3?0x464849:0x584f46,ran(.12,.28),a+PI*.5,ran(-.15,.15));
+ }
+ scatter(x,z,r*1.45,14,.44);
+}
+function buildAlleyBase(signZ){
+ // v0.25: Fortified tactical base in South (signZ=+1) and North (signZ=-1) L-shaped alleys!
+ const mx=v=>v*signZ, mz=v=>v*signZ, r0=signZ>0?0:PI;
+ // 1. Entrance checkpoint: zig-zag concrete jersey barriers + guard sandbag post
+ jerseyBarrier(mx(-2.35),mz(47.8),r0+.18);
+ jerseyBarrier(mx(2.45),mz(50.6),r0-.16);
+ sandbagWall(mx(2.55),mz(53.4),2.6,r0+.12,3);
+ box('rust',mx(3.35),0.45,mz(54.4),.76,.62,.58,0x495146,0,r0);
+ solid(mx(3.35),mz(54.4),.78,.60,.76,0,'vault',0,'metal');
+ // 2. Corner defensive sandbag bunker watching down straight leg
+ sandbagWall(mx(-1.65),mz(59.8),3.1,r0-.15,3);
+ box('wood',mx(-2.95),0.38,mz(61.1),.82,.56,.62,0x5a4c3b,0,r0+.1);
+ solid(mx(-2.95),mz(61.1),.84,.64,.66,0,'vault',0,'wood');
+ workLamp(mx(3.3),0,mz(58.8),2.2);
+ // 3. Command canopy / field shelter with tactical map table & radio (along back wall of bent leg)
+ const cx=mx(-12.8),cz=mz(67.6);
+ for(let sx of [-2.4,2.4])for(let sz of [-1.45,1.45])pole('rust',cx+sx,1.32,cz+sz,.055,2.64,0x42474a);
+ box('dry',cx,2.66,cz,5.2,.10,3.3,0x3d483e,.06*signZ,0,0);
+ // Command table + tactical map + field radio
+ box('wood',cx,0.78,cz,1.85,.07,.92,0x5b4a39,0,r0);
+ for(let lx of [-.82,.82])for(let lz of [-.38,.38])box('wood',cx+lx,.39,cz+lz,.07,.78,.07,0x47392b,0,r0);
+ box('wall',cx-.22*signZ,.83,cz,.82,.02,.56,0xd4c7a9,0,r0+.05);
+ box('rust',cx+.56*signZ,.94,cz,.38,.28,.28,0x343b38,0,r0-.1);
+ pole('rust',cx+.64*signZ,1.38,cz,.014,.68,0x25282a);
+ solid(cx,cz,1.88,.96,.88,0,'vault',0,'wood');
+ workLamp(mx(-9.6),0,mz(67.8),2.3);
+ // 4. Supply depot, fuel drums & field generator at deep end of bent leg
+ palletStack(mx(-24.8),mz(67.4),r0+.08);
+ drumCluster(mx(-25.4),mz(60.8));
+ // Field generator
+ const gx=mx(-22.2),gz=mz(67.8);
+ box('rust',gx,.52,gz,1.55,.94,.86,0x4a574b,0,r0);
+ box('dry',gx+.38*signZ,.56,gz-.44*signZ,.54,.44,.04,0x232729,0,r0);
+ pole('rust',gx-.52*signZ,1.22,gz,.065,.62,0x343739);
+ solid(gx,gz,1.58,.90,.98,0,'vault',0,'metal');
+ workLamp(mx(-24.6),0,mz(64.2),2.25);
+ // 5. Field rest cots along inner wall (keeping center spawn & evacuation lane open!)
+ addCot(mx(-15.8),mz(59.4),0,PI*.5);
+ addCot(mx(-18.2),mz(59.4),0,PI*.5);
+ // Extra defensive sandbag arc in North base protecting Beacon 3
+ if(signZ<0){
+  sandbagWall(16.2,-61.6,2.8,-.38,3);
+  nest(2.4,-52.2,false);
+ }
+}
+function buildSewerBreach(b){
+ // v0.25: Broken asphalt rim, exposed rebar & warning curbs around the open sinkhole into the sewer!
+ const {x,z,hw,hd,rampTopZ,rampBotZ}=b;
+ const topSign=rampTopZ>z?1:-1;
+ // Vertical collar lining the concrete road slab (y = 0 down to -0.82 meeting sewer ceiling)
+ box('grit',x-hw-.14,-.40,z,.28,.82,hd*2+.36,0x434648);
+ box('grit',x+hw+.14,-.40,z,.28,.82,hd*2+.36,0x434648);
+ box('grit',x,-.40,z-topSign*(hd+.14),hw*2+.56,.82,.28,0x434648);
+ // Jagged broken asphalt & concrete rim chunks around the hole (open on rampTopZ approach!)
+ for(let i=-3;i<=3;i++){
+  const cz=z+i*(hd*.28);
+  for(let s of [-1,1]){
+   box('grit',x+s*(hw+.24),0.05,cz,.52,.14,.86,i%2?0x4b4f52:0x595753,ran(-.1,.1),ran(-.2,.2),-s*.24);
+   if(i%2===0)line(V(x+s*(hw+.18),.02,cz),V(x+s*(hw-.28),-.14,cz+ran(-.15,.15)),.024,0x7d4c2c,'rust');
+  }
+ }
+ // Broken back lip at the deep drop end (rampBotZ) + exposed rebar
+ for(let j=-2;j<=2;j++){
+  const cx=x+j*.62;
+  const bz=z-topSign*(hd+.22);
+  box('grit',cx,.06,bz,.64,.16,.56,0x4c4e50,topSign*.26,ran(-.15,.15),ran(-.1,.1));
+  line(V(cx,.01,bz),V(cx+ran(-.1,.1),-.18,bz+topSign*.48),.024,0x85502d,'rust');
+ }
+ // Warning concrete barriers along East & West rims so breach reads unmistakably from down the street
+ jerseyBarrier(x-hw-.68,z-topSign*.8,PI*.5+.08);
+ jerseyBarrier(x+hw+.68,z+topSign*.6,PI*.5-.06);
+ scatter(x,z,hd+1.1,16,.46);
 }
 // v0.23 hotfix: the south side wall of the last Sector 2 side buildings (cz=-172) ran straight
 // through the north-end perimeter building at (26,-183) and blocked its stair flights on every floor.
@@ -424,6 +616,21 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
    solid(rx,rz,st.axis==='x'?railLen:.16,st.axis==='x'?.16:railLen,fy+1.05,fy,'rail');
   }
  }
+ // v0.25: Furnish upper floors (floors 2..floors) in corners clear of stairwells
+ for(let f=1;f<floors;f++){
+  const fy=f*EDGE_FH;
+  if(alongZ){
+   const fz=cz-d*.30;
+   const fx=sideDir==='W'?cx+w*.18:cx-w*.18;
+   if(f%2===1){addFurniture(fx,fz,fy,0);addBookshelf(sideDir==='W'?cx+w*.40:cx-w*.40,cz-d*.10,fy,PI*.5);}
+   else{addCot(fx,fz,fy,0);addSofa(fx,cz-d*.08,fy,sideDir==='W'?PI*.5:-PI*.5);}
+  }else{
+   const fx=cx-w*.26;
+   const fz=sideDir==='S'?cz-d*.18:cz+d*.18;
+   if(f%2===1){addFurniture(fx,fz,fy,0);addBookshelf(cx-w*.40,fz,fy,PI*.5);}
+   else{addCot(fx,fz,fy,PI*.5);}
+  }
+ }
  // Upper-floor nest: sniper or MG on a floor 2..floors overlooking the street
  const nf=2+((id*7)%max(1,floors-1));
  const ny=(min(nf,floors)-1)*EDGE_FH;
@@ -443,131 +650,90 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
 function buildDistrict(parent){
  const _wr=parent||window.worldRoot||city;window._distParent=_wr;
  let _erId=0;
- // === SECTOR 1: 4 rows x 2 columns (z = -30, -10, 10, 30) ===
+ // === v0.25: TRIMMED CITY (Sector 1: 4 rows x 2 columns, z = -30, -10, 10, 30) ===
  for(let s of [-1,1]){
    for(let i=0;i<4;i++)room(s*10.5,-30+i*20,i+(s+1)*2);
-   // Playable enterable side perimeter buildings (Sector 1), 2-5 stories
+   // Playable enterable side perimeter buildings, 2-5 stories
    const sideFloors=[3,5,2,4,3];
    for(let i=-2;i<=2;i++){
     edgeRoom(s*31.9,i*18,10.0,16.8,s>0?'W':'E',sideFloors[i+2],_erId++);
     for(let j=0;j<2;j++)box('grit',s*ran(42,54),sideFloors[i+2]*1.8,i*18+j*8,ran(4,8),sideFloors[i+2]*3.4,7,0x393d41);
    }
-   // South perimeter buildings (z = +49.5): leave i=0 open for Left-Center L-shaped Alley!
-   // North boundary between Sector 1 & Sector 2 (z = -49): solid divider walls except center passage x in [-4.5,+4.5]
+   // South (s=+1, z=+49.5) AND North (s=-1, z=-49.5) perimeter buildings:
+   // leave i=0 open on BOTH ends for South & North L-shaped Alley Bases!
    const endFloors=[4,2,5,3,4];
    for(let i=-2;i<=2;i++){
-    if(s===1&&i===0)continue; // Open for L-shaped alley at (0, +44..+58)
-    if(s===-1&&i===0)continue; // Open for Right-Center short passage at (0, -44..-54)
-    if(s===1){
-     // v0.23 fix: extend to the L-alley edges: inner ones (i=+-1) widen toward the straight leg,
-     // outer ones (i=+-2) deepen north to the bent leg.
-     let bx=i*13, bw=12.2, bz=49.5, bd=10.0;
-     if(abs(i)===1){bw=14.35; bx=i*(4.75+bw*.5);}
-     if(abs(i)===2){bd=13.2; bz=44.5+bd*.5;}
-     edgeRoom(bx,bz,bw,bd,'N',endFloors[i+2],_erId++);
-    }else{
-     // Divider buildings flanking the right-center short passage (enterable from Sector 1 side!)
-     edgeRoom(i*13,-49.0,12.2,9.2,'S',endFloors[i+2],_erId++);
-    }
+    if(i===0)continue;
+    let bx=i*13, bw=12.2, bz=s*49.5, bd=10.0;
+    if(abs(i)===1){bw=14.35; bx=i*(4.75+bw*.5);}
+    if(abs(i)===2){bd=13.2; bz=s*(44.5+bd*.5);}
+    edgeRoom(bx,bz,bw,bd,s>0?'N':'S',endFloors[i+2],_erId++);
    }
  }
 
- // === LEFT-CENTER L-SHAPED ALLEY (Г-образный переулок: Start, Evacuation, Clone Spawn) ===
- // v0.22 hotfix: deeper L — straight leg runs z in [+44, +70], bent leg runs x in [-27.5, -4.5], z in [+58, +70].
- // Ethan & clones spawn deep in the bent leg (around the corner), hidden from the street.
+ // === SOUTH / LEFT L-SHAPED ALLEY BASE (z in [+44, +70], bent leg x in [-27.5, -4.5], z in [+58, +70]) ===
  box('grit',0,-.24,57.0,9.4,.06,26.2,0x585e62);
  box('grit',-16.0,-.24,64.0,23.4,.06,12.2,0x585e62);
- // v0.23: ruined multi-story perimeter buildings frame the deepened L-alley (replacing bare walls).
- // East side of the straight leg (facade faces west into the alley)
- // v0.23 fix: lower straight-leg sides and south side of the bent leg are formed by the
- // south perimeter buildings (x=+-13, +-26, z=49.5); extra buildings there overlapped them
- // and blocked their stairs. Those existing buildings are extended to the alley edges.
  edgeRoom(10.3,64.6,10.6,13.2,'W',3,_erId++);
- // Back (north) side of the L-alley (facade faces south into the alley)
  edgeRoom(-16.0,75.6,23.0,10.0,'N',4,_erId++);
  edgeRoom(0.2,75.6,9.0,10.0,'N',3,_erId++);
- // West cap of the bent leg (facade faces east into the alley)
  edgeRoom(-32.6,64.0,9.2,12.4,'E',4,_erId++);
- // Seal gaps between the alley buildings so no void is visible
  block('wall',10.3,57.9,10.6,0.6,13.5,0x666a6d);
  block('red',-10.3,57.9,10.6,0.6,13.5,0x6e6058);
  block('wall',4.9,75.6,0.8,10.0,13.5,0x666a6d);
  block('wall',-27.9,75.6,1.2,10.0,13.5,0x666a6d);
  block('red',-32.6,70.6,9.2,1.0,13.5,0x6e6058);
  block('wall',-32.6,57.5,9.2,1.0,13.5,0x666a6d);
- // v0.23 fix: removed seal that stood inside the deepened south-west building
  block('wall',-4.6,75.6,0.6,10.0,13.5,0x666a6d);
- // Outer backing walls behind the new alley buildings
  block('wall',-11.0,81.0,46.0,.7,16.5,0x55595c);
  block('wall',-37.6,66.0,.7,32.0,16.5,0x55595c);
- // Cover props inside L-alley (sandbags/crates)
  scatter(-2.8,62.5,1.8,8,.45);
  scatter(-9.0,66.5,1.6,8,.45);
  scatter(1.5,52.0,1.4,6,.4);
 
- // === RIGHT-CENTER DIRECT SHORT PASSAGE (x in [-4.5, +4.5], z in [-54, -44]) ===
- box('grit',0,-.24,-49.0,9.4,.06,10.8,0x555b5f);
- block('wall',-4.75,-49.0,.5,10.4,6.4,0x73787c);
- block('wall',4.75,-49.0,.5,10.4,6.4,0x73787c);
- // Overhead concrete arch/bridge framing the passage
- box('grit',0,5.2,-49.0,9.6,.65,4.2,0x5b6064);
+ // === v0.25: NORTH / RIGHT L-SHAPED ALLEY BASE (z in [-70, -44], bent leg x in [+4.5, +27.5], z in [-70, -58]) ===
+ box('grit',0,-.24,-57.0,9.4,.06,26.2,0x585e62);
+ box('grit',16.0,-.24,-64.0,23.4,.06,12.2,0x585e62);
+ edgeRoom(-10.3,-64.6,10.6,13.2,'E',3,_erId++);
+ edgeRoom(16.0,-75.6,23.0,10.0,'S',4,_erId++);
+ edgeRoom(-0.2,-75.6,9.0,10.0,'S',3,_erId++);
+ edgeRoom(32.6,-64.0,9.2,12.4,'W',4,_erId++);
+ block('wall',-10.3,-57.9,10.6,0.6,13.5,0x666a6d);
+ block('red',10.3,-57.9,10.6,0.6,13.5,0x6e6058);
+ block('wall',-4.9,-75.6,0.8,10.0,13.5,0x666a6d);
+ block('wall',27.9,-75.6,1.2,10.0,13.5,0x666a6d);
+ block('red',32.6,-70.6,9.2,1.0,13.5,0x6e6058);
+ block('wall',32.6,-57.5,9.2,1.0,13.5,0x666a6d);
+ block('wall',4.6,-75.6,0.6,10.0,13.5,0x666a6d);
+ block('wall',11.0,-81.0,46.0,.7,16.5,0x55595c);
+ block('wall',37.6,-66.0,.7,32.0,16.5,0x55595c);
+ scatter(2.8,-62.5,1.8,8,.45);
+ scatter(9.0,-66.5,1.6,8,.45);
+ scatter(-1.5,-52.0,1.4,6,.4);
 
- // === SECTOR 2: Expanded 2x to the right + 2 more rows = 6 rows (z = -68, -88, -108, -128, -148, -168) ===
- let _s2RoomId=8;
- const s2Rows=[-68,-88,-108,-128,-148,-168];
+ // Equip BOTH L-shaped alleys as fortified tactical bases!
+ buildAlleyBase(1);
+ buildAlleyBase(-1);
+
+ // === SEAL ALL PERIMETER BOUNDARY GAPS, SLITS & CORNERS (zero void visible anywhere!) ===
  for(let s of [-1,1]){
-  for(let ri=0;ri<s2Rows.length;ri++){
-   room(s*10.5,s2Rows[ri],_s2RoomId++);
-  }
-  // Playable enterable side perimeter buildings along Sector 2 (2 to 5 stories)
-  const s2SideFloors=[4,2,5,3,5,2,4];
-  for(let ri=0;ri<7;ri++){
-   const cz=-64-ri*18;
-   edgeRoom(s*31.9,cz,10.0,16.8,s>0?'W':'E',s2SideFloors[ri],_erId++);
-  }
- }
- // Far-right (North end of Sector 2) playable enterable perimeter buildings at z = -183
- const farFloors=[3,5,4,2,5];
- for(let i=-2;i<=2;i++){
-  edgeRoom(i*13,-183.0,12.2,10.0,'S',farFloors[i+2],_erId++);
- }
- // === v0.20: SEAL ALL PERIMETER BOUNDARY GAPS, SLITS & CORNERS (zero void visible anywhere!) ===
- for(let s of [-1,1]){
-  // Inter-building masonry filler piers along West & East Sector 1 perimeter (between cz = -36,-18,0,18,36)
   for(let zm of [-27,-9,9,27])block('red',s*32.1,zm,9.4,1.9,15.4,0x626669);
-  // Inter-building masonry filler piers along West & East Sector 2 perimeter (between cz = -64..-172)
-  for(let zm of [-73,-91,-109,-127,-145,-163])block('wall',s*32.1,zm,9.4,1.9,15.4,0x616568);
-  // Seal gap between Sector 1 (z=-44.4) and Sector 2 (z=-55.6) along West & East perimeter
-  // v0.23 fix: corner seals stay outside the corner buildings' outer wall (|x|>=32.1) so they no longer fill the stair side.
-  block('wall',s*34.55,-50.0,4.9,12.4,15.4,0x64686b);
-  // Seal all 4 outer corners (SW, SE, NW, NE) solid
   block('red',s*34.55,49.5,4.9,11.0,15.4,0x606467);
-  block('wall',s*34.55,-183.0,4.9,11.0,15.4,0x606467);
-  // Continuous full-height solid outer backing wall along entire West & East map edge
-  block('wall',s*37.0,-66.5,.7,244.0,16.5,0x55595c);
-  // Inter-building slits along South (z=+49.5) and Divider (z=-49.0)
+  block('red',s*34.55,-49.5,4.9,11.0,15.4,0x606467);
+  block('wall',s*37.0,0,.7,118.0,16.5,0x55595c);
   block('wall',s*19.5,49.6,1.8,9.4,15.4,0x626669);
-  block('wall',s*19.5,-49.0,1.8,9.4,15.4,0x626669);
-  // Seal gaps between Divider buildings (x=±6.9) and central passage walls (x=±4.75)
-  block('wall',s*5.85,-49.0,2.7,9.8,15.4,0x666a6d);
+  block('wall',s*19.5,-49.6,1.8,9.4,15.4,0x626669);
  }
- // Seal gaps between South perimeter buildings (x=±6.9) and L-alley walls (x=±4.75)
- // v0.23 fix: gap seals removed; widened south buildings now reach the L-alley edges.
- // Inter-building slits along North (far-right) Sector 2 perimeter (z=-183)
- for(let xm of [-19.5,-6.5,6.5,19.5])block('red',xm,-183.1,1.8,9.4,15.4,0x626669);
- // Continuous full-height solid North & South outer backing walls
- block('wall',0,-188.1,74.8,.7,16.5,0x55595c);
- // v0.23 fix: backing walls moved behind the deepened outer south buildings (north edge z=57.7)
  block('wall',28.05,58.05,8.1,.7,16.5,0x55595c);
  block('wall',-28.05,58.05,8.1,.7,16.5,0x55595c);
- // Ground asphalt slab underneath Sector 2 (so Sector 2 streets are solid wet dark asphalt even beyond mudGrid)
- for(let [za,zb] of [[-54,-79.3],[-80.7,-119.3],[-120.7,-159.3],[-160.7,-184]])box('grit',0,-.24,(za+zb)*.5,56,.08,abs(zb-za),0x495056);
+ block('wall',28.05,-58.05,8.1,.7,16.5,0x55595c);
+ block('wall',-28.05,-58.05,8.1,.7,16.5,0x55595c);
 
- // === STREET POLES, CURBS, MANHOLES (Sector 1 & Sector 2) ===
+ // === STREET POLES, CURBS, MANHOLES (trimmed City z in [-44, +44]) ===
  for(let x of streets){
   let prev;
-  for(let i=0;i<15;i++){
-   let X=x-3.7,Z=-184+16*i,Y=ran(5.1,7.6),head=V(X+ran(-.6,.6),Y,Z);
+  for(let i=0;i<6;i++){
+   let X=x-3.7,Z=-40+16*i,Y=ran(5.1,7.6),head=V(X+ran(-.6,.6),Y,Z);
    line(V(X,.02,Z),head,.16,0x514c42,'rust');line(head.clone().add(V(-.81,-.25,0)),head.clone().add(V(.94,-.25,0)),.11,0x554a3d);
    if(i%2){
     line(head,head.clone().add(V(1.86,0,0)),.082,0x31343a);
@@ -582,16 +748,18 @@ function buildDistrict(parent){
    }
    prev=head;
   }
-  for(let s of [-1,1])for(let i=-19;i<=4;i++){
-    let Z=i*9+ran(-2,2),X=x+4.05*s;
-    scatter(X,Z,2.66,22,1.25);box('wall',X,.063,Z,.33,.18,ran(3,8),0x616362,0,.025);
+  for(let s of [-1,1])for(let i=-4;i<=4;i++){
+    let Z=i*9+ran(-1.6,1.6),X=x+4.05*s;
+    // Keep curbs clear of the 2 open sewer breaches
+    if((abs(X-2.5)<3.2&&abs(Z+12.0)<5.0)||(abs(X+18.5)<3.2&&abs(Z-18.0)<5.0))continue;
+    scatter(X,Z,2.4,18,1.1);box('wall',X,.063,Z,.33,.18,ran(3,7),0x616362,0,.025);
     if(rand()<.48){
      scenery('wall',stone,X-s*.48,.41,Z,1.76,1.32,2.7,0x938778,.24,.18,.5*s);
      solid(X-s*.45,Z,1.23,2.24,.84,0,'vault');
     }
   }
-  // Open manhole shafts connecting street to unified underground sewer (Sector 1 + Sector 2!)
-  for(let z of [-160,-120,-80,-40,0,40]){
+  // Open manhole shafts connecting street to trimmed underground sewer
+  for(let z of [-40,0,40]){
    let X=x+2.5,id=vents.length;vents.push({x:X,z});
    box('rust',X,.06,z-.64,1.38,.12,.14,0x3a4044);
    box('rust',X,.06,z+.64,1.38,.12,.14,0x3a4044);
@@ -605,50 +773,111 @@ function buildDistrict(parent){
   }
  }
 
- // Wrecks, barricades, nests across Sector 1 & Sector 2
- wreck(-1.68,28);wreck(1.64,6);wreck(-22,14);wreck(19,-10);wreck(-19,-27);wreck(21,26);wreck(-1,-34);
- wreck(1.5,-78);wreck(-20,-98);wreck(20,-118);wreck(-1.2,-142);wreck(19,-158);
- wreck(-2.2,-62);wreck(21,-86);wreck(-21,-124);wreck(2.4,-128);wreck(-19,-160);wreck(20,-172);wreck(-1.8,-170);
- for(let [x,z,w] of [[1.8,32,3.22],[-2,15,3.51],[.8,-7,3.7],[-2.3,-24,2.9],[-20,30,4.5],[23,8,3],[-22,-4,3.5],[19,-27,3.1],[10,0,5],[-12,20,4.4],[-2,-62,3.4],[2,-96,3.6],[-21,-112,3.8],[21,-136,3.6],[0,-156,3.8],[20,-70,3.4],[-21,-84,3.6],[1.2,-116,3.2],[-20,-140,3.5],[21,-166,3.4],[-2,-176,3.2]])barricade(x,z,w);
- for(let [x,z] of [[-10,0],[12,20],[11,-20],[-9,-20],[-10,-88],[10,-128]]){
+ // === v0.25: OPEN ASPHALT COLLAPSES / SINKHOLES STRAIGHT INTO THE SEWER ===
+ sewerBreaches.length=0;
+ sewerBreaches.push(
+  {x:2.5,z:-12.0,hw:1.82,hd:3.65,rampTopZ:-8.35,rampBotZ:-15.45},
+  {x:-18.5,z:18.0,hw:1.82,hd:3.65,rampTopZ:21.65,rampBotZ:14.55}
+ );
+ for(const b of sewerBreaches)buildSewerBreach(b);
+
+ // === v0.25: ARTILLERY SHELL CRATERS ON STREETS ===
+ for(let [x,z,r] of [
+  [-21,-20,2.2],[0,20,2.4],[21,0,2.1],[-21,32,1.9],[21,20,2.3],
+  [0,-28,2.2],[-11,-39,1.9],[11,39,2.0],[21,-34,2.1]
+ ])crater(x,z,r);
+
+ // === WRECKS, BARRICADES, JERSEY BARRIERS, DRUMS, PALLETS, KIOSKS & NESTS ===
+ wreck(-1.68,28);wreck(1.64,6);wreck(-22,12);wreck(19,-10);wreck(-19,-27);wreck(21,26);wreck(-1.4,-34);
+ wreck(-21,-12,.22);wreck(22,-22,-.18);wreck(-2.4,-2,.12);
+ for(let [x,z,w] of [
+  [1.8,32,3.22],[-2,15,3.51],[.8,-4,3.7],[-2.3,-24,2.9],[-20,30,4.2],
+  [23,8,3],[-22,-4,3.5],[19,-27,3.1],[10,0,5],[-12,20,4.4],[-10,-40,3.8],[12,-40,3.6]
+ ])barricade(x,z,w);
+ // Extra street cover & atmospheric clutter
+ for(let [x,z,rot] of [
+  [-2.6,37,.15],[2.4,24,-.22],[-19.6,2,.18],[19.5,14,-.14],[-2.5,-19,.24],
+  [20.2,-6,.12],[-11.5,40,PI*.5+.1],[11.5,-20,PI*.5-.1]
+ ])jerseyBarrier(x,z,rot);
+ for(let [x,z] of [
+  [-3.2,11],[3.1,22],[-23.2,-14],[23.5,18],[-3.1,-31],[23.2,-14],[-12.5,-20],[12.5,20]
+ ])drumCluster(x,z);
+ for(let [x,z,rot] of [
+  [3.1,16,.2],[-23.4,24,-.15],[23.4,-2,.1],[-2.8,-40,.3],[12.2,40,-.2]
+ ])palletStack(x,z,rot);
+ for(let [x,z,rot] of [
+  [-21.2,4,.35],[1.8,-22,-.4],[21.5,33,.25]
+ ])fallenPole(x,z,rot);
+ kiosk(-24.2,-22,PI*.5);
+ kiosk(24.4,12,-PI*.5);
+
+ for(let [x,z] of [[-10,0],[12,20],[11,-20],[-9,-20]]){
   block('wall',x,z,6.8,1,1.84,0x797772,.79,'crawl');
   for(let s of [-1,1])block('wall',x+s*3,z,.8,1.25,.79,0x625b52);
  }
- nest(-.1,-17);nest(22,17);nest(.2,-108);nest(-21,-148);
- // v0.20: Beacon 1 moved OUT of the starting L-alley onto Заводская street in Sector 1 (-21, 8)!
- beacon(-21,8,0);beacon(22,-18,1);beacon(.1,-128,2);
+ nest(-.6,-19);nest(22,17);
+ // Beacons 1 & 2 in City streets, Beacon 3 inside fortified North L-Alley Base!
+ beacon(-21,8,0);beacon(22,-18,1);beacon(19.5,-64.0,2);
  bonfire(-3.35,34.2,0);for(let x of [-18.5,3.7,17.5])bonfire(x,-29,0);
- bonfire(-2.5,-74,0);bonfire(18.5,-132,0);
- for(let i=0;i<50;i++)scatter(ran(-25,25),ran(-46,41),1.65,12,.38);
- for(let i=0;i<80;i++)scatter(ran(-25,25),ran(-178,-50),1.65,12,.38);
+ for(let i=0;i<50;i++)scatter(ran(-25,25),ran(-44,41),1.65,12,.38);
  bake(_wr);
 }
 function buildTunnels(){
- // Extended unified sewer running continuously under BOTH Sector 1 & Sector 2 (z = +44 down to -178)
- box('grit',0,-.09,-67,60,.18,226,0x54585e);
- box('grit',0,2.64,-67,60,.19,226,0x38373a);
- // Partition blocks between the 3 sewer corridors (x = -18.5, +2.5, +23.5) with cross-tunnels every 40m
+ // v0.25: Trimmed unified sewer under City (z = +44 down to -44) with open ceiling cutouts & walkable rubble ramps at sewerBreaches!
+ box('grit',0,-.09,0,60,.18,92,0x54585e);
+ // Build sewer ceiling in strips/cells, leaving open holes directly above every sewerBreach!
+ const cx0=-30,cx1=30,cz0=-46,cz1=46,cxs=[-30,-20.5,-16.5,0.5,4.5,30],czs=[-46,-15.8,-8.2,14.2,21.8,46];
+ for(let ix=0;ix<cxs.length-1;ix++){
+  for(let iz=0;iz<czs.length-1;iz++){
+   const mx=(cxs[ix]+cxs[ix+1])*.5,mz=(czs[iz]+czs[iz+1])*.5;
+   const cw=cxs[ix+1]-cxs[ix],cd=czs[iz+1]-czs[iz];
+   let isHole=false;
+   for(const b of sewerBreaches){
+    if(abs(mx-b.x)<b.hw+.25&&abs(mz-b.z)<b.hd+.25){isHole=true;break;}
+   }
+   if(!isHole)box('grit',mx,2.64,mz,cw+.04,.19,cd+.04,0x38373a);
+  }
+ }
+ // Walkable/crawlable sloped rubble ramps rising from sewer floor (y=0) straight up to street level (y=-SEWER_Y=3.4)
+ for(const b of sewerBreaches){
+  const steps=14, span=abs(b.rampBotZ-b.rampTopZ), stepLen=span/steps;
+  for(let k=0;k<steps;k++){
+   const u=(k+.5)/steps; // 0 = street top (y=3.4), 1 = sewer floor (y=0)
+   const rz=mix(b.rampTopZ,b.rampBotZ,u);
+   const h=max(.16,(-SEWER_Y)*(1-u));
+   box('grit',b.x,h*.5,rz,b.hw*1.92,h,stepLen+.12,k%2?0x585550:0x4b4c4d);
+   // Broken rubble chunks along both sides of the collapsed ramp
+   for(let s of [-1,1]){
+    scenery('grit',stone,b.x+s*(b.hw*.82),h+.10,rz,.48,.34,.52,0x6e6961,ran(-.3,.3),ran(0,3),ran(-.3,.3));
+   }
+  }
+  // Tilted collapsed asphalt slab lying on the rubble slope
+  const tilt=atan2(-SEWER_Y,b.rampBotZ-b.rampTopZ);
+  box('wall',b.x,(-SEWER_Y)*.48,b.z,b.hw*1.65,.18,span*.92,0x43484c,tilt,0,0);
+  scatter(b.x,b.rampBotZ,2.0,14,.42);
+ }
+ // Partition blocks between the 3 sewer corridors (x = -18.5, +2.5, +23.5) with cross-tunnels at z = +40, 0, -40
  for(let x of [-24.5,-8,13,28]){
-  for(let z of [20,-20,-60,-100,-140]){
+  for(let z of [20,-20]){
    block('red',x,z,x===28?5:x===-24.5?8:17,34,2.61,0x665952,0,'wall',1);
   }
  }
  block('wall',0,42.2,60,.45,2.58,0x46505a,0,'wall',1);
- block('wall',0,-176.2,60,.45,2.58,0x46505a,0,'wall',1);
- for(let x of [-20.65,25.65])block('wall',x,-67,.35,220,2.6,0x35393d,0,'wall',1);
+ block('wall',0,-42.2,60,.45,2.58,0x46505a,0,'wall',1);
+ for(let x of [-20.65,25.65])block('wall',x,0,.35,88,2.6,0x35393d,0,'wall',1);
  for(let v of vents){
    let {x,z}=v;
-   // Continuous 3.45m vertical ladder running from sewer floor straight up into the city manhole!
    for(let s of [-1,1])pole('rust',x+s*.36,1.72,z-.38,.042,3.44,0x949080);
    for(let i=0;i<11;i++)box('rust',x,.28+i*.295,z-.38,.72,.044,.048,0xbdb8a6);
    addPlace('ladder',x,z,vents.indexOf(v),1);
  }
  for(let x of [-18.5,2.5,23.5]){
-  for(let z=-165;z<=35;z+=15){
+  for(let z=-35;z<=35;z+=15){
+   if(sewerBreaches.some(b=>abs(x-b.x)<2.2&&abs(z-b.z)<4.5))continue;
    box('rust',x,2.35,z,4,.13,.15,0x474641);
    scatter(x+1.65,z,1.32,10,.38);
   }
-  for(let dx of [-1.62,-1.27])pole('rust',x+dx,2.27,-67,.127,218,0xaa8361,PI/2);
+  for(let dx of [-1.62,-1.27])pole('rust',x+dx,2.27,0,.127,84,0xaa8361,PI/2);
  }
  bake(cellar,.76);
 }

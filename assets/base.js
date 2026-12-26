@@ -126,11 +126,11 @@ function makeSky(){
 function bakeOcclusion(){
  const tex=canvasTex(1024,1024,(c)=>{
    c.fillStyle='white';c.fillRect(0,0,1024,1024);
-   // v0.22 hotfix: AO covers the whole expanded map including the deepened L-alley (z -192..+96)
-   const R=1024/288; // AO covers z -192..+96
+   // v0.25: AO covers trimmed City + both L-alleys (z -88..+88)
+   const R=1024/176;
    for(let o of solids[0])if(o.base<.42){
     c.fillStyle='#0d1016';
-    const x=512+o.l*R,y=512+(o.n+48)*R;
+    const x=512+o.l*R,y=512+o.n*R;
     for(let i=0;i<11;i++){
      const r=(i+1)*R*.13;
      c.globalAlpha=.18-i*.014;
@@ -147,21 +147,28 @@ function makeRoad(){
  wet={mudField:{value:soilMap},aoMap:{value:bakeOcclusion()},mirror:{value:reflection.texture},stoneMap:{value:tex('Asphalt010')},dirt:{value:tex('Ground048')},noiseMap:{value:tex('Concrete032')},N:{value:tex('roadN',false)},time:{value:0},matrix:{value:new T.Matrix4()},useMirror:{value:1},fogCol:{value:city.fog.color}};
  const mat=new T.ShaderMaterial({uniforms:wet,vertexShader:`
  varying vec3 world;varying vec4 ref; uniform mat4 matrix;uniform sampler2D mudField;
- void main(){vec4 p=modelMatrix*vec4(position,1.);vec4 ground=texture2D(mudField,vec2(p.x/80.+.5,p.z/288.+.6666667));p.y+=max(ground.r,ground.g)*.15;world=p.xyz;ref=matrix*p;gl_Position=projectionMatrix*viewMatrix*p;}`,
+ void main(){vec4 p=modelMatrix*vec4(position,1.);vec4 ground=texture2D(mudField,vec2(p.x/80.+.5,p.z/176.+.5));p.y+=max(ground.r,ground.g)*.15;world=p.xyz;ref=matrix*p;gl_Position=projectionMatrix*viewMatrix*p;}`,
  fragmentShader:`varying vec3 world;varying vec4 ref;uniform sampler2D mudField,aoMap,mirror,stoneMap,dirt,noiseMap,N;uniform float time,useMirror;uniform vec3 fogCol;
  void main(){
  vec2 uv=world.xz;vec2 a=uv*.24;
- // Real open manhole cutouts at every vent shaft (x = -18.5, 2.5, 23.5; z = multiples of 40)
- if(uv.y<42.&&uv.y>-165.&&min(min(abs(uv.x+18.5),abs(uv.x-2.5)),abs(uv.x-23.5))<.56&&abs(mod(uv.y+20.,40.)-20.)<.56)discard;
+ // Real open manhole cutouts at every vent shaft (x = -18.5, 2.5, 23.5; z = -40, 0, +40)
+ if(uv.y<42.&&uv.y>-42.&&min(min(abs(uv.x+18.5),abs(uv.x-2.5)),abs(uv.x-23.5))<.56&&abs(mod(uv.y+20.,40.)-20.)<.56)discard;
+ // v0.25: Open collapsed asphalt sinkholes into the sewer (Проспект Мира + Заводская)
+ vec2 br1=uv-vec2(2.5,-12.0);
+ float bj1=sin(atan(br1.y,br1.x)*5.0)*0.16+cos(atan(br1.y,br1.x)*3.0)*0.11;
+ if(abs(br1.x)<1.82+bj1&&abs(br1.y)<3.65+bj1)discard;
+ vec2 br2=uv-vec2(-18.5,18.0);
+ float bj2=sin(atan(br2.y,br2.x)*5.0+1.1)*0.16+cos(atan(br2.y,br2.x)*3.0)*0.11;
+ if(abs(br2.x)<1.82+bj2&&abs(br2.y)<3.65+bj2)discard;
  float dist=length(world-cameraPosition);
  float g=texture2D(noiseMap,uv*.093).r;
  float n=texture2D(noiseMap,uv*.4).r;
  float edge=abs(mod(uv.x+10.5,21.)-10.5);
- vec2 mUV=vec2(uv.x/80.+.5,uv.y/288.+.6666667);
+ vec2 mUV=vec2(uv.x/80.+.5,uv.y/176.+.5);
  vec4 state=texture2D(mudField,mUV);
  float mud=clamp(.77*state.a+.29*smoothstep(.068,.161,g+n*.21+smoothstep(2.5,5.,edge)*.072),0.,1.);
  float trail=state.b;
- vec2 du=vec2(.00097656,0.),dv=vec2(0.,.000651);
+ vec2 du=vec2(.00097656,0.),dv=vec2(0.,.0007102);
  float east=texture2D(mudField,mUV+du).r-texture2D(mudField,mUV-du).r;
  float north=texture2D(mudField,mUV+dv).r-texture2D(mudField,mUV-dv).r;
  vec3 groundN=normalize(vec3(-1.2*east,1.,-1.2*north));
@@ -192,7 +199,7 @@ function makeRoad(){
  col+=vec3(.033,.024,.018)*tread;
  col+=vec3(pow(max(0.,rip.y*1.6),4.))*.45;
  col+=vec3(.092,.121,.15)*ring*water*(1.-smoothstep(1.,8.,dist));
- float ao=texture2D(aoMap,vec2(uv.x/288.+.5,(uv.y+48.)/288.+.5)).r;
+ float ao=texture2D(aoMap,vec2(uv.x/176.+.5,uv.y/176.+.5)).r;
  col*=mix(.09,1.,ao);
  vec2 marks=abs(mod(uv+vec2(10.5,2.),vec2(21.,4.))-vec2(10.5,2.));
  float paint=(1.-smoothstep(.053,.069,marks.x))*(1.-smoothstep(.8,1.,marks.y))*smoothstep(.065,.113,n+g*.3);
@@ -278,8 +285,8 @@ function setupWorld(){
    if(s===city)viewSun=l;
  }
  tunnelLight=new T.HemisphereLight(0x8aa4b2,0x3c4347,1.35);tunnelLight.visible=false;city.add(tunnelLight);
- makeSky();makeRoad();makeRain();buildTunnels();
- if(typeof buildMissionWorld==='function')buildMissionWorld(currentMission);else buildDistrict();
+ makeSky();makeRoad();makeRain();
+ if(typeof buildMissionWorld==='function')buildMissionWorld(currentMission);else{buildDistrict();buildTunnels();}
  player=person(true);city.add(player.root);hand=firstGun();stage.add(hand);resize();
 }
 addEventListener('resize',resize);

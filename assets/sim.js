@@ -126,11 +126,10 @@ function startSim(save){
   if(typeof spawnMountainKingEnemies==='function')spawnMountainKingEnemies();
  }else{
   for(let n of nests)spawn(n.kind,n.x,n.z,n.y,{bearing:n.bearing??PI,yaw:n.bearing??PI});
-  // v0.20: Scaled-up patrol force across Sector 1, central passage, and expanded Sector 2 (28 patrol soldiers + 24 MG/sniper nests!)
+  // v0.25: Patrol force across trimmed City + fortified North L-alley base
   for(let [x,z] of [
    [.2,14],[-21,16],[-21,-6],[-13,-10],[22,12],[22,-4],[10,10],[-12,30],[.2,-26],[12,-31],[-21,-32],[21,-30],
-   [0,-52],[-1.5,-62],[1.5,-72],[-21,-68],[21,-70],[-12,-84],[12,-88],[-21,-98],[21,-104],
-   [0,-112],[-10,-124],[12,-128],[-21,-138],[21,-144],[0,-156],[-12,-168]
+   [-12,-36],[10,-20],[0,-49],[0,-61],[11,-64],[21,-64]
   ])spawn('soldier',x,z,0)
  }
  // Saves from 0.3 have no loading stage. Keep the chamber empty if the old
@@ -179,8 +178,8 @@ function spawn(kind,x,z,y,state){
 }
 function collides(x,z,y,h,r=.28,floor=0){
  if(typeof isMountainKing==='function'&&isMountainKing()){if(abs(x)>56||z>72||z<-72)return true;}
- else if(floor===1){if(abs(x)>25.5||z>42.0||z<-176.0)return true;}
- else{if(abs(x)>36.8||z>84.0||z<-187.8)return true;}
+ else if(floor===1){if(abs(x)>25.5||z>42.0||z<-42.0)return true;}
+ else{if(abs(x)>36.8||z>84.0||z<-84.0)return true;}
  for(let b of solids[floor]){
   // v0.23 hotfix: cheap bounds rejection first; ramp() scans every stair, so only run it for solids that overlap.
   if(b.top<=y+.04||b.base>=y+h||x+r<=b.l||x-r>=b.r||z+r<=b.n||z-r>=b.s)continue;
@@ -230,17 +229,17 @@ function trace(A,B,floor=0){
     if(ry<terrainY(rx,rz)-0.08){s=u;break;}
    }
   }
- }else if(B.y<0)s=min(s,-A.y/dy);
+ }else if(B.y<0&&!(typeof breachRampY==='function'&&(breachRampY(A.x,A.z,.35)||breachRampY(B.x,B.z,.35))))s=min(s,-A.y/dy);
  return s
 }
-const gw=39,gh=125,grid=new Uint8Array(gw*gh),queue=new Int32Array(gw*gh),paths=new Int32Array(gw*gh);
+const gw=39,gh=86,grid=new Uint8Array(gw*gh),queue=new Int32Array(gw*gh),paths=new Int32Array(gw*gh);
 function index(x,z){
  if(typeof isMountainKing==='function'&&isMountainKing())return clamp(Math.round((x+56)/3),0,gw-1)+clamp(Math.round((z+72)/3),0,48)*gw;
- return clamp(Math.round((x+38)/2),0,gw-1)+clamp(Math.round((z+188)/2),0,gh-1)*gw
+ return clamp(Math.round((x+38)/2),0,gw-1)+clamp(Math.round((z+86)/2),0,gh-1)*gw
 }
 function point(i){
  if(typeof isMountainKing==='function'&&isMountainKing())return {x:(i%gw)*3-56,z:Math.floor(i/gw)*3-72};
- return {x:(i%gw)*2-38,z:Math.floor(i/gw)*2-188}
+ return {x:(i%gw)*2-38,z:Math.floor(i/gw)*2-86}
 }
 function createGrid(){
  const mk=typeof isMountainKing==='function'&&isMountainKing();
@@ -910,7 +909,8 @@ function tickPlayer(){
  if(p.dodge>0){dx=p.dodgeDir*.75;dz=-.52;speed=4.2}
  if(p.vault>0)dz=1;
  let x=(dx*cos(p.yaw)+dz*sin(p.yaw))*speed*dt,z=(dx*sin(p.yaw)-dz*cos(p.yaw))*speed*dt;
- const _gY=p.under?0:(typeof terrainY==='function'?terrainY(p.x,p.z):0);
+ const _br=typeof breachRampY==='function'?breachRampY(p.x,p.z,.08):null;
+ const _gY=_br?(p.under?(_br.worldY-SEWER_Y):_br.worldY):(p.under?0:(typeof terrainY==='function'?terrainY(p.x,p.z):0));
  const _efY=p.under?-1:(typeof edgeFloorAt==='function'?edgeFloorAt(p.x,p.z,p.y):-1);
   if(p.v||(p.y>_gY+0.02&&ramp(p.x,p.z,.03)<0&&abs(p.y-slabTop)>.005&&(_efY<0||abs(p.y-_efY)>.12))){
   p.v-=10.5*dt;let Y=max(_gY,p.y+p.v*dt);
@@ -918,6 +918,10 @@ function tickPlayer(){
   if(hit&&p.v<0&&hit.top<=p.y+.15){Y=hit.top;p.v=0}
   if(Y<=_gY+0.001){Y=_gY;p.v=0}p.y=Y
  }else if(!p.under&&p.y<_gY){p.y=_gY;p.v=0}
+ if(_br){
+  if(!p.under&&p.y<SEWER_Y*0.5){p.under=1;p.y-=SEWER_Y;}
+  else if(p.under&&p.y>-SEWER_Y*0.5){p.under=0;p.y+=SEWER_Y;}
+ }
  // Stop and start under finite acceleration. Keep the dodge and vault impulses.
  if(!p.vault&&!p.dodge&&!p.v&&dt>0){
   let X=x/dt,Z=z/dt,dx=X-(p.vx||0),dz=Z-(p.vz||0);
