@@ -334,6 +334,7 @@ function finishStory(){
  if(p.finished||!p.beacons.every(Boolean))return;
  p.finished={time:p.time,falls:p.comeback,escapes:p.breakouts||0,kills:p.kills};
  clearTouch();playing=false;controlMode='end';$('hud').hidden=true;$('ending').hidden=false;$('ending').style.pointerEvents='none';setTimeout(()=>$('ending').style.pointerEvents='auto',650);
+ const _endEl=$('ending');if(_endEl){const _tg=_endEl.querySelector('.tagline'),_h2=_endEl.querySelector('h2'),_ep=_endEl.querySelector('p');if(_tg)_tg.innerHTML='<span class="mark"><i></i><i></i><i></i></span> СЕВЕРНЫЙ РАЙОН &nbsp; / &nbsp; 07';if(_h2)_h2.innerHTML='ПОСЛЕДНИЙ<br>СИГНАЛ';if(_ep)_ep.textContent='Три огня зажглись над кварталом. На той стороне реки ответили. Итан вывел первый конвой через южные ворота. К рассвету из подвалов успели забрать остальных.';$('roam').innerHTML='ВЕРНУТЬСЯ В ГОРОД <i data-i="arrow">'+icon('arrow')+'</i>';}
  $('endingStats').textContent=Math.floor(p.time/60)+' МИН В ГОРОДЕ    /    ПАДЕНИЙ '+p.comeback+'    /    ПОБЕГОВ '+(p.breakouts||0)+'    /    ВСЕ МИССИИ ВЫПОЛНЕНЫ';
  sound('sky',.32,null,.67);fx(970,.35,.17,true);fx(1300,.51,.14,true,.32);
  if(evacuation)evacuation.visible=false;
@@ -341,7 +342,7 @@ function finishStory(){
  if(typeof needFreshReset!=='undefined')needFreshReset=true;
  if(typeof saveData!=='undefined')saveData=null;
  if(typeof saved!=='undefined')saved=false;
- try{localStorage.removeItem(slot)}catch(e){}
+ if(typeof clearMissionSave==='function')clearMissionSave(currentMission);else try{localStorage.removeItem(slot)}catch(e){}
  if(window._endingAutoTimer)clearTimeout(window._endingAutoTimer);
  window._endingAutoTimer=setTimeout(()=>{
   if(typeof returnToMenuNewGame==='function')returnToMenuNewGame();

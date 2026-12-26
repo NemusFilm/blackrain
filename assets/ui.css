@@ -273,3 +273,25 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 #hud #regrow{top:144px!important;left:16px!important;min-height:36px!important;padding:0 14px!important}
 
 #rpMenu{position:fixed;top:52px;right:12px;z-index:40;display:flex;flex-wrap:wrap;gap:5px;max-width:250px;padding:7px;background:rgba(10,14,20,0.9);border:1px solid rgba(180,210,235,0.28);border-radius:8px;backdrop-filter:blur(6px)}#rpMenu[hidden]{display:none}#rpMenu button{padding:5px 8px;font:600 11px/1.2 sans-serif;color:#dbe7f2;background:rgba(28,38,52,0.88);border:1px solid rgba(170,200,225,0.25);border-radius:5px;cursor:pointer}
+
+/* v0.24 Mission Selection & Objective HUD */
+#missionSelect{display:flex;gap:2.2rem;margin:-3.2rem 0 3.2rem;max-width:74rem}
+.missionCard{flex:1;min-width:26rem;padding:2rem 2.4rem;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:.7rem;background:rgba(8,22,35,.78);border:1.5px solid var(--edge);border-radius:.8rem;color:#d6e4ec;transition:border-color .15s,background .15s}
+.missionCard.active{border-color:var(--gold);background:rgba(24,38,48,.92);box-shadow:0 0 2.5rem rgba(255,173,99,.18)}
+.missionCard .mcTop{width:100%;display:flex;justify-content:space-between;align-items:center;font:2.1rem os;letter-spacing:.12em}
+.missionCard .mcNum{color:var(--gold)}
+.missionCard .mcBadge{font:1.75rem os;padding:.25rem .9rem;border-radius:.4rem;background:rgba(255,255,255,.1);color:#b7cbd4}
+.missionCard .mcBadge.saved{background:rgba(117,245,210,.2);color:#8ef7d8;border:1px solid rgba(117,245,210,.45)}
+.missionCard .mcName{font:3.4rem os;letter-spacing:.06em;color:#fff}
+.missionCard .mcSub{font:1.85rem Arial,sans-serif;color:#9eb6c2;letter-spacing:.04em}
+#missionObj{top:11.5%;left:2.4%;transform:none;padding:.75rem 1.9rem;background:rgba(8,22,32,.82);border:1px solid rgba(255,173,99,.55);border-radius:.7rem;font:2.3rem os;letter-spacing:.09em;color:var(--gold);pointer-events:none;white-space:nowrap}
+#missionObj.rally{border-color:rgba(85,255,159,.75);color:#75ffae;background:rgba(8,36,24,.85)}
+.pauseMissions{display:grid;grid-template-columns:repeat(auto-fit,minmax(34rem,1fr));gap:2.6rem;width:100%}
+.pmCard{padding:2.6rem;background:rgba(10,25,37,.88);border:1.5px solid var(--edge);border-radius:1rem;display:flex;flex-direction:column;gap:1.4rem}
+.pmCard.active{border-color:var(--gold)}
+.pmHead{display:flex;justify-content:space-between;align-items:center;gap:1.5rem}
+.pmTitle{font:3.8rem os;color:#fff;letter-spacing:.06em}
+.pmDesc{font:2.3rem/1.4 Arial,sans-serif;color:#c2d4de}
+.pmActions{display:flex;gap:1.6rem;flex-wrap:wrap;margin-top:.8rem}
+.pmActions button{min-height:7.5rem;padding:0 2.6rem;font:2.6rem os;border:1px solid var(--edge);border-radius:.6rem}
+.pmActions button.primary{background:var(--gold);color:#0c1720;border:0;min-width:auto}

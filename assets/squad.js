@@ -299,7 +299,7 @@ function patrol(a,gunner,sn,mg,d){
  if(a.pause>0){a.pause-=dt;a.yaw+=.51*cos(now*1.61+a.x)*dt;a.reload=(1+sin(now*2+a.z))*.34;return}
  a.reload=0;
  if(!a.path.length){
-  const r=pick(rooms),q=rand()<.42?{x:r.x,z:r.z}:{x:pick(streets)+ran(-2,2),z:ran(-40,40)};
+  const q=(rooms&&rooms.length&&!(typeof isMountainKing==='function'&&isMountainKing()))?(rand()<.42?{x:pick(rooms).x,z:pick(rooms).z}:{x:pick(streets)+ran(-2,2),z:ran(-40,40)}):{x:clamp((a.lastX??a.x)+ran(-9,9),-48,48),z:clamp((a.lastZ??a.z)+ran(-9,9),-50,52)};
   a.path=route(a,q);a.pause=ran(1.5,6.1);a.wait=0
  }
  march(a,.92,true)

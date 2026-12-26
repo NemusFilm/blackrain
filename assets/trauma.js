@@ -100,7 +100,7 @@ function shockWave(origin){
   c.velocity.copy(delta(q,origin)).normalize().multiplyScalar(8-d);c.velocity.y+=3.3;
   c.spin.set(7,-11,6);c.age=0
  }
- for(const a of [p,...enemy]){
+ for(const a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])]){
   if(a.under)continue;
   if(a.captive){if(dist(a,origin)>8.7)continue;escapePrison()}
   const f=liveRig(a),before=!!f.rag;

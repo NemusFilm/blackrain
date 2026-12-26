@@ -116,14 +116,14 @@ function room(x,z,id){
  box('dry',X,.22,Z,1,.37,1.94,0x4a5045);box('grit',X,.44,Z,.91,.12,1.87,0xa69e8d);
  box('wall',X,.55,Z-.59,.72,.14,.5,0xd1bea2);
  pole('rust',X+.83,.43,Z,.25,.82,0x373632);
- lantern(city,X+.83,1.03,Z,0xff9844,3);
+ lantern(window._distParent||city,X+.83,1.03,Z,0xff9844,3);
  box('rust',X+.83,1.86,Z-.15,.09,2.16,.11,0x473633);
  sign(city,X,1.85,Z-1.01,'УКРЫТИЕ',0,1.45,.32);
  apartments(x,z,id);
  if([0,3,4,7].includes(id))cache(x-2,z+2.4,id)
 }
 function cache(x,z,id){
- let b=addPlace('loot',x,z,id);b.obj=group(city,x,.29,z);
+ let b=addPlace('loot',x,z,id);b.obj=group(window._distParent||city,x,.29,z);
  let m=new T.Mesh(unit,new T.MeshPhongMaterial({color:0x897a4d,map:tex('Metal039')}));
  m.scale.set(.66,.49,.52);b.obj.add(m);
  for(let i of [-.2,.2]){m=new T.Mesh(unit,new T.MeshBasicMaterial({color:0xdeb96b}));m.scale.set(.064,.51,.54);m.position.x=i;b.obj.add(m)}
@@ -134,8 +134,8 @@ function beacon(x,z,id){
  pole('rust',x,1.32,z,.062,2.6,0x4f565b);box('rust',x,.74,z,.64,.9,.49,0x686b62);
  for(let a of [-1,1])line(V(x,.9,z),V(x+.66*a,.03,z+.44*a),.061,0x353839);
  for(let k=0;k<3;k++)box('dry',x,1.92+k*.2,z,.7-k*.14,.041,.053,0x302d2c);
- b.lamp=lantern(city,x,2.6,z,0xff9139,4);b.lamp.userData.glint=true;
- b.core=new T.Mesh(new T.SphereGeometry(.122,10,8),new T.MeshBasicMaterial({color:0xffaa54}));b.core.position.set(x,2.6,z);city.add(b.core);
+ const _bp=window._distParent||city;b.lamp=lantern(_bp,x,2.6,z,0xff9139,4);b.lamp.userData.glint=true;
+ b.core=new T.Mesh(new T.SphereGeometry(.122,10,8),new T.MeshBasicMaterial({color:0xffaa54}));b.core.position.set(x,2.6,z);_bp.add(b.core);
  sign(city,x,1.32,z+.17,'0'+(id+1),0,.54,.35);
 }
 function nest(x,z,sniper=false){
@@ -184,7 +184,7 @@ function wreck(x,z,angle=0){
   box('grit',x+.38*i,1,z-.47,.65,.59,.2,0x302929,-.1);
  }
  solid(x,z,2.1,4.6,1.42,0,'vault',0,'metal');scatter(x,z,3.4,24,.6);
- decal(city,x,.032,z,4.6,7.8);if(rand()<.64)bonfire(x+.55,z+1.5,1)
+ decal(window._distParent||city,x,.032,z,4.6,7.8);if(rand()<.64)bonfire(x+.55,z+1.5,1)
 }
 function bonfire(x,z,y){
  const prev=seed;source(x,y||.83,z,y?'car':'drum');seed=prev;
@@ -200,7 +200,7 @@ function barricade(x,z,w,h=1.12){
  }
  scenery('ruin',unit,x,h*.53,z,w*.995,h*.91,.69,0xb1b5bb,0,0,0,[3,.47,.02,.45,.145]);
  for(let i=-w*.4;i<=w*.4;i+=.65)box('dry',x+i,h*.67,z+.354,.25,.38,.02,0x342f29,0,0,-.36);
- scatter(x,z,2.4,14,.57);decal(city,x,.028,z,w*1.8,2.7)
+ scatter(x,z,2.4,14,.57);decal(window._distParent||city,x,.028,z,w*1.8,2.7)
 }
 
 function addFurniture(X,Z,y,rot){
@@ -409,7 +409,8 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
   scenery('grit',ball,nx+ox+(sideDir==='S'||sideDir==='N'?j*.5:0),ny+.13+i*.2,nz+oz+(alongZ?j*.5:0),.24,.13,.34,0x8a8065,0,.04,.06);
  }
 }
-function buildDistrict(){
+function buildDistrict(parent){
+ const _wr=parent||window.worldRoot||city;window._distParent=_wr;
  let _erId=0;
  // === SECTOR 1: 4 rows x 2 columns (z = -30, -10, 10, 30) ===
  for(let s of [-1,1]){
@@ -589,7 +590,7 @@ function buildDistrict(){
  bonfire(-2.5,-74,0);bonfire(18.5,-132,0);
  for(let i=0;i<50;i++)scatter(ran(-25,25),ran(-46,41),1.65,12,.38);
  for(let i=0;i<80;i++)scatter(ran(-25,25),ran(-178,-50),1.65,12,.38);
- bake(city);
+ bake(_wr);
 }
 function buildTunnels(){
  // Extended unified sewer running continuously under BOTH Sector 1 & Sector 2 (z = +44 down to -178)

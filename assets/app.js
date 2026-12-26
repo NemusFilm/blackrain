@@ -22,20 +22,24 @@ const slot='blackrain01';
 let saveData=null,loading=false,prev=0,frame=0,controlMode='menu',saved=true;
 try{
  Object.assign(prefs,JSON.parse(localStorage.prefs||'{}'));
- saveData=JSON.parse(localStorage.getItem(slot));
- if(saveData?.p?.finished){saveData=null;localStorage.removeItem(slot);}
+ saveData=typeof readMissionSave==='function'?readMissionSave(currentMission):JSON.parse(localStorage.getItem(slot));
+ if(saveData?.p?.finished){saveData=null;if(typeof clearMissionSave==='function')clearMissionSave(currentMission);else localStorage.removeItem(slot);}
 }catch(e){}
-if(saveData)$('play').firstChild.textContent='ПРОДОЛЖИТЬ';
+if(typeof renderTitleMissionSelector==='function')renderTitleMissionSelector();
+else if(saveData)$('play').firstChild.textContent='ПРОДОЛЖИТЬ';
 function saveGame(){
  if(!p)return;
+ const mId=(typeof activeWorldId!=='undefined'&&activeWorldId)||p.mission||(typeof currentMission!=='undefined'?currentMission:'city');
+ const key=typeof missionSlot==='function'?missionSlot(mId):slot;
  if((typeof needFreshReset!=='undefined'&&needFreshReset)||p.finished){
-  try{localStorage.removeItem(slot)}catch(e){}
-  saveData=null;saved=false;saved=false;return;
+  if(typeof clearMissionSave==='function')clearMissionSave(mId);else try{localStorage.removeItem(key)}catch(e){}
+  saveData=null;saved=false;return;
  }
  try{
   const payload={
+   mission:mId,
    p,
-   mud:saveMud(),
+   mud:mId==='city'?saveMud():null,
    pose:savePose(player),
    bodies:enemy.map(a=>savePose(a.model)),
    tracks:steps.slice(-400),
@@ -45,12 +49,11 @@ function saveGame(){
    bloodPuddles:typeof saveBloodState==='function'?saveBloodState():[],
    impacts:typeof saveImpactsState==='function'?saveImpactsState():null
   };
-  localStorage.setItem(slot,JSON.stringify(payload));saved=true
+  localStorage.setItem(key,JSON.stringify(payload));saved=true
  }catch(e){
   try{
-   // Compact fallback if storage quota is tight
-   localStorage.setItem(slot,JSON.stringify({
-    p,pose:savePose(player),bodies:enemy.map(a=>savePose(a.model)),
+   localStorage.setItem(key,JSON.stringify({
+    mission:mId,p,pose:savePose(player),bodies:enemy.map(a=>savePose(a.model)),
     tracks:steps.slice(-200),enemies:enemy.map(({model,...a})=>a),
     clones:typeof saveClonesState==='function'?saveClonesState():[],
     bloodPuddles:typeof saveBloodState==='function'?saveBloodState():[],
@@ -123,7 +126,7 @@ function cameraTick(){
   E.y-=.162*behind;E_local.y-=.162*behind;
   E.lerp(player.head.getWorldPosition(V()).add(V(0,-.038,0)),zooming);
   let q=E.clone().add(V(.49*behind*(1-zooming),-.037*behind,2.16-1.42*zooming).applyQuaternion(camera.quaternion));
-  q.y=max(_wOff+.215,q.y);
+  q.y=max(_wOff+(typeof terrainY==='function'?terrainY(q.x,q.z):0)+.215,q.y);
   const qL=q.clone();qL.y-=_wOff;
   let u=trace(E_local,qL,p.under);
   camera.position.copy(E).lerp(q,u<1?max(0,u-.068):1);
@@ -197,18 +200,24 @@ function cameraTick(){
   }
  }
 }
-const _bgCity=new T.Color(0x8298ab),_bgSewer=new T.Color(0x0b1820),_fogCity=new T.Color(0x859bad),_fogSewer=new T.Color(0x101e25);
+const _bgCity=new T.Color(0x8298ab),_bgSewer=new T.Color(0x0b1820),_fogCity=new T.Color(0x859bad),_fogSewer=new T.Color(0x101e25),_bgMK=new T.Color(0x7c8e8a),_fogMK=new T.Color(0x7e8e8a);
 function draw(){
  updateCoat();cameraTick();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
- // Unified seamless city + underground sewer scene rendering!
  scene=city;
- const depthBlend=clamp((-camera.position.y+0.15)/1.85,0,1);
- const nearVent=!p.under&&vents.some(v=>hypot(v.x-p.x,v.z-p.z)<14);
- cellar.visible=depthBlend>0.01||!!p.under||!!p.climb||nearVent;
+ const isMK=typeof isMountainKing==='function'&&isMountainKing();
+ const depthBlend=isMK?0:clamp((-camera.position.y+0.15)/1.85,0,1);
+ const nearVent=!isMK&&!p.under&&vents.some(v=>hypot(v.x-p.x,v.z-p.z)<14);
+ cellar.visible=!isMK&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
  if(depthBlend<0.85)animateWeather();
- city.background.copy(_bgCity).lerp(_bgSewer,depthBlend);
- city.fog.color.copy(_fogCity).lerp(_fogSewer,depthBlend);
- city.fog.density=mix(.0302,.088,depthBlend);
+ if(isMK){
+  city.background.copy(_bgMK);
+  city.fog.color.copy(_fogMK);
+  city.fog.density=.0155;
+ }else{
+  city.background.copy(_bgCity).lerp(_bgSewer,depthBlend);
+  city.fog.color.copy(_fogCity).lerp(_fogSewer,depthBlend);
+  city.fog.density=mix(.0302,.088,depthBlend);
+ }
  if(streetLight)streetLight.intensity=mix(1.75,.35,depthBlend);
  if(viewSun)viewSun.intensity=mix(2+lightning*3,.18,depthBlend);
  if(tunnelLight){tunnelLight.visible=depthBlend>0.04;tunnelLight.intensity=1.45*depthBlend;}
@@ -224,7 +233,8 @@ function ui(){
  $('hud').classList.toggle('afraid',p.flee>0);
 
  const text=(k,v)=>{if($(k).textContent!==String(v))$(k).textContent=v};
- text('danger','');text('note','');text('sub','');
+ text('danger',(typeof isMountainKing==='function'&&isMountainKing()&&typeof mkArtillery!=='undefined'&&mkArtillery.warn>0)?'АРТОБСТРЕЛ!':'');text('note','');text('sub','');
+ if($('missionObj')&&!(typeof isMountainKing==='function'&&isMountainKing()))$('missionObj').hidden=true;
  $('aim').classList.toggle('on',p.aim);
  $('hud').classList.toggle('quiet',!!p.out||(!p.striding&&p.time>awakeHud&&!p.aim));
  $('hurt').style.opacity=clamp(p.alert*1.8+(1-p.hp/(p.maxHp||250))*.38);
@@ -244,7 +254,7 @@ function ui(){
  $('bandageBtn').classList.toggle('empty',!p.bandage);
  text('bandageBtn',p.bandage?'ПЕРЕВЯЗАТЬ · БИНТ ('+p.bandage+')':'НУЖЕН БИНТ (0)');
  let a=nearby();
- text('use',a?{gun:'ПОДНЯТЬ ВИНТОВКУ',evac:'ЭВАКУИРОВАТЬСЯ',home:a.id===p.home?'СОГРЕТЬСЯ':'ОБОСНОВАТЬСЯ',beacon:'ВКЛЮЧИТЬ МАЯК',shaft:'В КОЛЛЕКТОР',ladder:'НА УЛИЦУ',loot:'ВЗЯТЬ ПРИПАСЫ',drop:'ВЗЯТЬ БИНТ'}[a.kind]:'');
+ text('use',a?{gun:'ПОДНЯТЬ ВИНТОВКУ',evac:'ЭВАКУИРОВАТЬСЯ',rally:'ТОЧКА СБОРА',home:a.id===p.home?'СОГРЕТЬСЯ':'ОБОСНОВАТЬСЯ',beacon:'ВКЛЮЧИТЬ МАЯК',shaft:'В КОЛЛЕКТОР',ladder:'НА УЛИЦУ',loot:'ВЗЯТЬ ПРИПАСЫ',drop:'ВЗЯТЬ БИНТ'}[a.kind]:'');
  $('blackout').hidden=!readyToRise()&&!p.captive;
  $('riseActions').hidden=!!p.captive;$('breakFree').hidden=p.captive?.phase!=='bound';
  if(p.captive){
@@ -292,6 +302,36 @@ function resume(){
  requestAnimationFrame(loop)
 }
 let needFreshReset=false;
+function resetWorldEntitiesOnly(){
+ for(let i=enemy.length-1;i>=0;i--){if(enemy[i].model?.root)enemy[i].model.root.removeFromParent();if(enemy[i].model?._glintMesh)enemy[i].model._glintMesh.removeFromParent()}
+ enemy.length=0;
+ if(typeof clearClones==='function')clearClones();
+ if(typeof clearPersistentImpacts==='function')clearPersistentImpacts();
+ if(typeof clearBloodState==='function')clearBloodState();
+ for(let i=marks.length-1;i>=0;i--){if(marks[i].spot)marks[i].spot.removeFromParent()}
+ marks.length=0;
+ steps.length=0;
+ if(typeof looseCases!=='undefined'){for(let i=looseCases.length-1;i>=0;i--)if(looseCases[i].model)looseCases[i].model.removeFromParent();looseCases.length=0}
+ if(typeof looseParts!=='undefined'){for(let i=looseParts.length-1;i>=0;i--)if(typeof removePart==='function')removePart(looseParts[i]);looseParts.length=0}
+ if(typeof effects!=='undefined'){for(let i=effects.length-1;i>=0;i--)if(effects[i].mesh)effects[i].mesh.removeFromParent();effects.length=0}
+ if(typeof ord!=='undefined'){for(let i=ord.length-1;i>=0;i--)if(ord[i].mesh)ord[i].mesh.removeFromParent();ord.length=0}
+ if(typeof bombs!=='undefined'){for(let i=bombs.length-1;i>=0;i--)if(bombs[i].mesh)bombs[i].mesh.removeFromParent();bombs.length=0}
+ if(typeof hazards!=='undefined'){for(let i=hazards.length-1;i>=0;i--)if(hazards[i].m)hazards[i].m.removeFromParent();hazards.length=0}
+ if(typeof evacuation!=='undefined'&&evacuation)evacuation.visible=false;
+ if(typeof groundGun!=='undefined'&&groundGun){groundGun.removeFromParent();groundGun=null}
+ if(typeof player!=='undefined'&&player){
+  if(typeof clearRag==='function')clearRag(player);
+  if(typeof applyLoss==='function')applyLoss(player,0);
+  if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}
+  if(player.headWounds){for(let w of player.headWounds)if(w.mesh)w.mesh.visible=false}
+  if(player.bodyWounds){for(let w of player.bodyWounds)if(w.mesh)w.mesh.visible=false}
+  if(player.fluidOverlays){if(player.fluidOverlays.uMesh)player.fluidOverlays.uMesh.visible=false;if(player.fluidOverlays.dMesh)player.fluidOverlays.dMesh.visible=false;player.fluidOverlays.uDeg=0;player.fluidOverlays.dDeg=0}
+  player.covered=null;
+ }
+ if(typeof cleanMud==='function')cleanMud();
+ if(typeof resetMountainKingRuntime==='function')resetMountainKingRuntime();
+}
+window.resetWorldEntitiesOnly=resetWorldEntitiesOnly;
 function resetWorldForNewGame(){
  // Remove all enemies
  for(let i=enemy.length-1;i>=0;i--){if(enemy[i].model?.root)enemy[i].model.root.removeFromParent()}
@@ -322,7 +362,7 @@ function resetWorldForNewGame(){
   player.covered=null;
  }
  if(typeof cleanMud==='function')cleanMud();
- try{localStorage.removeItem(slot)}catch(e){}
+ if(typeof clearMissionSave==='function')clearMissionSave(currentMission);else try{localStorage.removeItem(slot)}catch(e){}
  saveData=null;needFreshReset=false;
 }
 window.resetWorldForNewGame=resetWorldForNewGame;
@@ -330,24 +370,29 @@ function returnToMenuNewGame(){
  if(window._endingAutoTimer){clearTimeout(window._endingAutoTimer);window._endingAutoTimer=null}
  $('ending').hidden=true;
  playing=false;started=false;needFreshReset=true;
- try{localStorage.removeItem(slot)}catch(e){}
+ if(typeof clearMissionSave==='function')clearMissionSave(currentMission);else try{localStorage.removeItem(slot)}catch(e){}
  saveData=null;
  if(audio)audio.suspend();
  menu();
  $('load').textContent='';
- $('play').firstChild.textContent='ВОЙТИ В ГОРОД';
+ if(typeof renderTitleMissionSelector==='function')renderTitleMissionSelector();
 }
 window.returnToMenuNewGame=returnToMenuNewGame;
 function play(){
  if(loading)return;
  soundStart();
- if(started){resume();return}
- if(loaded&&needFreshReset){
-  resetWorldForNewGame();
-  startSim(null);restoreTracks(null);draw();ui();resume();voice(0);
-  return;
+ if(started){
+  if(typeof activeWorldId!=='undefined'&&activeWorldId!==currentMission){
+   switchMissionInGame(currentMission,false);return;
+  }
+  resume();return
  }
- loading=true;$('load').textContent='ЗАГРУЗКА КВАРТАЛА…';
+ if(loaded){
+  if(needFreshReset){needFreshReset=false;switchMissionInGame(currentMission,true);return;}
+  switchMissionInGame(currentMission,false);return;
+ }
+ saveData=typeof readMissionSave==='function'?readMissionSave(currentMission):saveData;
+ loading=true;$('load').textContent=currentMission==='mountain_king'?'ЗАГРУЗКА ВЫСОТЫ 142…':'ЗАГРУЗКА КВАРТАЛА…';
  setTimeout(()=>{
   try{setupWorld();if(typeof prewarmCloneMaterials==='function')prewarmCloneMaterials();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);
    // Pre-warm shaders for imprints, puddle splashes/rings, and persistent impact pools so first step/shot has zero stall
@@ -437,7 +482,9 @@ window.addEventListener('blur',clearTouch);
 document.oncontextmenu=e=>e.preventDefault();
 
 function mapDraw(){
- let map=$('chart'),c=map.getContext('2d');
+ let map=$('chart');
+ if(typeof isMountainKing==='function'&&isMountainKing()&&typeof drawMountainKingMap==='function'){drawMountainKingMap(map);return;}
+ let c=map.getContext('2d');
  // Horizontal landscape projection: left->right = -z (L-Alley at LEFT +60 -> Sector 2 far end at RIGHT -190), top->bottom = x (-42..+42)
  const W=map.width,H=map.height;
  const sX=(W-32)/254,sY=(H-24)/84,sc=min(sX,sY);
@@ -550,7 +597,35 @@ function panel(tab){
  <p><b>Лупа</b> поднимает винтовку к глазам. <b>Патрон</b> — выстрел. После выстрела нажмите <b>↻</b> один раз. Итан откроет затвор, вставит патрон и закроет затвор. Запас бесконечный.</p>
  <p><b>Кулак</b> — удар прикладом. Значок винтовки у стика переключает на кулаки. <b>«</b> — уклонение. Сразу после промаха бейте в ответ. Сзади можно провести захват. Повторный удар кулаком в связке сменяется ударом ногой. Переключение оружия по кругу даёт винтовку, кулаки и нож.</p>
  <p>Осмотрите повреждения в разделе «Итан» → «Анимации · 3D» → «Раны». Переключайте раны стрелками и вращайте модель пальцем.</p><p>Если оружие выпало, ищите на карте золотой круг. В плену удерживайте «Ослабить путы».</p><p>При кровотечении остановитесь и нажмите <b>«Прижать»</b> или используйте бинт во вкладке «Итан».</p></div>`;
- if(tab==='map'){
+ if(tab==='missions'&&typeof MISSIONS!=='undefined'){
+  c.innerHTML='<div class="pauseMissions">'+MISSIONS.map(m=>{
+   const active=m.id===currentMission;
+   const hasSave=hasMissionSave(m.id)||active;
+   return '<div class="pmCard'+(active?' active':'')+'">'+
+    '<div class="pmHead"><span class="pmTitle">'+m.num+' · '+m.name+'</span><span class="mcBadge'+(hasSave?' saved':'')+'">'+(active?'ТЕКУЩАЯ':hasSave?'СОХРАНЕНИЕ':'НОВАЯ')+'</span></div>'+
+    '<div class="pmDesc"><b>'+m.sub+'</b><br>'+m.desc+'</div>'+
+    '<div class="pmActions">'+
+     (active?'<button class="primary" data-sw="'+m.id+'">ПРОДОЛЖИТЬ</button>':'<button class="primary" data-sw="'+m.id+'">'+(hasSave?'ПЕРЕЙТИ (СОХР.)':'НАЧАТЬ МИССИЮ')+'</button>')+
+     '<button data-fresh="'+m.id+'">ЗАНОВО</button>'+
+    '</div></div>';
+  }).join('')+'</div>';
+  c.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{
+   const id=b.dataset.sw;
+   if(id===currentMission)resume();
+   else switchMissionInGame(id,false);
+  });
+  c.querySelectorAll('[data-fresh]').forEach(b=>b.onclick=()=>{
+   switchMissionInGame(b.dataset.fresh,true);
+  });
+ }
+ if(tab==='map'&&typeof isMountainKing==='function'&&isMountainKing()){
+  const kc=p.mk?.killedCmd||0, tc=p.mk?.totalCmd||4, unl=!!p.mk?.rallyUnlocked;
+  c.innerHTML=`<canvas id="chart" width="760" height="420"></canvas><div><h3>ВЫСОТА 142 &nbsp; / &nbsp; ЦАРЬ ГОРЫ</h3>
+  <p><b>${unl?'Точка сбора открыта!':'Уничтожьте всех командиров в ДОТе'} · ${kc} из ${tc}</b><br>${p.finished?'Миссия выполнена. Высота под контролем.':unl?'Следуйте к зелёному маркеру «С» на северо-восточном склоне за ДОТом.':'Поднимайтесь по склону через высокую траву под артобстрелом, штурмуйте ДОТ с пулемётными гнёздами и ликвидируйте командиров.'}</p>
+  <p><b>▲</b> &nbsp; Итан &nbsp; &nbsp; <b style="color:#ff4444">● К</b> &nbsp; Командиры &nbsp; &nbsp; <b style="color:#ff8a42">▲</b> &nbsp; Пулемёты &nbsp; &nbsp; <b style="color:#55ff9f">● С</b> &nbsp; Точка сбора</p>
+  <p class="faint">${Math.floor(p.time/60)} мин на высоте &nbsp; · &nbsp; Убито — ${p.kills} &nbsp; · &nbsp; Падений — ${p.comeback}<br>${saved?'Прогресс миссии сохранён отдельно.':'Сохранение сброшено.'}</p></div>`;
+  mapDraw();
+ }else if(tab==='map'){
   let n=p.beacons.filter(Boolean).length;
   c.innerHTML=`<canvas id="chart" width="760" height="420"></canvas><div><h3>СЕВЕРНЫЙ РАЙОН &nbsp; / &nbsp; 07</h3>
   <p><b>${n===3?'Связь восстановлена':'Включите аварийные маяки'} · ${n} из 3</b><br>${p.finished?'Эвакуация завершена. Город открыт для исследования.':n===3?'Ю · Южные ворота на проспекте Мира. Подойдите к зелёным огням и выберите «Эвакуироваться».':'Подойдите к антенне с оранжевым огнём. Третий маяк откроет путь к южным воротам.'}</p>
@@ -573,8 +648,11 @@ function panel(tab){
  }
 }
 function menu(){
+ if(p&&started)saveGame();
  $('title').hidden=false;$('hud').hidden=$('panel').hidden=true;controlMode='menu';
- if(started){$('load').textContent='';$('play').firstChild.textContent='ПРОДОЛЖИТЬ'}
+ $('load').textContent='';
+ if(typeof renderTitleMissionSelector==='function')renderTitleMissionSelector();
+ else if(started){$('play').firstChild.textContent='ПРОДОЛЖИТЬ'}
 }
 function pauseGame(){if(playing)panel('map')}
 function goBack(){

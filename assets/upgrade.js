@@ -185,6 +185,10 @@ function stepMove(a,dx,dz,h){
     else y=q>slabTop/2?slabTop:0
    }
   }
+  if(!u&&typeof isMountainKing==='function'&&isMountainKing()&&!(a===p&&p.v)){
+   const ty=terrainY(x,z);
+   if(abs(ty-y)<0.95)y=ty;
+  }
   if(!collides(x,z,y,h,.27,u)){a.x=x;a.z=z;a.y=y}
  }
  take(a.x+dx,a.z);take(a.x,a.z+dz)

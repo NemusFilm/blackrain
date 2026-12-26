@@ -39,10 +39,10 @@ function flame(x,y,z,size,phase){
  if(sum.a<.004)discard;
  gl_FragColor=vec4(sum.rgb/sum.a,sum.a);
  }`});
- let m=fireMesh(city,unit,shader,x,y+size*1.07,z,size*1.32,size*2.14,size*1.32);m.renderOrder=2;
- let halo=sprite(city,x,y+.21*size,z,2.4*size,0xff6821);halo.renderOrder=3;
+ const _fp=window.worldRoot||city;let m=fireMesh(_fp,unit,shader,x,y+size*1.07,z,size*1.32,size*2.14,size*1.32);m.renderOrder=2;
+ let halo=sprite(_fp,x,y+.21*size,z,2.4*size,0xff6821);halo.renderOrder=3;
  let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(24*6),3));
- let sparks=new T.LineSegments(g,new T.LineBasicMaterial({color:0xffbd66,transparent:true,opacity:.87,depthWrite:false,blending:T.AdditiveBlending}));city.add(sparks);sparks.position.set(x,y,z);sparks.frustumCulled=false;
+ let sparks=new T.LineSegments(g,new T.LineBasicMaterial({color:0xffbd66,transparent:true,opacity:.87,depthWrite:false,blending:T.AdditiveBlending}));_fp.add(sparks);sparks.position.set(x,y,z);sparks.frustumCulled=false;
  return {m,halo,sparks,size,x,y,z,phase}
 }
 function drum(x,z){
@@ -59,13 +59,13 @@ function drum(x,z){
   });barrelMat=new T.MeshPhongMaterial({map:skin,bumpMap:tex('Metal039'),bumpScale:.018,shininess:27,side:T.DoubleSide})
  }
  let profile=[[.297,.03],[.295,.06],[.292,.242],[.306,.272],[.292,.299],[.292,.582],[.306,.61],[.292,.638],[.294,.866],[.299,.89]];
- fireMesh(city,new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40),barrelMat,x,0,z);
- for(let y of [.036,.274,.608,.887])fireMesh(city,new T.TorusGeometry(.3,.012,6,36),0x433832,x,y,z,1,1,1,PI/2);
+ const _bp=window.worldRoot||city;fireMesh(_bp,new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40),barrelMat,x,0,z);
+ for(let y of [.036,.274,.608,.887])fireMesh(_bp,new T.TorusGeometry(.3,.012,6,36),0x433832,x,y,z,1,1,1,PI/2);
  drumPart('dry',0x1c1513,x,.75,z,.29,.12,.29,0,0,0,pipe);
  for(let j=0;j<6;j++)drumPart('wood',0x482519,x+.073*sin(j),.85+.023*cos(j),z+.083*cos(j),.04,.398,.04,0,j*1.7,PI/2+.24*sin(j),pipe);
  for(let j=0;j<40;j++)drumPart(j%3?'dry':'lit',j%3?0x342018:0xff5d1a,x+.192*sin(j*2.4),.811+.029*sin(j),z+.192*cos(j*2.4),.091,.066,.081,j,.3,j,stone);
  for(let j=0;j<9;j++)drumPart('lit',0xff7a31,x+.301*sin(.698*j),.714,z+.301*cos(.698*j),.012,.041,.008,0,.698*j);
- solid(x,z,.56,.56,.9,0,'drum',0,'metal');decal(city,x,.11,z,1.8,1.8,0x0d0a09)
+ solid(x,z,.56,.56,.9,0,'drum',0,'metal');decal(_bp,x,.11,z,1.8,1.8,0x0d0a09)
 }
 function source(x,y,z,kind,actor=null){
  if(kind==='drum')drum(x,z);

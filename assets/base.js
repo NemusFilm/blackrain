@@ -197,7 +197,7 @@ function makeRoad(){
  makeTread();road=new T.Mesh(mudGrid(prefs.low),mat);road.userData.low=prefs.low;road.rotation.x=-PI/2;city.add(road)
 }
 function renderPuddles(){
- if(p.under||p.climb)return;
+ if(p.under||p.climb||(typeof isMountainKing==='function'&&isMountainKing()))return;
  road.position.x=Math.round(p.x*16)/16;road.position.z=Math.round(p.z*16)/16;
  wet.time.value=now;wet.useMirror.value=prefs.low?0:1;
  if(prefs.low)return;
@@ -238,11 +238,11 @@ function makeRain(){
 }
 function animateWeather(){
  rain.geometry.setDrawRange(0,prefs.low?2400:7200);
- const a=rain.geometry.attributes.position.array,x=camera.position.x,z=camera.position.z;
+ const a=rain.geometry.attributes.position.array,x=camera.position.x,y0=camera.position.y,z=camera.position.z;
  for(let i=0;i<a.length;i+=6){
   let u=a[i]+dt*2.15,v=a[i+1]-dt*13.6,w=a[i+2]+dt*.7,h=a[i+1]-a[i+4];
-  if(v<.06||abs(u-x)>14||abs(w-z)>14){
-    u=x+ran(-14,14);v=ran(8,14);w=z+ran(-14,14);
+  if(v<y0-5.5||v>y0+15||abs(u-x)>14||abs(w-z)>14){
+    u=x+ran(-14,14);v=y0+ran(6,13);w=z+ran(-14,14);
   }
   a[i]=u;a[i+1]=v;a[i+2]=w;a[i+3]=u+.16*h;a[i+4]=v-h;a[i+5]=w+.05*h;
   if(v<6.05&&insideRoom(u,w)){a[i+1]=12;a[i+4]=12-h}
@@ -279,7 +279,8 @@ function setupWorld(){
    if(s===city)viewSun=l;
  }
  tunnelLight=new T.HemisphereLight(0x8aa4b2,0x3c4347,1.35);tunnelLight.visible=false;city.add(tunnelLight);
- makeSky();buildDistrict();makeRoad();makeRain();buildTunnels();
+ makeSky();makeRoad();makeRain();buildTunnels();
+ if(typeof buildMissionWorld==='function')buildMissionWorld(currentMission);else buildDistrict();
  player=person(true);city.add(player.root);hand=firstGun();stage.add(hand);resize();
 }
 addEventListener('resize',resize);
