@@ -524,7 +524,8 @@ function animate(a,f){
    bend(r,i,boot,V(s*(.115+.42*low),.01,-1));
    r[i+2].quaternion.copy(rotation(b.angle,turn(faceYaw-b.yaw),0))
   }else{
-   bend(r,i,boot,V(s*(.14+.52*low),-.74*flat,-1));
+   // hotfix: prone crawl knees flare OUTWARD/up (never down through the floor), so the knee stays visibly bent
+   bend(r,i,boot,V(s*(.14+.52*low+.95*flat),.22*flat-.0,-1+.72*flat));
    r[i+2].quaternion.copy(rotation(-.53*max(0,step)-.68*flat,-s*.091,0))
   }
   if(hero&&!dead&&(goneLegs(a)&(4<<side))){
@@ -602,6 +603,21 @@ function animate(a,f){
   r[h+2].quaternion.copy(poseDir(V(.43*s,-.68,-.81),fingers));
  }
 
+ // hotfix: shoulders/clavicles counter-rotate, rise/drop with weight shift and lead the arm swing
+ if(!dead&&flat<.45){
+  const gtw=stride?stride.twist:sin(phase)*walk;
+  const glag=stride?(stride.lag??gtw):gtw;
+  const load=stride?(stride.tilt||0):0;
+  const amp=(0.16+0.12*(stride?stride.run:0))*walk*(1-.55*flat);
+  for(const side of [0,1]){
+   const s=side?1:-1,h=side?14:8;
+   if(!r[h])continue;
+   // contralateral: shoulder opposite the forward leg swings forward, and the loaded side drops
+   r[h].rotateY(-s*glag*amp*1.15 - gtw*amp*0.35);
+   r[h].rotateZ(s*(0.055+0.05*walk)*glag*s - s*load*0.35);
+   r[h].rotateX(-0.05*walk*max(0,-s*glag));
+  }
+ }
  if(!dead&&typeof applyHealAnimPose==='function')applyHealAnimPose(a,f,r);
  if(!dead&&typeof applyCombatAnimPose==='function')applyCombatAnimPose(a,f,r);
  if((!dead||a.agony?.active)&&typeof applyRpAnimPose==='function')applyRpAnimPose(a,f,r);
@@ -661,7 +677,28 @@ function animate(a,f){
  // v0.22: Strict prone/crawl ground & mesh clearance — knees, shins, ankles, feet, elbows & hands NEVER sink under floor!
  if(flat>0.25&&!dead){
   const minClear=[0.135,0.125,0.135,0.12,0.14, 0.11,0.098,0.088, 0.11,0.092,0.082, 0.11,0.098,0.088, 0.11,0.092,0.082];
-  for(let bi=0;bi<r.length;bi++){if(r[bi].position.y<minClear[bi])r[bi].position.y=minClear[bi];}
+  // hotfix: keep knees bent — if a knee sank below the floor, swing it outward/up around the hip
+  // instead of lifting it straight onto the hip->foot line (which straightened the leg and froze the crawl).
+  for(const li of [5,11]){
+   const hip=r[li].position,knee=r[li+1].position,foot=r[li+2].position;
+   if(knee.y<minClear[li+1]){
+    const side=li===5?-1:1, A=boneScale(li,li+1);
+    knee.y=minClear[li+1];
+    const dy=knee.y-hip.y;
+    const horiz=sqrt(max(0.0025,A*A-dy*dy));
+    let dx=knee.x-hip.x,dz=knee.z-hip.z,dl=hypot(dx,dz);
+    if(dl<1e-4){dx=side;dz=.2;dl=hypot(dx,dz);}
+    // bias outward so the knee never folds under the pelvis
+    if(dx*side<0.02)dx=side*max(0.02,abs(dx));
+    dl=hypot(dx,dz);
+    knee.x=hip.x+dx/dl*horiz;knee.z=hip.z+dz/dl*horiz;
+    const B=boneScale(li+1,li+2);
+    const fd=delta(foot,knee);
+    if(fd.length()>B*1.02||fd.length()<B*.6){foot.copy(knee).addScaledVector(fd.normalize(),B);}
+    if(foot.y<minClear[li+2])foot.y=minClear[li+2];
+   }
+  }
+  for(let bi=0;bi<r.length;bi++){if(bi===6||bi===12)continue;if(r[bi].position.y<minClear[bi])r[bi].position.y=minClear[bi];}
   for(const ci of [5,11,8,14]){aimLimb(r,ci,ci+1);aimLimb(r,ci+1,ci+2);}
  }
  if(hero){

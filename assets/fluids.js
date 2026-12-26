@@ -620,7 +620,46 @@ function woundWorldPos(a, f, h) {
 }
 
 // Compute the exact lowest drip edge on the same body part along world gravity (-Y)
+// hotfix: blood follows world gravity (0,-1,0) expressed in the wounded bone's live local space,
+// projected onto the wound surface tangent plane.
+function _gravityFlowDir(f, h, wPos) {
+ const bIdx = clamp(h.bone ?? 0, 0, (f.r?.length || 1) - 1);
+ const bone = f.r?.[bIdx] || f.root;
+ const g = V(0, -1, 0);
+ let n = null;
+ if (bone?.getWorldQuaternion) {
+  bone.updateWorldMatrix?.(true, false);
+  const q = bone.getWorldQuaternion(new T.Quaternion());
+  const localG = g.clone().applyQuaternion(q.clone().invert()); // gravity in bone local space
+  // surface normal: outward from bone axis (radial XZ), or stored wound normal
+  const nLocal = h.boneLocalN ? V(h.boneLocalN[0], h.boneLocalN[1], h.boneLocalN[2])
+   : h.faceN ? V(h.faceN[0], h.faceN[1], h.faceN[2])
+   : V(h.boneLocal ? h.boneLocal[0] : (h.x || 0), 0, h.boneLocal ? h.boneLocal[2] : (h.z || -1));
+  if (nLocal.lengthSq() < 1e-6) nLocal.set(0, 0, -1);
+  nLocal.normalize();
+  localG.addScaledVector(nLocal, -localG.dot(nLocal)); // project onto tangent plane
+  if (localG.lengthSq() < 1e-5) localG.set(0, -1, 0);
+  g.copy(localG.applyQuaternion(q)); // back to world
+ }
+ if (g.lengthSq() < 1e-6) g.set(0, -1, 0);
+ return g.normalize();
+}
 function _woundDripEdge(a, f, h, wPos) {
+ {
+  const dir = _gravityFlowDir(f, h, wPos);
+  const u0 = a.under || 0;
+  const floorY0 = levelAt(wPos.x, wPos.z, wPos.y, u0);
+  const len = (h.deep || h.open || h.evisc) ? 0.20 : 0.11;
+  const edge = wPos.clone().addScaledVector(dir, len);
+  if (edge.y < floorY0 + 0.012) {
+   // stop the rivulet where it reaches the floor plane
+   const dy = wPos.y - (floorY0 + 0.012);
+   if (dir.y < -1e-3 && dy > 0) edge.copy(wPos).addScaledVector(dir, min(len, dy / -dir.y));
+   edge.y = max(edge.y, floorY0 + 0.012);
+  }
+  return edge;
+ }
+
  const u = a.under || 0;
  const floorY = levelAt(wPos.x, wPos.z, wPos.y, u);
  const isLying = a.hp <= 0 || a.dead || a.out || a.stance === 2 || !!f.rag;
@@ -829,8 +868,8 @@ function _getPuddleMesh(u) {
  const fl = u ? 1 : 0;
  if (!_puddleMeshes[fl]) {
   const mat = new T.MeshPhongMaterial({
-   color: 0xffffff,
-   specular: 0x6c2428,
+   color: 0x8e1020,
+   specular: 0x8a3038,
    shininess: 124,
    map: _getOrganicPuddleTex(),
    transparent: true,
@@ -1031,9 +1070,8 @@ function tickBloodStreams() {
   const u = a.under || 0;
 
   // Living actor bandaged -> mark all wounds bandaged so they stop dripping
-  if (!isDead && totB <= 0.001) {
-   for (let hi = 0; hi < a.holes.length; hi++) a.holes[hi].bandaged = true;
-  }
+  // hotfix: per-wound bandaging — do not mark every wound bandaged when total bleed hits zero
+
 
   // Finite blood check ("кровь не может течь вечно")
   if (a.bloodMl <= 0) {
@@ -1061,6 +1099,8 @@ function tickBloodStreams() {
   for (let hi = 0; hi < maxW; hi++) {
    const h = a.holes[hi];
    if (!h || h.bandaged || h.clotted) continue;
+   if (!isDead && a.press > 0 && a._pressTarget && h !== a._pressTarget) { /* other wounds keep bleeding */ }
+   if (!isDead && a.press > 0 && a._pressTarget && h === a._pressTarget && h.flowProg > 0.2) h.flowProg = max(0.2, h.flowProg - dt * 0.4);
    const sv = woundSeverityOf(h, ser, minB);
 
    // Minor wounds naturally clot after 14..24 seconds!
@@ -1304,7 +1344,8 @@ function tickBloodStreams() {
    m.setMatrixAt(idx, _puddleMat4);
    // Subtle coagulation darkening as blood ages (fresh dark crimson -> deeper coagulated maroon)
    const fresh = clamp(pd.wetness, 0.25, 1.0);
-   _puddleColor.setRGB(0.045 + 0.085 * fresh, 0.0012 + 0.0018 * fresh, 0.0022 + 0.0028 * fresh);
+   // hotfix: rich glossy dark-crimson blood (never pitch-black)
+   _puddleColor.setRGB(0.62 + 0.30 * fresh, 0.55 + 0.25 * fresh, 0.55 + 0.25 * fresh);
    m.setColorAt(idx, _puddleColor);
    pudCounts[pd.u]++;
   }

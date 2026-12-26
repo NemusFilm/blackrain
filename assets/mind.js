@@ -180,8 +180,9 @@ function facialMesh(head,isClone=false){
  }
  let mesh=isClone?new T.Mesh(geo,skin):new T.SkinnedMesh(geo,skin);if(isClone)mesh.castShadow=false;head.add(mesh);head.userData.face={U,mesh};
  for(let s of [-1,1]){
-  oval(head,0xb48778,s*.092,-.019,.003,.015,.029,.014);
-  oval(head,0x86594f,s*.1,-.016,-.006,.006,.017,.008)
+  // hotfix: ear/cheek side matches the face skin tone (no darker brown patch beside the face mask)
+  oval(head,0xd0a08f,s*.090,-.019,.006,.013,.027,.012);
+  oval(head,0xb07d70,s*.096,-.016,-.002,.005,.015,.006)
  }
  // v0.22: Detailed 3D face anatomy (eye cutouts/eyeballs/eyelids, sculpted lips, opening lower jaw, oral cavity, teeth, 3D tongue)
  const fRes=window._faceAnatRes||(window._faceAnatRes={

@@ -479,9 +479,9 @@ function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=fals
  }
  if(nrm.lengthSq()<0.0004)nrm.set(0,0,-1);
  else nrm.normalize();
- const sz=isBody?clamp(radius*1.52,0.042,0.088):clamp(radius*1.08,0.022,0.046);
+ const sz=isBody?(radius<=0.03?clamp(radius*1.15,0.020,0.034):clamp(radius*1.52,0.042,0.088)):clamp(radius*1.08,0.022,0.046);
  const lift=isBody?0.0032:0.0022;
- const uq=_uprightQuat(nrm);
+ let uq=_uprightQuat(nrm);
  const wMesh=new T.Mesh(quad,_getSharedWoundMat());
  wMesh.userData.borrowedGeo=true;
  wMesh.userData.borrowedMat=true;
@@ -496,8 +496,27 @@ function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=fals
   const sMesh=new T.Mesh(quad,_getSharedStreakMat());
   sMesh.userData.borrowedGeo=true;
   sMesh.userData.borrowedMat=true;
-  const sLen=sz*(isBody?3.1:3.8);
-  sMesh.position.copy(pos).addScaledVector(nrm,lift-0.0014).add(V(0,-sLen*0.46,0));
+  const sLen=sz*(isBody?(radius<=0.03?2.2:3.1):3.8);
+  let flow=V(0,-1,0);
+  if(parent.getWorldQuaternion){
+   parent.updateWorldMatrix(true,false);
+   const pq=parent.getWorldQuaternion(new T.Quaternion());
+   const inv=pq.clone().invert();
+   flow.applyQuaternion(inv);
+   const nLocal=nrm.clone().applyQuaternion(inv);
+   flow.addScaledVector(nLocal,-flow.dot(nLocal));
+   if(flow.lengthSq()<1e-5)flow.set(0,-1,0);
+   flow.normalize();
+   const yA=flow.clone().negate();
+   const zA=nLocal.clone().normalize();
+   yA.addScaledVector(zA,-yA.dot(zA));
+   if(yA.lengthSq()<1e-6)yA.set(0,1,0);
+   yA.normalize();
+   const xA=V().crossVectors(yA,zA).normalize();
+   uq=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(xA,yA,zA));
+   wMesh.quaternion.copy(uq);
+  }
+  sMesh.position.copy(pos).addScaledVector(nrm,lift-0.0014).addScaledVector(flow,sLen*0.46);
   sMesh.quaternion.copy(uq);
   sMesh.scale.set(sz*(isBody?0.62:0.74),sLen,1);
   sMesh.renderOrder=3;

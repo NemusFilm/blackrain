@@ -88,6 +88,7 @@ function blastImpulse(f,center,amount,under=0){
   v.addScaledVector(velocity,i<=4?1.04:.97);
   v.add(spin.clone().cross(offset).clampLength(0,3.7));
   v.addScaledVector(delta(q,center).normalize(),.39*amount);
+  if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||!Number.isFinite(v.z))v.set(0,0,0);
   last.copy(q).addScaledVector(v.clampLength(0,14),-fixedStep)
  }
  rag.age=rag.sum=0;rag.quiet=0;rag.thump=false;contactsNear(rag,under)
@@ -179,7 +180,8 @@ function loadPose(f,pose,u){
 }
 function syncBodyPosition(a,rag){
  const q=rag.n[0];
- a.x=clamp(q.x,-26.17,26.17);a.z=clamp(q.z,-43.67,43.67);
+ // hotfix: follow the ragdoll hip across the whole map (old clamp pinned the body to a map chunk)
+ a.x=clamp(q.x,-36.6,36.6);a.z=clamp(q.z,-187.5,57.8);
  if(!a.under){
   const r=ramp(a.x,a.z);
   a.y=r>=0?r:insideRoom(a.x,a.z)&&q.y>slabTop-.05?slabTop:0

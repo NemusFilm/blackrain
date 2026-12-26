@@ -33,6 +33,7 @@ function advanceGait(a,f,d){
  if(!g||dist(a,g)>1.05||a.under!==g.under)g=prepareStep(a,f);
  let vx=(a.x-g.x)/d,vz=(a.z-g.z)/d;
  g.x=a.x;g.z=a.z;
+ const dsTravel=hypot(vx,vz)*d;
  const speed=min(4.5,hypot(vx,vz)),moving=speed>.07;
  const k=1-Math.exp(-d*14),slope=1-Math.exp(-d*8);
  const ax=clamp((vx-g.velocity.x)/d,-16,16),az=clamp((vz-g.velocity.z)/d,-16,16);
@@ -70,7 +71,12 @@ function advanceGait(a,f,d){
  g.pace=mix(g.pace,moving?pace:.223,k);
  const stride=g.pace*(1+.14*hurt*(g.phase%2<1?1:-1));
  const duration=clamp(min(1.085+.15*low-.531*run,.62/(max(.1,speed)*stride)),.535,1.255);
- if(!g.asleep)g.phase=(g.phase+d/stride)%2;
+ // hotfix: stride phase follows real horizontal ground travel / geometric step length (no foot sliding)
+ if(!g.asleep){
+  const stepLen=max(.22,g.speed*stride);
+  const adv=moving?min(.5,dsTravel/stepLen):d/stride;
+  g.phase=(g.phase+adv)%2;
+ }
  const q=g.phase%1;
  if(!moving&&!reseat&&g.feet.every(b=>b.planted))g.asleep=true;
  for(let j=0;j<2;j++){

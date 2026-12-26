@@ -123,7 +123,8 @@ function summonClone() {
   under: 0, v: 0, step: 0, striding: 0,
   running: false, strafe: 0, forward: 1,
   // Fragile & cowardly: 50 max HP (weaker than armored soldiers), carries 3 bandages for self-healing
-  hp: 50, maxHp: 50, stamina: 100,
+  hp: 92, maxHp: 92, stamina: 100,
+  reactDelay: ran(0.15, 1.1), decisionClock: ran(0, 0.8), temper: rand(),
   bandages: 3, healing: 0, healCooldown: 0,
   cold: 8, stress: 25, fear: 20, panic: 0, pain: 0, wet: 15,
   dirt: 0, smeared: 0, blood: 0,
@@ -191,7 +192,7 @@ function _cloneShoot(c, target) {
  const B = V();
  (tf.r[boneIdx] || tf.r[2]).getWorldPosition(B);
  // Nervous/cowardly clones have wider aim jitter when afraid or panicking
- const spread = 0.065 + (c.fear || 0) * 0.0018 + (c.panic || 0) * 0.0022;
+ const spread = 0.022 + (c.fear || 0) * 0.0006 + (c.panic || 0) * 0.0008;
  B.x += ran(-spread, spread);
  B.y += ran(-spread * 0.8, spread * 0.8);
  B.z += ran(-spread, spread);
@@ -202,7 +203,7 @@ function _cloneShoot(c, target) {
  if (typeof spawnCasing === 'function') spawnCasing(A, dir, 0);
  if (dist(c, p) < 28) sound('22', clamp(0.42 - dist(c, p) * 0.011, 0.1, 0.42), c, ran(0.95, 1.05));
  c.round = 0;
- c.reload = 1.65; // Slower nervous reload
+ c.reload = 1.05; // Slower nervous reload
  c.trigger = 0.55;
  c.kick = 1.0;
 }
@@ -371,7 +372,7 @@ function tickClones() {
    c.aim = false;
    c.running = false;
    c.striding = 0;
-   c.stance = goneLegs(c) ? 2 : (threatDist < 16 ? 2 : 1); // Crouch or go prone while bandaging!
+   c.stance = goneLegs(c) ? 2 : ((c.temper || 0) > 0.55 && threatDist < 10 ? 2 : 1); // Crouch or go prone while bandaging!
    if (grenadeThreat) {
     // Abort bandaging to flee a grenade
     c.healing = 0;
@@ -381,8 +382,12 @@ function tickClones() {
     c.healing = 0;
     c.press = 0;
     c.bandages--;
-    c.bleed = 0; c.bleedMinor = 0; c.bleedSerious = 0;
-    for (const h of c.holes || []) h.bandaged = true;
+    {
+     const target = typeof pickWorstWound === 'function' ? pickWorstWound(c, true) : null;
+     if (target) { target.bandaged = true; target.pressed = false; }
+     if (typeof recomputeBleedFromWounds === 'function') recomputeBleedFromWounds(c);
+     else { c.bleed = 0; c.bleedMinor = 0; c.bleedSerious = 0; }
+    }
     if (typeof pickHealAnimProfile === 'function' && typeof attachBodyBandage === 'function' && c.model) { const pk = pickHealAnimProfile(c); attachBodyBandage(c, c.model, pk.zone.id, pk.severe); }
     c.hp = min(c.maxHp, c.hp + 26);
     c.injury = c.injury.map(v => max(0, v - 0.35));
@@ -424,7 +429,7 @@ function tickClones() {
    const ed = max(0.1, hypot(ex - c.x, ez - c.z));
    moveX = (ex - c.x) / ed; moveZ = (ez - c.z) / ed;
    wantRun = true;
-  } else if (activeThreat && (threatDist < 5.5 || (c.hp < c.maxHp * 0.34 && c.bleed > 0) || c.panic > 82)) {
+  } else if (activeThreat && (threatDist < 2.6 || (c.hp < c.maxHp * 0.18 && c.bleed > 0) || c.panic > 96)) {
    // Cowardly retreat: enemies are too close or clone is hurt/panicking — fall back & crouch/prone!
    c.mode = 'flee';
    const away = atan2(c.x - activeThreat.x, -(c.z - activeThreat.z));
@@ -434,7 +439,7 @@ function tickClones() {
    wantRun = threatDist < 11.5;
    c.stance = goneLegs(c) ? 2 : (wantRun ? 0 : (c.hp < 26 ? 2 : 1));
    // If cornered or wounded at medium range, drop prone to hide
-   if (c.cowerTimer > 0.6 && threatDist > 9.5 && !wantRun) {
+   if (c.cowerTimer > 0.6 && threatDist > 9.5 && !wantRun && (c.temper || 0) > 0.72) {
     moveX = 0; moveZ = 0;
     c.stance = 2;
    }
@@ -452,7 +457,13 @@ function tickClones() {
    if (hasLos && d <= 38 && c.flinch <= 0.15) {
     // Cautious crouched/prone opportunistic shooting from safe distance
     c.aim = !c.reload;
-    c.stance = goneLegs(c) ? 2 : (c.hp < 34 || c.fear > 45 ? 2 : 1);
+    c.decisionClock = (c.decisionClock || 0) - dt;
+    if (c.decisionClock <= 0) {
+     c.decisionClock = 0.45 + (c.reactDelay || 0.4) + rand() * 0.9;
+     const wantsProne = (c.temper || 0) > 0.78 && (c.hp < c.maxHp * 0.28 || c.fear > 80) && d > 12;
+     c._stanceChoice = goneLegs(c) ? 2 : wantsProne ? 2 : ((c.temper || 0) > 0.45 ? 1 : 0);
+    }
+    c.stance = c._stanceChoice ?? (goneLegs(c) ? 2 : 1);
     c.yaw = _smoothTurn(c.yaw, angToEnemy, 7.5);
     c.facing = c.yaw;
     if (d < c.standoff) {
@@ -559,7 +570,7 @@ function saveClonesState() {
   uid: c.uid, seq: c.seq,
   x: +c.x.toFixed(2), y: +(c.y || 0).toFixed(2), z: +c.z.toFixed(2),
   yaw: +(c.yaw || 0).toFixed(3), stance: c.stance || 0,
-  hp: +(c.hp || 0).toFixed(1), maxHp: c.maxHp || 50,
+  hp: +(c.hp || 0).toFixed(1), maxHp: c.maxHp || 92,
   dead: !!c.dead, out: c.out ? 1 : 0,
   bandages: c.bandages ?? 3,
   fear: +(c.fear || 0).toFixed(1), panic: +(c.panic || 0).toFixed(1),
@@ -607,7 +618,7 @@ function restoreClonesState(savedList) {
    yaw: sc.yaw || 0, facing: sc.yaw || 0, pitch: 0,
    under: 0, v: 0, step: 0, striding: 0,
    running: false, strafe: 0, forward: 1,
-   hp: sc.hp, maxHp: sc.maxHp || 50, stamina: 100,
+   hp: sc.hp, maxHp: sc.maxHp || 92, stamina: 100,
    bandages: sc.bandages ?? 3, healing: 0, healCooldown: 0,
    cold: 8, stress: 25, fear: sc.fear || 0, panic: sc.panic || 0, pain: 0, wet: 15,
    dirt: sc.mudLevel || 0, mudLevel: sc.mudLevel || 0, smeared: 0, blood: sc.blood || 0,

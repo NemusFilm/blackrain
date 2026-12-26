@@ -711,8 +711,8 @@ function _getBloodSmearPool(u) {
  const floor = u ? 1 : 0;
  if (!_bloodSmearPools[floor]) {
   const mat = new T.MeshPhongMaterial({
-   color: 0xffffff,
-   specular: 0x52181c,
+   color: 0x8e1020,
+   specular: 0x8a3038,
    shininess: 92,
    map: _makeBloodSmearTex(),
    transparent: true,
@@ -742,7 +742,8 @@ function addBloodSmear(x, y, z, angle, width = 0.24, length = 0.42, strength = 0
  _impMat4.compose(_impPos, _impQuat, _impScale);
  pool.mesh.setMatrixAt(idx, _impMat4);
  const k = clamp(strength, 0.2, 1.0);
- _impColor.setRGB(0.095 * k, 0.002 * k, 0.0035 * k);
+ // hotfix: dark-crimson smear, not salmon-pink
+ _impColor.setRGB(0.55 + 0.35 * k, 0.5 + 0.3 * k, 0.5 + 0.3 * k);
  pool.mesh.setColorAt(idx, _impColor);
  pool.count++;
  pool.mesh.count = min(pool.count, 2048);

@@ -64,9 +64,24 @@ function displace(v,b,r,last){
  else if(out===zp)v.z+=zp;else v.z-=zm;
  return true
 }
+function ragAirborne(a,rag){
+ let hi=-1e9;
+ for(let i=0;i<rag.n.length;i++){
+  if(rag.omit&&rag.omit.has(i))continue;
+  const q=rag.n[i];
+  if(!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isFinite(q.z))return true;
+  const fl=(a.under&&!rag.preview?SEWER_Y:0)+(rag.preview?0:levelAt(q.x,q.z,q.y,a.under||0));
+  hi=max(hi,q.y-fl);
+ }
+ return hi>0.08+0.16;
+}
 function ragStep(a,f){
  const rag=f.rag;
- if(rag.age>4)return;
+ // hotfix: never freeze a ragdoll that is still above the ground (grenade blasts)
+ if(rag.age>4){
+  if(!ragAirborne(a,rag))return;
+  rag.age=3.2;rag.quiet=0;
+ }
  const {n,prev,edges}=rag;
  rag.sum+=dt;
  const diff=V(),tmp=V(),mid=V(),prior=V(),before=V(),touch=new Uint8Array(n.length);
@@ -78,8 +93,11 @@ function ragStep(a,f){
   for(let i=0;i<n.length;i++){
    if(rag.omit.has(i)){n[i].copy(n[i===11||i===5?0:i-1]);prev[i].copy(n[i]);continue}
    let q=n[i],last=prev[i];
-   tmp.subVectors(q,last).multiplyScalar(.992).clampLength(0,.166);
-   last.copy(q);q.add(tmp);q.y-=9.81*fixedStep*fixedStep
+   tmp.subVectors(q,last).multiplyScalar(.992);
+   if(!Number.isFinite(tmp.x)||!Number.isFinite(tmp.y)||!Number.isFinite(tmp.z))tmp.set(0,0,0);
+   tmp.clampLength(0,14*fixedStep);
+   last.copy(q);q.add(tmp);q.y-=9.81*fixedStep*fixedStep;
+   if(!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isFinite(q.z)){q.copy(last);if(!Number.isFinite(q.y))q.set(a.x,(a.y||0)+.3,a.z);}
   }
   for(let step=0;step<8;step++){
    for(let {i,j,L,minimum} of edges){
@@ -135,7 +153,8 @@ function ragStep(a,f){
    peak=max(peak,v.lengthSq());prev[i].copy(n[i]).sub(v)
   }
   rag.quiet=peak<.0000025&&touch.some(Boolean)?(rag.quiet||0)+1:0;
-  if(rag.quiet>21){for(let i=0;i<n.length;i++)prev[i].copy(n[i]);rag.age=4.01;rag.sum=0;return}
+  if(rag.quiet>21&&!ragAirborne(a,rag)){for(let i=0;i<n.length;i++)prev[i].copy(n[i]);rag.age=4.01;rag.sum=0;return}
+  if(rag.quiet>21)rag.quiet=0;
  }
 }
 function applyRag(a,f){
@@ -387,7 +406,7 @@ function physicsTick(){
   let f=a===p?player:a.model;
   if((a.hp<=0||(a===p&&p.out))&&!a.captive){
    if(!f.rag)startRag(a,f);
-   if(f.rag.age<=4){ragStep(a,f);syncBodyPosition(a,f.rag)}
+   if(f.rag.age<=4||ragAirborne(a,f.rag)){ragStep(a,f);syncBodyPosition(a,f.rag)}
   }
  }
  if(typeof tickBloodStreams==='function'){try{tickBloodStreams();}catch(e){console.error('[blood]',e);}}

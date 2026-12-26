@@ -208,6 +208,33 @@ function route(a,B){
  for(let i=best;i!==start;i=paths[i])arr.push(point(i));
  return arr.reverse()
 }
+
+// hotfix: one bandage / one press treats only ONE wound (the most severe unbandaged bleeding one)
+function woundSeverityRank(h){
+ if(!h)return 0;
+ return (h.evisc?4:0)+(h.open?3:0)+(h.deep?2:0)+(h.fractured?1:0)+(h.edge?3:0)+(h.r||0.03)*10;
+}
+function pickWorstWound(a,allowPressed){
+ let best=null,bs=-1;
+ for(const h of a.holes||[]){
+  if(!h||h.bandaged||h.clotted)continue;
+  if(!allowPressed&&h.pressed)continue;
+  const s=woundSeverityRank(h);
+  if(s>bs){bs=s;best=h;}
+ }
+ return best;
+}
+function recomputeBleedFromWounds(a){
+ const hs=(a.holes||[]).filter(h=>h&&!h.bandaged&&!h.clotted);
+ if(!a.holes||!a.holes.length)return;
+ let minor=0,serious=0;
+ for(const h of hs){
+  const hard=!!(h.deep||h.open||h.evisc||h.fractured||h.edge);
+  const k=h.pressed?0.35:1;
+  if(hard)serious+=0.7*k;else minor+=0.22*k;
+ }
+ a.bleedMinor=clamp(minor,0,1.5);a.bleedSerious=clamp(serious,0,5);syncBleed(a);
+}
 function syncBleed(a){
  a.bleedMinor=clamp(a.bleedMinor||0,0,1.5);
  a.bleedSerious=clamp(a.bleedSerious||0,0,5.0);
@@ -296,10 +323,13 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  a.lastRegion=i;a.flinch=.42;if(!me&&!isCl&&typeof raiseSquadAlarm==='function')raiseSquadAlarm(a,attacker||p,0);
  if(bloody&&(me||dist(p,a)<2.22))p.blood=clamp((p.blood||0)+(me?.0065:.003)*dmg);
  if(bloody){
-  if(mark&&(power>=20||i===1||i===2)){
+  // hotfix: ordinary rifle/pistol hits leave small bullet holes; large torn wounds only on heavy/repeated hits
+  const priorNear=mark&&(a.holes||[]).some(h=>!h.edge&&hypot((h.x||0)-(mark.x||0),(h.y||0)-(mark.y||0),(h.z||0)-(mark.z||0))<.07);
+  const heavyHit=power>=34||!bullet&&power>=26||priorNear&&power>=22;
+  if(mark&&heavyHit){
    const az=typeof anatomicalZoneAt==='function'?anatomicalZoneAt(mark):null;
-   const ev=az?.evisc&&(power>=24||i===1||i===2)?az.evisc:(i===2&&power>=22?'abdomen_mid':(i===1&&power>=26?'chest_l':null));
-   const isHeavy=power>=24||i===1||i===2;
+   const ev=az?.evisc&&power>=40?az.evisc:(i===2&&power>=44?'abdomen_mid':(i===1&&power>=46?'chest_l':null));
+   const isHeavy=true;
    mark={...mark,deep:isHeavy||!!ev,open:!!ev||((i===1||i===2)&&power>=24),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=28}
   }
   if(!mark&&!me&&i===1&&p.knife&&power>=40&&dist(p,a)<2.1)
@@ -350,12 +380,17 @@ function knockOut(){
  if(p.out>0)return;
  pair=null;p.out=1;
  p.vx=p.vz=0;interruptReload();p.hp=0;p.flee=0;p.aim=false;p.swing=0;p.press=0;p.running=false;p.striding=0;p.comeback++;clearTouch();
- p.fallenAt=p.time;p.alert=0;startRag(p,player);loseWeapon();chooseDuty();$('skip').hidden=false;saveGame();
+ p.fallenAt=p.time;p.alert=0;startRag(p,player);p._deathX=p.x;p._deathZ=p.z;p._deathY=p.y;loseWeapon();chooseDuty();$('skip').hidden=false;saveGame();
 }
 function awake(){
  if(!readyToRise())return;
  const hip=player.rag?.n[0];
- if(hip&&abs(hip.y-p.y)<.94&&!collides(hip.x,hip.z,p.y,1.23,.28,p.under)){p.x=hip.x;p.z=hip.z}
+ // hotfix: stand up exactly where the body lies (death spot), never glide in from a clamped map chunk
+ if(hip&&Number.isFinite(hip.x)&&Number.isFinite(hip.z)){
+  p.x=hip.x;p.z=hip.z;
+  if(!p.under){const rr=ramp(p.x,p.z);p.y=rr>=0?rr:(insideRoom(p.x,p.z)&&hip.y>slabTop-.05?slabTop:0);}
+ }else if(p._deathX!=null){p.x=p._deathX;p.z=p._deathZ;}
+ p.vx=p.vz=0;
  if(p.duty)endDuty(enemy.find(a=>a.uid===p.duty.id));rejoin();rememberRise(player);clearRag(player);p.shots=0;p.out=0;p.hp=100;p.panic=min(52,p.panic);
  p.alert=p.sinceHit=p.flinch=p.v=0;p.cooldown=12;p.guard=3;p.stance=collides(p.x,p.z,p.y,1.23,.27,p.under)?2:1;
  // v0.12: any leg loss forces crawling — never hop on one leg
@@ -558,8 +593,12 @@ function useBag(key,stayInGame=false){
   if(!p.bandage){say('Нет бинтов · найдите припасы',2);return false}
   if(p.hp>=100&&!p.bleed&&!p.bleedSerious&&!p.bleedMinor)return false;
   const hadSerious=p.bleedSerious>0;
-  p.bleedSerious=0;p.bleedMinor=0;syncBleed(p);p.press=0;
-  for(const h of p.holes||[])h.bandaged=true;
+  p.press=0;
+  const target=pickWorstWound(p,true);
+  if(target){target.bandaged=true;target.pressed=false;}
+  recomputeBleedFromWounds(p);
+  if(!target){p.bleedSerious=0;p.bleedMinor=0;syncBleed(p);}
+  p._bandageTarget=target||null;
   p.hp=min(100,p.hp+24);p.pain*=.5;
   p.bandage--;fx(1100,.51,.23);
   if(typeof startHealAnim==='function')startHealAnim(p,player);
@@ -612,6 +651,10 @@ function pressWound(){
  syncBleed(p);
  if(p.bleed<=0)return;
  interruptReload();p.aim=false;
+ {
+  const tw=pickWorstWound(p,false)||pickWorstWound(p,true);
+  if(tw){tw.pressed=true;p._pressTarget=tw;}
+ }
  if(p.bleedMinor>0){
   p.press=2.6;
   say(p.bleedSerious>0?'Зажимаю мелкую рану · для серьёзной нужен бинт':'Не двигайтесь · зажимаю мелкую рану',1.8)
@@ -659,8 +702,14 @@ function physiological(){
  if(p.press>0){
   p.press=max(0,p.press-dt);
   if(!p.press){
+   if(p._pressTarget&&!p._pressTarget.bandaged&&!(p._pressTarget.deep||p._pressTarget.open||p._pressTarget.evisc||p._pressTarget.fractured||p._pressTarget.edge)){
+    p._pressTarget.clotted=true;
+   }
+   if(p._pressTarget)p._pressTarget.pressed=false;
+   p._pressTarget=null;
+   recomputeBleedFromWounds(p);
    if(p.bleedMinor>0){
-    p.bleedMinor=0;syncBleed(p);
+    syncBleed(p);
     say(p.bleedSerious>0?'Мелкая рана закрыта · для серьёзной нужен бинт':'Мелкое кровотечение остановлено',2.2)
    }else if(p.bleedSerious>0){
     say('Серьёзная рана не остановилась — нужен бинт',2.4)
@@ -838,6 +887,7 @@ function tick(){
   let a=enemy[i];npc(a);dirtTick(a);if(!a.dead){advanceGait(a,a.model,dt)}
  }
  if(typeof tickClones==='function')tickClones();
+ if(typeof clones!=='undefined')for(const c of clones){if(!c.dead&&c.model)advanceGait(c,c.model,dt);}
  if(typeof tickHealAnims==='function')tickHealAnims();
  if(typeof tickRpAnims==='function')tickRpAnims();
  if(typeof tickHeadFragments==='function')tickHeadFragments();

@@ -121,6 +121,11 @@ function enforceAnatomicalLimits(r, f=null, isRagdoll=false){
    const [lo,hi]=leg?jointLimits.knee:jointLimits.elbow;
    const frame=r[leg?0:2].quaternion;
    const pole=hingePole(i,frame);
+   // hotfix: prone/crawling knees bend outward beside the body, not straight down through the floor
+   if(leg&&f&&(f.fold||0)>0.35){
+    const s=i<11?-1:1;
+    pole.copy(V(s,0.18,-0.25).normalize().applyQuaternion(frame));
+   }
    // Check if joint bent on the forbidden (hyperextended) side of the anatomical plane
    const toMid=u1.clone().normalize(),toEnd=delta(end,base).normalize();
    const chordNormal=toMid.clone().addScaledVector(toEnd,-toMid.dot(toEnd));
