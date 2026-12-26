@@ -544,6 +544,7 @@ function animate(a,f){
   if(stride){
    const b=stride.feet[side];
    boot.copy(footLocal(b,a,faceYaw));
+   if(!vaulting&&!footStrike)boot.y=clamp(boot.y,-.24,low>.3?.30:.46);
    if(s>0&&footStrike)boot.lerp(V(.13,.94,-.83),footStrike);
    bend(r,i,boot,V(s*(.115+.42*low),.01,-1));
    r[i+2].quaternion.copy(rotation(b.angle,turn(faceYaw-b.yaw),0))

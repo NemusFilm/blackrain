@@ -140,8 +140,8 @@ function apartments(X,Z,id){
  }
  seed=prev
 }
-function stairAt(x,z,margin=0){
- let best=null,bh=-1;
+function stairAt(x,z,margin=0,refY=null){
+ let best=null,bh=-1,bestD=1e9;
  for(const s of stairs){
   let h=-1;
   if(s.v023){
@@ -151,12 +151,17 @@ function stairAt(x,z,margin=0){
    if(along<lo-margin||along>hi+margin)continue;
    h=mix(s.y0,s.y1,clamp((along-s.a0)/(s.a1-s.a0)));
   }else if(abs(x-s.x)<.92+margin&&abs(z-s.z)<2.7+margin)h=slabTop*clamp((s.z+2.7-z)/5.4);
-  if(h>bh){bh=h;best=s;}
+  if(h<0)continue;
+  if(refY!==null){
+   const d=abs(h-refY);
+   if(d>0.85)continue;
+   if(d<bestD){bestD=d;bh=h;best=s;}
+  }else if(h>bh){bh=h;best=s;}
  }
  return best?{s:best,h:bh}:null;
 }
-function ramp(x,z,margin=0){
- const q=stairAt(x,z,margin);
+function ramp(x,z,margin=0,refY=null){
+ const q=stairAt(x,z,margin,refY);
  return q?q.h:-1;
 }
 function edgeFloorAt(x,z,y){
@@ -187,7 +192,7 @@ function levelAt(x,z,y,u=0){
  const br=breachRampY(x,z,.08);
  if(br)return u?(br.worldY-SEWER_Y):br.worldY;
  if(u)return .008;
- const s=ramp(x,z);
+ const s=ramp(x,z,0,y);
  if(s>=0)return s;
  const ef=edgeFloorAt(x,z,y);
  if(ef>=0)return ef;
@@ -225,10 +230,10 @@ function stepMove(a,dx,dz,h){
    else if(curU&&y>0&&y<0.65)y=0;
    else if(!curU&&y<=-0.65)return; // stay inside pit walls when deep in breach
   }else if(!curU&&a===p&&!p.v&&!p.vault){
-   const r=ramp(x,z,.015),q=ramp(a.x,a.z,.015);
-   if(r>=0){if(abs(r-y)>.3)return;y=r}
+   const r=ramp(x,z,.015,y),q=ramp(a.x,a.z,.015,y);
+   if(r>=0){if(abs(r-y)>.36)return;y=r}
    else if(q>=0){
-    const st=stairAt(a.x,a.z,.015);
+    const st=stairAt(a.x,a.z,.015,y);
     if(st&&st.s.v023){const top=max(st.s.y0,st.s.y1),bot=min(st.s.y0,st.s.y1);y=abs(q-top)<abs(q-bot)?top:bot;}
     else y=q>slabTop/2?slabTop:0
    }

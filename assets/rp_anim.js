@@ -237,6 +237,7 @@ function _pickContextRp(a, f) {
  if (a.climb && a.climb.phase === 'clamber') return { def: _RP_BY_ID.lad_clamber_chest_pull, w: 1, u: a.climb.clamberU || 0 };
  if (a.climb && a.climb.phase === 'exit') return { def: _RP_BY_ID.lad_dismount_r, w: 0.85, u: a.climb.dismountU || 0 };
  if (a._rpManual && _RP_BY_ID[a._rpManual]) {
+  if (a.out > 0 || a.hp <= 0 || a.dead) { a._rpManual = null; a.surrendering = false; return null; }
   if (a === p && ((a.striding || 0) > 0.25 || a.aim || a.swing > 0 || a.vault > 0 || a.climb)) {
    a._rpManual = null; a.surrendering = false;
   } else {
@@ -279,23 +280,7 @@ function tickRpAnims() {
     if (typeof move === 'function') move(a, -Math.sin(yaw) * scoot, Math.cos(yaw) * scoot, 0.85);
    }
   }
-  // Surrender hands-up: nearby enemies roll 60% capture chance instead of shooting!
-  if (a === p && a.surrendering && !a.captive && !a.out && typeof enemy !== 'undefined') {
-   for (const e of enemy) {
-    if (!e || e.dead || e.hp <= 0 || e._surrRolled) continue;
-    if (dist(e, p) < 12 && (typeof clearSight !== 'function' || clearSight(e, p))) {
-     e._surrRolled = true;
-     // Higher chance (~60%) to capture/take prisoner when player surrenders with hands up!
-     if (Math.random() < 0.60) {
-      e._surrCapture = true;
-      p.captive = { id: e.uid, phase: 'hold', t: 0, struggles: 0 };
-      p.lostGun = p.lostGun || { x: p.x + 0.5, z: p.z, y: p.y };
-      p.surrendering = false; p._rpManual = null;
-      break;
-     }
-    }
-   }
-  }
+  // v0.25 hotfix: RP "Сдаться" keeps Ethan in a pure hands-up surrender pose (NEVER spawns a wooden post or ties Ethan up!)
   // Active agony state: writhe, crawl weakly, enemy 50/50 execute or leave, fade to ragdoll death
   if (a.agony && a.agony.active) {
    const ag = a.agony;
@@ -598,19 +583,3 @@ function applyRpAnimPose(a, f, r) {
  }
 }
 window.applyRpAnimPose = applyRpAnimPose;
-
-function _initRpHud() {
- const btn = document.getElementById('rpBtn');
- const menu = document.getElementById('rpMenu');
- if (!btn || !menu) return;
- btn.onclick = () => { menu.hidden = !menu.hidden; };
- menu.querySelectorAll('button[data-rp]').forEach(b => {
-  b.onclick = () => {
-   const id = b.dataset.rp;
-   if (id === 'clear') clearRpAnim(p);
-   else setRpAnim(id, p);
-   menu.hidden = true;
-  };
- });
-}
-if (typeof window !== 'undefined') window.addEventListener('DOMContentLoaded', _initRpHud);

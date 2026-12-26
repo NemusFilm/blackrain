@@ -81,13 +81,14 @@ function facade(x,z,dir,length,floors,t,c,open){
     }
     if((a+i+Math.floor(abs(z)))%4!==0){
      scenery('ruin',unit,x+dx*u,y+1.475,z+dz*u,step,2.95,.44,0xb0b6bb,0,dir,0,[(a+i)%2, .25*((a*2+i)%4)+.001,.002,.248,.246]);
+     if(open)solid(x+dx*u,z+dz*u,abs(dx*step)+abs(dz*.44),abs(dx*.44)+abs(dz*step),y+2.95,y,'wall',0,_surfMat(t));
      part(u,y+.48,step*.72,.11,.67,'grit',0x999d9e);
      if((a+i)%3===0)part(u,y+.07,step,.14,.56,'wall',0x8d8e8b);
      continue
     }
-    part(u,y+.43,step,.86,.41);part(u,y+2.7,step,.5,.41);
+    part(u,y+.43,step,.86,.41,t,c,0,open);part(u,y+2.7,step,.5,.41,t,c,0,open);
     const edge=.24*step;
-    part(u-step*.38,y+1.655,edge,1.59,.41);part(u+step*.38,y+1.655,edge,1.59,.41);
+    part(u-step*.38,y+1.655,edge,1.59,.41,t,c,0,open);part(u+step*.38,y+1.655,edge,1.59,.41,t,c,0,open);
     part(u,y+.83,step*.61,.10,.6,'wall',0x81878a);
     if(rand()<.65){
      part(u,y+1.62,.062,1.48,.07,'dry',0x393c3c,.03);
@@ -532,25 +533,24 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
   stairs.push(st);
   const steps=16, span=abs(st.a1-st.a0), dir=st.a1>=st.a0?1:-1;
   const stepLen=span/steps;
-  // Solid concrete staircase all the way down to y0 (zero floating gap!) + under-stair collision blocks
+  // Solid concrete staircase all the way down to y0 (zero floating gap!) + exact 1-to-1 step & sloped curb colliders
   for(let k=0;k<steps;k++){
    const t=(k+.5)/steps;
    const along=mix(st.a0,st.a1,t), h=mix(y0,y1,(k+1)/steps);
    const stepH=max(.18, h-y0);
    const X=st.axis==='x'?along:st.x, Z=st.axis==='z'?along:st.z;
-   const sw=st.axis==='x'?stepLen+.03:wid, sd=st.axis==='z'?stepLen+.03:wid;
+   const sw=st.axis==='x'?stepLen+.02:wid, sd=st.axis==='z'?stepLen+.02:wid;
    box('grit',X,y0+stepH*.5,Z,sw,stepH,sd,0xa2a6a6);
-   // Solid under-stair support collider on upper steps so player CANNOT crawl underneath
-   if(k>=3){
-    solid(X,Z,sw-.04,sd-.04,h-.36,y0,'stair');
+   // Low sloped side curb hugging each step (replaces giant 3m visual-only wall that blocked rooms & buried enemies!)
+   for(const s of [-1,1]){
+    const curbX=st.axis==='x'?X:st.x+s*(wid*.5+.04);
+    const curbZ=st.axis==='x'?st.z+s*(wid*.5+.04):Z;
+    box('grit',curbX,y0+(stepH+.08)*.5,curbZ,st.axis==='x'?stepLen+.03:.08,stepH+.08,st.axis==='x'?.08:stepLen+.03,0x6e7275);
    }
-  }
-  // Side stringer curbs framing the concrete staircase
-  for(const s of [-1,1]){
-   const midA=(st.a0+st.a1)*.5;
-   const X=st.axis==='x'?midA:st.x+s*(wid*.5+.04);
-   const Z=st.axis==='x'?st.z+s*(wid*.5+.04):midA;
-   box('grit',X,y0+(y1-y0)*.5,Z,st.axis==='x'?span+.06:.08,y1-y0,st.axis==='x'?.08:span+.06,0x6e7275);
+   // Exact under-stair & side-edge support collider matching visual step footprint
+   if(k>=2){
+    solid(X,Z,sw,sd,h-.14,y0,'stair');
+   }
   }
   // Flush top landing slab directly past st.a1 at y1 so player walks/crawls seamlessly onto upper floor!
   const landLen=1.1;
@@ -569,39 +569,35 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
    if(abs(st.x-cx)>w*.5||abs(st.z-cz)>d*.5)continue;
    holes.push(st);
   }
-  const ix0=cx-w*.5+.25, ix1=cx+w*.5-.25, iz0=cz-d*.5+.25, iz1=cz+d*.5-.25;
-  const cell=0.7;
-  const xs=[],zs=[];
-  for(let x=ix0;x<ix1-.01;x+=cell)xs.push(x);
-  for(let z=iz0;z<iz1-.01;z+=cell)zs.push(z);
-  const nx=xs.length,nz=zs.length;
-  const occ=new Uint8Array(nx*nz);
-  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){
-   const cw=min(cell,ix1-xs[a]), cd=min(cell,iz1-zs[b]), mx=xs[a]+cw*.5, mz=zs[b]+cd*.5;
-   let hole=false;
-   for(const st of holes){
-    const along=st.axis==='x'?mx:mz, across=st.axis==='x'?mz:mx, ac=st.axis==='x'?st.z:st.x;
-    const dir=st.a1>=st.a0?1:-1, span=abs(st.a1-st.a0);
-    // Cut ONLY over lower 78% of stair run so top step connects directly to solid upper floor!
-    const hA0=min(st.a0, st.a0+dir*span*.78), hA1=max(st.a0, st.a0+dir*span*.78);
-    if(abs(across-ac)<st.halfW+.12 && along>hA0-.15 && along<hA1+.05){hole=true;break;}
+  // v0.25 hotfix: exact analytical rectangle subtraction around stairwell cutouts (0.00m visual-vs-hitbox precision!)
+  const ix0=cx-w*.5+.22, ix1=cx+w*.5-.22, iz0=cz-d*.5+.22, iz1=cz+d*.5-.22;
+  let rects=[[ix0,ix1,iz0,iz1]];
+  for(const st of holes){
+   const dir=st.a1>=st.a0?1:-1, span=abs(st.a1-st.a0);
+   const hA0=min(st.a0, st.a0+dir*span*.78), hA1=max(st.a0, st.a0+dir*span*.78);
+   const hx0=st.axis==='x'?hA0-.06:st.x-st.halfW-.06;
+   const hx1=st.axis==='x'?hA1+.04:st.x+st.halfW+.06;
+   const hz0=st.axis==='x'?st.z-st.halfW-.06:hA0-.06;
+   const hz1=st.axis==='x'?st.z+st.halfW+.06:hA1+.04;
+   const next=[];
+   for(const [rx0,rx1,rz0,rz1] of rects){
+    if(rx1<=hx0||rx0>=hx1||rz1<=hz0||rz0>=hz1){next.push([rx0,rx1,rz0,rz1]);continue;}
+    if(rx0<hx0)next.push([rx0,hx0,rz0,rz1]);
+    if(rx1>hx1)next.push([hx1,rx1,rz0,rz1]);
+    const cx0=max(rx0,hx0), cx1=min(rx1,hx1);
+    if(cx1-cx0>.04){
+     if(rz0<hz0)next.push([cx0,cx1,rz0,hz0]);
+     if(rz1>hz1)next.push([cx0,cx1,hz1,rz1]);
+    }
    }
-   occ[a*nz+b]=hole?0:1;
+   rects=next;
   }
-  const used=new Uint8Array(nx*nz);
-  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){
-   if(!occ[a*nz+b]||used[a*nz+b])continue;
-   let b1=b; while(b1+1<nz&&occ[a*nz+b1+1]&&!used[a*nz+b1+1])b1++;
-   let a1=a;
-   outer: while(a1+1<nx){
-    for(let q=b;q<=b1;q++)if(!occ[(a1+1)*nz+q]||used[(a1+1)*nz+q])break outer;
-    a1++;
-   }
-   for(let u=a;u<=a1;u++)for(let q=b;q<=b1;q++)used[u*nz+q]=1;
-   const x0=xs[a], x1=min(xs[a1]+cell,ix1), z0=zs[b], z1=min(zs[b1]+cell,iz1);
-   const cw=x1-x0, cd=z1-z0, mx=(x0+x1)*.5, mz=(z0+z1)*.5;
-   box('grit',mx,fy-.08,mz,cw+.02,.16,cd+.02,0x6d7376);
-   solid(mx,mz,cw+.02,cd+.02,fy,fy-.16,'floor');
+  for(const [x0,x1,z0,z1] of rects){
+   const cw=x1-x0, cd=z1-z0;
+   if(cw<.04||cd<.04)continue;
+   const mx=(x0+x1)*.5, mz=(z0+z1)*.5;
+   box('grit',mx,fy-.08,mz,cw,.16,cd,0x6d7376);
+   solid(mx,mz,cw,cd,fy,fy-.16,'floor');
   }
   // Waist-high safety guardrail along the open side of each stairwell opening on floor fy
   for(const st of holes){
@@ -632,19 +628,23 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
   }
  }
  // Upper-floor nest: sniper or MG on a floor 2..floors overlooking the street
- const nf=2+((id*7)%max(1,floors-1));
- const ny=(min(nf,floors)-1)*EDGE_FH;
- let nx=cx,nz=cz,bearing=0;
- if(sideDir==='W'){nx=cx-w*.5+1.3;bearing=-PI/2;}
- else if(sideDir==='E'){nx=cx+w*.5-1.3;bearing=PI/2;}
- else if(sideDir==='S'){nz=cz+d*.5-1.3;bearing=0;}
- else {nz=cz-d*.5+1.3;bearing=PI;}
- if(sideDir==='W'||sideDir==='E') nz=cz+d*.28; else nx=cx+w*.28;
- const kind=(id%2)?'mg':'sniper';
- nests.push({kind,x:nx,y:ny,z:nz,bearing,inBuilding:true});
- for(let i=0;i<3;i++)for(let j=-1;j<=1;j++){
-  const ox=(sideDir==='W'?-.5:sideDir==='E'?.5:0), oz=(sideDir==='S'?.5:sideDir==='N'?-.5:0);
-  scenery('grit',ball,nx+ox+(sideDir==='S'||sideDir==='N'?j*.5:0),ny+.13+i*.2,nz+oz+(alongZ?j*.5:0),.24,.13,.34,0x8a8065,0,.04,.06);
+ // v0.25 hotfix: NEVER spawn enemies in our South starting base perimeter buildings (cz > 42),
+ // and place upper-floor nests on the clear end OPPOSITE the stairwell (never inside stairs/walls!)
+ if(cz<=42){
+  const nf=2+((id*7)%max(1,floors-1));
+  const ny=(min(nf,floors)-1)*EDGE_FH;
+  let nx=cx,nz=cz,bearing=0;
+  if(sideDir==='W'){nx=cx-w*.5+1.55;bearing=-PI/2;}
+  else if(sideDir==='E'){nx=cx+w*.5-1.55;bearing=PI/2;}
+  else if(sideDir==='S'){nz=cz+d*.5-1.55;bearing=0;}
+  else {nz=cz-d*.5+1.55;bearing=PI;}
+  if(sideDir==='W'||sideDir==='E') nz=cz-d*.14; else nx=cx-w*.14;
+  const kind=(id%2)?'mg':'sniper';
+  nests.push({kind,x:nx,y:ny,z:nz,bearing,inBuilding:true});
+  for(let i=0;i<3;i++)for(let j=-1;j<=1;j++){
+   const ox=(sideDir==='W'?-.55:sideDir==='E'?.55:0), oz=(sideDir==='S'?.55:sideDir==='N'?-.55:0);
+   scenery('grit',ball,nx+ox+(sideDir==='S'||sideDir==='N'?j*.5:0),ny+.13+i*.2,nz+oz+(alongZ?j*.5:0),.24,.13,.34,0x8a8065,0,.04,.06);
+  }
  }
 }
 function buildDistrict(parent){

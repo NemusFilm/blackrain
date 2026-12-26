@@ -4,11 +4,15 @@
 // is immutable in world space. A sprint shortens support to leave a ballistic flight.
 function toeFloor(a,x,z){
  if(a!==p&&!a.kind)return 0;
- if(a===p&&!a.under&&ramp(x,z)>=0)return ramp(x,z);
+ const maxUp=a.stance===1?.20:.34, maxDn=a.stance===1?.22:.28;
+ if(a===p&&!a.under){
+  const rY=ramp(x,z,0,a.y);
+  if(rY>=0)return clamp(rY,a.y-maxDn,a.y+maxUp);
+ }
  if(a.under||a.y>.04)return a.y;
- if(insideRoom(x,z))return .055;
+ if(insideRoom(x,z))return clamp(.055,a.y-maxDn,a.y+maxUp);
  const i=atGround(x,z);
- return soil[i]*scaleY*(.58-.47*soil[i+3]/255)
+ return clamp(soil[i]*scaleY*(.58-.47*soil[i+3]/255),a.y-maxDn,a.y+maxUp)
 }
 function footPlan(a,s,yaw,vx,vz,horizon){
  const w=a.stance===1?.146:.108,trail=(a.stance===1?.09:.021)*(1-clamp(hypot(vx,vz)))*s;
@@ -150,7 +154,9 @@ function advanceGait(a,f,d){
 }
 function footLocal(b,a,yaw){
  const x=b.at.x-a.x,z=b.at.z-a.z;
- return V(x*cos(yaw)+z*sin(yaw),b.at.y-a.y-(a.sole||0),-x*sin(yaw)+z*cos(yaw)).multiplyScalar(a.kind?1/1.074:1)
+ const maxY=a.stance===1?.28:.42;
+ const ly=clamp(b.at.y-a.y-(a.sole||0),-.28,maxY);
+ return V(x*cos(yaw)+z*sin(yaw),ly,-x*sin(yaw)+z*cos(yaw)).multiplyScalar(a.kind?1/1.074:1)
 }
 // Both legs must be able to reach their locked soles. Compress pelvis before IK
 // instead of shortening a step after contact or extending the shin.

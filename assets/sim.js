@@ -168,9 +168,39 @@ function updateItems(){
   if(a.kind==='loot')a.obj.visible=!p.looted[a.id]
  }
 }
+function _isOverStairHole(x,z,y){
+ if(y<0.5||typeof stairs==='undefined')return false;
+ for(const st of stairs){
+  if(!st.v023)continue;
+  if(abs(max(st.y0,st.y1)-y)>0.35)continue;
+  const along=st.axis==='x'?x:z, across=st.axis==='x'?z:x, ac=st.axis==='x'?st.z:st.x;
+  const dir=st.a1>=st.a0?1:-1, span=abs(st.a1-st.a0);
+  const hA0=min(st.a0,st.a0+dir*span*.78), hA1=max(st.a0,st.a0+dir*span*.78);
+  if(abs(across-ac)<st.halfW+.32&&along>hA0-.32&&along<hA1+.22)return true;
+ }
+ return false;
+}
 function spawn(kind,x,z,y,state){
  let a={x,z,y,kind,isCommander:kind==='commander',hp:kind==='commander'?145:kind==='mg'?105:82,injury:[0,0,0,0,0],step:0,striding:0,yaw:(kind==='soldier'||kind==='commander')?ran(-PI,PI):PI,wait:ran(.5,2),pause:ran(0,4),watch:0,alert:0,lastX:x,lastZ:z,see:0,burst:0,fire:ran(1.2,3),grenade:ran(6,14),swing:0,wind:0,chain:0,flinch:0,close:false,bleed:0,reload:0,action:0,life:0,scan:0,check:0,path:[],nav:0};
  if(state)Object.assign(a,state);
+ // v0.25 hotfix: validate spawn position against ALL walls, stairs, guardrails, furniture & upper-floor stair holes!
+ if(!a.dead&&a.hp>0&&typeof collides==='function'){
+  const u=a.under||0, rad=0.38;
+  const isBlocked=(sx,sz,sy)=>!!collides(sx,sz,sy,1.64,rad,u)||_isOverStairHole(sx,sz,sy);
+  if(isBlocked(a.x,a.z,a.y)){
+   let found=null;
+   const isMK=typeof isMountainKing==='function'&&isMountainKing();
+   for(let r=0.35;r<=3.6&&!found;r+=0.35){
+    for(let k=0;k<16;k++){
+     const ang=(k/16)*TAU, nx=a.x+cos(ang)*r, nz=a.z+sin(ang)*r;
+     const ny=(!u&&isMK)?terrainY(nx,nz):a.y;
+     if(!isBlocked(nx,nz,ny)){found={x:nx,z:nz,y:ny};break;}
+    }
+   }
+   if(found){a.x=found.x;a.z=found.z;a.y=found.y;a.lastX=found.x;a.lastZ=found.z;}
+   else if(!state?.uid){return null;} // never spawn an enemy stuck inside a wall or stair block!
+  }
+ }
  if(kind==='commander')a.isCommander=true;
  if(!a.uid&&p)a.uid=p.nextUid++;kit(a);a.model=person(false,kind==='commander'?'soldier':kind);
  if(a.isCommander&&typeof attachCommanderAccents==='function')attachCommanderAccents(a.model);
@@ -183,8 +213,8 @@ function collides(x,z,y,h,r=.28,floor=0){
  for(let b of solids[floor]){
   // v0.23 hotfix: cheap bounds rejection first; ramp() scans every stair, so only run it for solids that overlap.
   if(b.top<=y+.04||b.base>=y+h||x+r<=b.l||x-r>=b.r||z+r<=b.n||z-r>=b.s)continue;
-  if(b.kind==='stair'&&abs(ramp(x,z,.29)-y)<.37)continue;
-  if(b.kind==='floor'&&ramp(x,z,.04)>=0&&abs(ramp(x,z,.04)-y)<.27)continue;
+  if(b.kind==='stair'&&ramp(x,z,.06,y)>=0&&abs(ramp(x,z,.06,y)-y)<.34)continue;
+  if(b.kind==='floor'&&ramp(x,z,.04,y)>=0&&abs(ramp(x,z,.04,y)-y)<.27)continue;
   return b
  }
  return false
@@ -912,7 +942,7 @@ function tickPlayer(){
  const _br=typeof breachRampY==='function'?breachRampY(p.x,p.z,.08):null;
  const _gY=_br?(p.under?(_br.worldY-SEWER_Y):_br.worldY):(p.under?0:(typeof terrainY==='function'?terrainY(p.x,p.z):0));
  const _efY=p.under?-1:(typeof edgeFloorAt==='function'?edgeFloorAt(p.x,p.z,p.y):-1);
-  if(p.v||(p.y>_gY+0.02&&ramp(p.x,p.z,.03)<0&&abs(p.y-slabTop)>.005&&(_efY<0||abs(p.y-_efY)>.12))){
+  if(p.v||(p.y>_gY+0.02&&ramp(p.x,p.z,.03,p.y)<0&&abs(p.y-slabTop)>.005&&(_efY<0||abs(p.y-_efY)>.12))){
   p.v-=10.5*dt;let Y=max(_gY,p.y+p.v*dt);
   let hit=collides(p.x,p.z,Y,moverHeight(),.27,p.under);
   if(hit&&p.v<0&&hit.top<=p.y+.15){Y=hit.top;p.v=0}
