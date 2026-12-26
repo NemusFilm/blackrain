@@ -133,14 +133,43 @@ function apartments(X,Z,id){
  }
  seed=prev
 }
+function stairAt(x,z,margin=0){
+ let best=null,bh=-1;
+ for(const s of stairs){
+  let h=-1;
+  if(s.v023){
+   const along=s.axis==='x'?x:z, across=s.axis==='x'?z:x, ac=s.axis==='x'?s.z:s.x;
+   if(abs(across-ac)>s.halfW+margin)continue;
+   const lo=min(s.a0,s.a1),hi=max(s.a0,s.a1);
+   if(along<lo-margin||along>hi+margin)continue;
+   h=mix(s.y0,s.y1,clamp((along-s.a0)/(s.a1-s.a0)));
+  }else if(abs(x-s.x)<.92+margin&&abs(z-s.z)<2.7+margin)h=slabTop*clamp((s.z+2.7-z)/5.4);
+  if(h>bh){bh=h;best=s;}
+ }
+ return best?{s:best,h:bh}:null;
+}
 function ramp(x,z,margin=0){
- for(const s of stairs)if(abs(x-s.x)<.92+margin&&abs(z-s.z)<2.7+margin)return slabTop*clamp((s.z+2.7-z)/5.4);
- return -1
+ const q=stairAt(x,z,margin);
+ return q?q.h:-1;
+}
+function edgeFloorAt(x,z,y){
+ if(typeof edgeRooms==='undefined')return -1;
+ for(let i=0;i<edgeRooms.length;i++){
+  const r=edgeRooms[i];
+  if(abs(x-r.x)<r.w*.5-.05&&abs(z-r.z)<r.d*.5-.05){
+   let best=0;
+   for(let f=1;f<(r.floors||1);f++){const fy=f*3.0;if(y>=fy-.45&&fy>best)best=fy;}
+   return best;
+  }
+ }
+ return -1;
 }
 function levelAt(x,z,y,u=0){
  if(u)return .008;
  const s=ramp(x,z);
  if(s>=0)return s;
+ const ef=edgeFloorAt(x,z,y);
+ if(ef>=0)return ef;
  return y>=slabTop-.08&&insideRoom(x,z)?slabTop:groundAt(x,z,u)
 }
 function stepMove(a,dx,dz,h){
@@ -150,7 +179,11 @@ function stepMove(a,dx,dz,h){
   if(!u&&a===p&&!p.v&&!p.vault){
    const r=ramp(x,z,.015),q=ramp(a.x,a.z,.015);
    if(r>=0){if(abs(r-y)>.3)return;y=r}
-   else if(q>=0)y=q>slabTop/2?slabTop:0
+   else if(q>=0){
+    const st=stairAt(a.x,a.z,.015);
+    if(st&&st.s.v023){const top=max(st.s.y0,st.s.y1),bot=min(st.s.y0,st.s.y1);y=abs(q-top)<abs(q-bot)?top:bot;}
+    else y=q>slabTop/2?slabTop:0
+   }
   }
   if(!collides(x,z,y,h,.27,u)){a.x=x;a.z=z;a.y=y}
  }

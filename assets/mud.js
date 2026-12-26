@@ -54,6 +54,23 @@ function makeSoil(){
    soil[k]=Math.round(255*h);soil[k+1]=Math.round(255*water);soil[k+3]=Math.round(255*soft*open)
   }
  }
+ // v0.23: the deepened starting L-alley fell outside the procedural mud bands (soil stayed 0),
+ // so footprints could not indent it. Lay soft deformable mud across both legs of the alley.
+ const alleyMud=(x0,x1,z0,z1)=>{
+  for(let j=0;j<bedH;j++){
+   const z=(j+.5)/16-192;if(z<z0||z>z1)continue;
+   for(let i=0;i<bedW;i++){
+    const x=(i+.5)/16-40;if(x<x0||x>x1)continue;
+    const k=(j*bedW+i)*4;
+    const n=.62+.22*sin(x*1.31+z*.77)+.12*sin(x*4.1-z*3.3);
+    soil[k]=max(soil[k],Math.round(255*clamp(.075+.055*n,.05,.14)));
+    soil[k+1]=max(soil[k+1],Math.round(255*clamp(.05+.05*n,.03,.11)));
+    soil[k+3]=max(soil[k+3],Math.round(255*clamp(.62+.25*n,.55,.92)));
+   }
+  }
+ };
+ alleyMud(-4.7,4.7,43.6,70.1);
+ alleyMud(-27.6,-4.4,57.6,70.1);
  pristine=soil.slice();soilMap.needsUpdate=true;
 }
 function mudGrid(low=false){

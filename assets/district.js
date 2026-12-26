@@ -224,8 +224,8 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
   facade(cx-w*.5,cz,PI*.5,d,floors,t,c,true);
   // Solid back wall (east) and north/south side walls
   block(t,cx+w*.5,cz,.45,d,floors*3.0,0x676b6e);
-  block(t,cx,cz-d*.5,w,.45,3.05,0x6e7275);
-  block(t,cx,cz+d*.5,w,.45,3.05,0x6e7275);
+  block(t,cx,cz-d*.5,w,.45,floors*3.0,0x6e7275);
+  block(t,cx,cz+d*.5,w,.45,floors*3.0,0x6e7275);
   // Interior partition dividing into 2 tighter rooms with central doorway
   block('wall',cx,cz-d*.28,.22,d*.36,2.95,0x7f8285);
   block('wall',cx,cz+d*.28,.22,d*.36,2.95,0x7f8285);
@@ -234,7 +234,7 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
   addFurniture(cx+w*.24,cz-d*.26,0,0);
   addFurniture(cx+w*.24,cz+d*.26,0,PI*.5);
   block('wood',cx+w*.41,cz,.68,1.55,1.88,0x4f4337);
-  block('rust',cx-w*.24,cz+d*.34,.95,.82,1.15,0x4a4d49);
+  block('rust',cx-w*.24,cz-d*.34,.95,.82,1.15,0x4a4d49); // v0.23 fix: keep crate off the stair lane
   scatter(cx+w*.15,cz,2.1,10,.55);
   // Register 2 occupiable rooms inside this perimeter building
   if(typeof registerShelterRoom==='function'){
@@ -242,12 +242,12 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
    registerShelterRoom(cx+w*.22,cz+d*.24,0,w*.46,d*.46,'Комната '+(shelterRooms.length+1));
   }
   // Upper-floor solid shell behind street facade so building reads as full 3D 2-5 story mass
-  if(floors>1)box('grit',cx+1.1,3.05+(floors-1)*1.48,cz,w-2.1,(floors-1)*2.95,d-.3,0x585e61);
+  // v0.23: upper floors are hollow and enterable (solid filler removed)
  }else if(sideDir==='E'){
   facade(cx+w*.5,cz,-PI*.5,d,floors,t,c,true);
   block(t,cx-w*.5,cz,.45,d,floors*3.0,0x676b6e);
-  block(t,cx,cz-d*.5,w,.45,3.05,0x6e7275);
-  block(t,cx,cz+d*.5,w,.45,3.05,0x6e7275);
+  block(t,cx,cz-d*.5,w,.45,floors*3.0,0x6e7275);
+  block(t,cx,cz+d*.5,w,.45,floors*3.0,0x6e7275);
   block('wall',cx,cz-d*.28,.22,d*.36,2.95,0x7f8285);
   block('wall',cx,cz+d*.28,.22,d*.36,2.95,0x7f8285);
   block('wall',cx-w*.24,cz,w*.42,.22,2.95,0x7b7e81);
@@ -260,12 +260,12 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
    registerShelterRoom(cx-w*.22,cz-d*.24,0,w*.46,d*.46,'Комната '+(shelterRooms.length+1));
    registerShelterRoom(cx-w*.22,cz+d*.24,0,w*.46,d*.46,'Комната '+(shelterRooms.length+1));
   }
-  if(floors>1)box('grit',cx-1.1,3.05+(floors-1)*1.48,cz,w-2.1,(floors-1)*2.95,d-.3,0x585e61);
+  // v0.23: upper floors are hollow and enterable (solid filler removed)
  }else if(sideDir==='S'){
   facade(cx,cz+d*.5,0,w,floors,t,c,true);
   block(t,cx,cz-d*.5,w,.45,floors*3.0,0x676b6e);
-  block(t,cx-w*.5,cz,.45,d,3.05,0x6e7275);
-  block(t,cx+w*.5,cz,.45,d,3.05,0x6e7275);
+  block(t,cx-w*.5,cz,.45,d,floors*3.0,0x6e7275);
+  block(t,cx+w*.5,cz,.45,d,floors*3.0,0x6e7275);
   block('wall',cx-w*.25,cz,w*.34,.22,2.95,0x7f8285);
   block('wall',cx+w*.25,cz,w*.34,.22,2.95,0x7f8285);
   addFurniture(cx-w*.24,cz-d*.22,0,0);
@@ -274,12 +274,12 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
   if(typeof registerShelterRoom==='function'){
    registerShelterRoom(cx,cz-d*.22,0,w*.8,d*.46,'Комната '+(shelterRooms.length+1));
   }
-  if(floors>1)box('grit',cx,3.05+(floors-1)*1.48,cz-1.1,w-.3,(floors-1)*2.95,d-2.1,0x53575b);
+  // v0.23: upper floors are hollow and enterable (solid filler removed)
  }else{
   facade(cx,cz-d*.5,PI,w,floors,t,c,true);
   block(t,cx,cz+d*.5,w,.45,floors*3.0,0x676b6e);
-  block(t,cx-w*.5,cz,.45,d,3.05,0x6e7275);
-  block(t,cx+w*.5,cz,.45,d,3.05,0x6e7275);
+  block(t,cx-w*.5,cz,.45,d,floors*3.0,0x6e7275);
+  block(t,cx+w*.5,cz,.45,d,floors*3.0,0x6e7275);
   block('wall',cx-w*.25,cz,w*.34,.22,2.95,0x7f8285);
   block('wall',cx+w*.25,cz,w*.34,.22,2.95,0x7f8285);
   addFurniture(cx-w*.24,cz+d*.22,0,0);
@@ -288,7 +288,93 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
   if(typeof registerShelterRoom==='function'){
    registerShelterRoom(cx,cz+d*.22,0,w*.8,d*.46,'Комната '+(shelterRooms.length+1));
   }
-  if(floors>1)box('grit',cx,3.05+(floors-1)*1.48,cz+1.1,w-.3,(floors-1)*2.95,d-2.1,0x53575b);
+  // v0.23: upper floors are hollow and enterable (solid filler removed)
+ }
+ addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id);
+}
+
+// v0.23: enterable upper floors (2..5) in perimeter buildings, linked by stair flights.
+const EDGE_FH=3.0;
+function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
+ if(floors<2)return;
+ // Stair runs along the axis parallel to the street facade, against the back wall.
+ const alongZ = sideDir==='W'||sideDir==='E';
+ const wid=1.5;
+ for(let f=0;f<floors-1;f++){
+  const y0=f*EDGE_FH, y1=(f+1)*EDGE_FH;
+  // alternate direction each flight (switchback), offset sideways so flights don't overlap
+  const lane=(f%2?1:-1);
+  let st;
+  const len = alongZ ? min(4.8, (sideDir==='W'? w : w) *.5 - 1.3) : min(4.8, d*.5 - 1.3);
+  if(alongZ){
+   // street side of the central partition (x=cx), running across the depth
+   const sz = cz + d*.5 - 1.6;
+   const a0 = sideDir==='W' ? cx - w*.5 + 1.0 : cx + w*.5 - 1.0;
+   const a1 = sideDir==='W' ? cx - 0.35 : cx + 0.35;
+   st={v023:true,axis:'x',x:(a0+a1)*.5,z:sz,a0:f%2?a1:a0,a1:f%2?a0:a1,y0,y1,halfW:wid*.5};
+  }else{
+   const sx = cx + w*.5 - 1.6;
+   const a0 = sideDir==='S' ? cz + d*.5 - 1.0 : cz - d*.5 + 1.0;
+   const a1 = sideDir==='S' ? cz + 0.35 : cz - 0.35;
+   st={v023:true,axis:'z',x:sx,z:(a0+a1)*.5,a0:f%2?a1:a0,a1:f%2?a0:a1,y0,y1,halfW:wid*.5};
+  }
+  // if flights share the same footprint, shift odd flights sideways
+  // every flight gets its own lane so stacked flights never overlap in plan (ramp would pick the wrong height)
+  if(alongZ) st.z -= wid*f; else st.x -= wid*f;
+  stairs.push(st);
+  const steps=16;
+  for(let k=0;k<steps;k++){
+   const t=(k+.5)/steps;
+   const along=mix(st.a0,st.a1,t), h=mix(y0,y1,(k+1)/steps);
+   const X=st.axis==='x'?along:st.x, Z=st.axis==='z'?along:st.z;
+   const sw=st.axis==='x'?len/steps+.02:wid, sd=st.axis==='z'?len/steps+.02:wid;
+   box('grit',X,h-.08,Z,sw,.16,sd,0xa2a6a6);
+  }
+  // stair volume is walkable: height comes from ramp(); no blocking solid
+ }
+ // Floor slabs for floors 2..floors, with a hole over the stair footprints
+ for(let f=1;f<floors;f++){
+  const fy=f*EDGE_FH;
+  // slab split into strips along the stair axis, skipping strips overlapping any stair of this level
+  const holes=[];
+  for(const st of stairs){
+   if(!st.v023)continue;
+   if(abs(max(st.y0,st.y1)-fy)>.05)continue;
+   // stair belongs to this building?
+   if(abs(st.x-cx)>w*.5||abs(st.z-cz)>d*.5)continue;
+   holes.push(st);
+  }
+  const ix0=cx-w*.5+.25, ix1=cx+w*.5-.25, iz0=cz-d*.5+.25, iz1=cz+d*.5-.25;
+  // cut holes across the perpendicular axis: build slab as grid of 0.6m cells, skip cells inside holes
+  const cell=0.7;
+  for(let x=ix0;x<ix1-.01;x+=cell){
+   for(let z=iz0;z<iz1-.01;z+=cell){
+    const cw=min(cell,ix1-x), cd=min(cell,iz1-z), mx=x+cw*.5, mz=z+cd*.5;
+    let hole=false;
+    for(const st of holes){
+     const along=st.axis==='x'?mx:mz, across=st.axis==='x'?mz:mx, ac=st.axis==='x'?st.z:st.x;
+     if(abs(across-ac)<st.halfW+.25 && along>min(st.a0,st.a1)-.3 && along<max(st.a0,st.a1)+.3){hole=true;break;}
+    }
+    if(hole)continue;
+    box('grit',mx,fy-.08,mz,cw+.01,.16,cd+.01,0x6d7376);
+    solid(mx,mz,cw,cd,fy,fy-.16,'floor');
+   }
+  }
+ }
+ // Upper-floor nest: sniper or MG on a floor 2..floors overlooking the street
+ const nf=2+((id*7)%max(1,floors-1));
+ const ny=(min(nf,floors)-1)*EDGE_FH;
+ let nx=cx,nz=cz,bearing=0;
+ if(sideDir==='W'){nx=cx-w*.5+1.3;bearing=-PI/2;}
+ else if(sideDir==='E'){nx=cx+w*.5-1.3;bearing=PI/2;}
+ else if(sideDir==='S'){nz=cz+d*.5-1.3;bearing=0;}
+ else {nz=cz-d*.5+1.3;bearing=PI;}
+ if(sideDir==='W'||sideDir==='E') nz=cz+d*.28; else nx=cx+w*.28;
+ const kind=(id%2)?'mg':'sniper';
+ nests.push({kind,x:nx,y:ny,z:nz,bearing,inBuilding:true});
+ for(let i=0;i<3;i++)for(let j=-1;j<=1;j++){
+  const ox=(sideDir==='W'?-.5:sideDir==='E'?.5:0), oz=(sideDir==='S'?.5:sideDir==='N'?-.5:0);
+  scenery('grit',ball,nx+ox+(sideDir==='S'||sideDir==='N'?j*.5:0),ny+.13+i*.2,nz+oz+(alongZ?j*.5:0),.24,.13,.34,0x8a8065,0,.04,.06);
  }
 }
 function buildDistrict(){
@@ -309,7 +395,12 @@ function buildDistrict(){
     if(s===1&&i===0)continue; // Open for L-shaped alley at (0, +44..+58)
     if(s===-1&&i===0)continue; // Open for Right-Center short passage at (0, -44..-54)
     if(s===1){
-     edgeRoom(i*13,49.5,12.2,10.0,'N',endFloors[i+2],_erId++);
+     // v0.23 fix: extend to the L-alley edges: inner ones (i=+-1) widen toward the straight leg,
+     // outer ones (i=+-2) deepen north to the bent leg.
+     let bx=i*13, bw=12.2, bz=49.5, bd=10.0;
+     if(abs(i)===1){bw=14.35; bx=i*(4.75+bw*.5);}
+     if(abs(i)===2){bd=13.2; bz=44.5+bd*.5;}
+     edgeRoom(bx,bz,bw,bd,'N',endFloors[i+2],_erId++);
     }else{
      // Divider buildings flanking the right-center short passage (enterable from Sector 1 side!)
      edgeRoom(i*13,-49.0,12.2,9.2,'S',endFloors[i+2],_erId++);
@@ -322,12 +413,29 @@ function buildDistrict(){
  // Ethan & clones spawn deep in the bent leg (around the corner), hidden from the street.
  box('grit',0,-.24,57.0,9.4,.06,26.2,0x585e62);
  box('grit',-16.0,-.24,64.0,23.4,.06,12.2,0x585e62);
- // Alley boundary walls (tall brick/concrete urban walls framing the L-shape with zero void gaps)
- block('red',4.75,57.0,.5,26.8,12.5,0x74665c); // East wall of straight leg
- block('wall',-4.75,51.0,.5,14.4,12.5,0x757a7e); // West wall of straight leg up to the corner (z +44..+58)
- block('wall',-16.0,57.75,23.4,.5,12.5,0x757a7e); // South wall of bent leg
- block('red',-11.4,70.25,33.8,.6,13.5,0x6e6058); // Far back wall of L-alley
- block('wall',-27.75,64.0,.6,13.0,13.5,0x6b7074); // West cap wall of bent leg (near evacuation)
+ // v0.23: ruined multi-story perimeter buildings frame the deepened L-alley (replacing bare walls).
+ // East side of the straight leg (facade faces west into the alley)
+ // v0.23 fix: lower straight-leg sides and south side of the bent leg are formed by the
+ // south perimeter buildings (x=+-13, +-26, z=49.5); extra buildings there overlapped them
+ // and blocked their stairs. Those existing buildings are extended to the alley edges.
+ edgeRoom(10.3,64.6,10.6,13.2,'W',3,_erId++);
+ // Back (north) side of the L-alley (facade faces south into the alley)
+ edgeRoom(-16.0,75.6,23.0,10.0,'N',4,_erId++);
+ edgeRoom(0.2,75.6,9.0,10.0,'N',3,_erId++);
+ // West cap of the bent leg (facade faces east into the alley)
+ edgeRoom(-32.6,64.0,9.2,12.4,'E',4,_erId++);
+ // Seal gaps between the alley buildings so no void is visible
+ block('wall',10.3,57.9,10.6,0.6,13.5,0x666a6d);
+ block('red',-10.3,57.9,10.6,0.6,13.5,0x6e6058);
+ block('wall',4.9,75.6,0.8,10.0,13.5,0x666a6d);
+ block('wall',-27.9,75.6,1.2,10.0,13.5,0x666a6d);
+ block('red',-32.6,70.6,9.2,1.0,13.5,0x6e6058);
+ block('wall',-32.6,57.5,9.2,1.0,13.5,0x666a6d);
+ // v0.23 fix: removed seal that stood inside the deepened south-west building
+ block('wall',-4.6,75.6,0.6,10.0,13.5,0x666a6d);
+ // Outer backing walls behind the new alley buildings
+ block('wall',-11.0,81.0,46.0,.7,16.5,0x55595c);
+ block('wall',-37.6,66.0,.7,32.0,16.5,0x55595c);
  // Cover props inside L-alley (sandbags/crates)
  scatter(-2.8,62.5,1.8,8,.45);
  scatter(-9.0,66.5,1.6,8,.45);
@@ -366,10 +474,11 @@ function buildDistrict(){
   // Inter-building masonry filler piers along West & East Sector 2 perimeter (between cz = -64..-172)
   for(let zm of [-73,-91,-109,-127,-145,-163])block('wall',s*32.1,zm,9.4,1.9,15.4,0x616568);
   // Seal gap between Sector 1 (z=-44.4) and Sector 2 (z=-55.6) along West & East perimeter
-  block('wall',s*32.1,-50.0,9.6,12.4,15.4,0x64686b);
+  // v0.23 fix: corner seals stay outside the corner buildings' outer wall (|x|>=32.1) so they no longer fill the stair side.
+  block('wall',s*34.55,-50.0,4.9,12.4,15.4,0x64686b);
   // Seal all 4 outer corners (SW, SE, NW, NE) solid
-  block('red',s*32.1,49.5,10.2,11.0,15.4,0x606467);
-  block('wall',s*32.1,-183.0,10.2,11.0,15.4,0x606467);
+  block('red',s*34.55,49.5,4.9,11.0,15.4,0x606467);
+  block('wall',s*34.55,-183.0,4.9,11.0,15.4,0x606467);
   // Continuous full-height solid outer backing wall along entire West & East map edge
   block('wall',s*37.0,-66.5,.7,244.0,16.5,0x55595c);
   // Inter-building slits along South (z=+49.5) and Divider (z=-49.0)
@@ -379,14 +488,14 @@ function buildDistrict(){
   block('wall',s*5.85,-49.0,2.7,9.8,15.4,0x666a6d);
  }
  // Seal gaps between South perimeter buildings (x=±6.9) and L-alley walls (x=±4.75)
- block('red',5.85,49.6,2.7,9.6,15.4,0x67635e);
- block('wall',-5.85,47.1,2.7,5.8,15.4,0x696d70);
+ // v0.23 fix: gap seals removed; widened south buildings now reach the L-alley edges.
  // Inter-building slits along North (far-right) Sector 2 perimeter (z=-183)
  for(let xm of [-19.5,-6.5,6.5,19.5])block('red',xm,-183.1,1.8,9.4,15.4,0x626669);
  // Continuous full-height solid North & South outer backing walls
  block('wall',0,-188.1,74.8,.7,16.5,0x55595c);
- block('wall',21.0,54.6,33.0,.7,16.5,0x55595c);
- block('wall',-26.4,54.6,22.0,.7,16.5,0x55595c);
+ // v0.23 fix: backing walls moved behind the deepened outer south buildings (north edge z=57.7)
+ block('wall',28.05,58.05,8.1,.7,16.5,0x55595c);
+ block('wall',-28.05,58.05,8.1,.7,16.5,0x55595c);
  // Ground asphalt slab underneath Sector 2 (so Sector 2 streets are solid wet dark asphalt even beyond mudGrid)
  for(let [za,zb] of [[-54,-79.3],[-80.7,-119.3],[-120.7,-159.3],[-160.7,-184]])box('grit',0,-.24,(za+zb)*.5,56,.08,abs(zb-za),0x495056);
 

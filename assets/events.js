@@ -41,9 +41,18 @@ function equipment(f,a){
   }else for(let j=0;j<a.stock;j++)k.grenades.push(stickGrenade())
  }
  const cap=!!a.captive,held=hero&&cap||!hero&&p?.captive?.id===a.uid;
- const sling=!gun.visible||held||!!a.throwPlan;
- k.sling.visible=sling&&!a.lostGun;
- if(sling){
+ // v0.23: a hidden gun mesh no longer means "sling it on the back". RP/panic/cold/sit poses hid the gun,
+ // and that put the rifle on the back while the character still held the rifle pose.
+ const dead=!!a.dead||a.hp<=0;
+ const unarmed=hero&&!!a.hands;
+ const climbing=!!a.climb;
+ const healing=(f.treat||0)>=.4||(a.healing||0)>0;
+ const surrender=!!a.surrendering||a._rpManual==='panic_surrender';
+ const sling=held||!!a.throwPlan||unarmed||climbing||healing||surrender;
+ k.sling.visible=sling&&!a.lostGun&&!dead;
+ if(dead){gun.visible=false;}
+ else if(!sling&&!a.lostGun&&hero){gun.visible=true;}
+ if(sling&&!dead){
   gun.visible=!hero||!a.lostGun;
   const offset=hero?.177:.265;
   gun.position.copy(V(-.125,-.076,offset).applyQuaternion(r[2].quaternion)).add(r[2].position);
