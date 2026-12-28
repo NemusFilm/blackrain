@@ -412,3 +412,18 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 #missionFooter{display:flex;justify-content:flex-end;padding-top:1.8rem;border-top:1px solid rgba(190,220,240,0.16);flex:0 0 auto}
 #missionBack{min-width:19rem;height:5.8rem;font:600 2.7rem/1 os,Arial,sans-serif;letter-spacing:.12em}
 .pmShot{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.6rem;margin-bottom:.6rem;background:#0a131c;display:block}
+
+/* v0.33 hotfix: touch scrolling in Settings / Error History / Mission select and other scroll panels.
+   The global rule "*{touch-action:none}" applies to every descendant, and the browser intersects
+   touch-action along the hit element's ancestor chain, so scroll containers AND all their children
+   must explicitly allow vertical panning. */
+#settingsBody,#settingsBody *,#errHistBody,#errHistBody *,
+#missionModalBody,#missionModalBody *,
+#content,#content *,
+#rpMenu .rpGrid,#rpMenu .rpGrid *,
+#testLabPanel,#testLabPanel *{touch-action:pan-y}
+#settingsBody,#errHistBody,#missionModalBody{min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#content{overscroll-behavior:contain}
+#rpMenu .rpGrid,#testLabPanel{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+/* Range sliders keep full touch control so dragging the thumb horizontally still works. */
+#settingsBody input[type=range],#settingsBody input[type=range] *{touch-action:none}

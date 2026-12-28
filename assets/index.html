@@ -1,15 +1,43 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Чёрный ливень 0.33</title>
 <script>(function(){
 var KEY='brErrorHistory_v1',MAX=500,entries=[],listeners=[];
-try{var raw=sessionStorage.getItem(KEY);if(raw){var parsed=JSON.parse(raw);if(Array.isArray(parsed))entries=parsed.slice(-MAX);}}catch(e){}
+try{var raw=sessionStorage.getItem(KEY);if(raw){var parsed=JSON.parse(raw);if(Array.isArray(parsed))entries=compactFreeze(parsed).slice(-MAX);}}catch(e){}
 function pad(n,w){var s=String(n);while(s.length<w)s='0'+s;return s;}
 function stamp(){var d=new Date();return pad(d.getHours(),2)+':'+pad(d.getMinutes(),2)+':'+pad(d.getSeconds(),2)+'.'+pad(d.getMilliseconds(),3);}
 function persist(){try{sessionStorage.setItem(KEY,JSON.stringify(entries.slice(-MAX)));}catch(e){}}
 function notify(){for(var i=0;i<listeners.length;i++){try{listeners[i](entries);}catch(e){}}}
+function isNoiseWarn(m){return /build\/three(\.min)?\.js.{0,40}deprecated|deprecated with r1\d\d/i.test(String(m||''));}
+function freezeKey(m){return String(m||'').replace(/\d+([.,]\d+)?/g,'#').replace(/\s+/g,' ').trim();}
+function compactFreeze(list){
+ var out=[],seen={};
+ for(var i=0;i<list.length;i++){
+  var e=list[i];if(!e||typeof e!=='object')continue;
+  if(e.cat==='WARN'&&isNoiseWarn(e.msg))continue;
+  if(e.cat==='FREEZE'){
+   var k=freezeKey(e.msg);
+   if(seen[k]!==undefined){var t=out[seen[k]];t.count=(t.count||1)+(e.count||1);t.ts=e.ts||t.ts;continue;}
+   seen[k]=out.length;
+  }
+  out.push(e);
+ }
+ return out;
+}
 function addEntry(cat,msg,loc,stack){
  var m=String(msg||'Неизвестная ошибка');
  var l=loc?String(loc):'';
  var st=stack?String(stack):'';
+ if(cat==='WARN'&&isNoiseWarn(m))return;
+ if(cat==='FREEZE'){
+  var fk=freezeKey(m);
+  for(var j=entries.length-1;j>=0;j--){
+   var fe=entries[j];
+   if(fe.cat==='FREEZE'&&freezeKey(fe.msg)===fk){
+    fe.count=(fe.count||1)+1;fe.ts=stamp();fe.msg=m;
+    if(st)fe.stack=st;
+    persist();notify();return;
+   }
+  }
+ }
  var last=entries.length?entries[entries.length-1]:null;
  if(last&&last.cat===cat&&last.msg===m&&last.loc===l){
   last.count=(last.count||1)+1;
