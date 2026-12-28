@@ -1370,6 +1370,11 @@ function buildMissionWorld(missionId) {
 function renderMissionModal() {
  const grid = $('missionCardsGrid');
  if (!grid) return;
+ const footPlay = $('missionPlay');
+ if (footPlay) {
+  const m = getMissionDef(currentMission);
+  footPlay.textContent = (hasMissionSave(currentMission) ? 'ПРОДОЛЖИТЬ · ' : 'ИГРАТЬ · ') + (m ? m.name : '');
+ }
  grid.innerHTML = MISSIONS.map(m => {
   const active = m.id === currentMission;
   const hasSave = hasMissionSave(m.id);
@@ -1396,6 +1401,16 @@ function renderMissionModal() {
  }).join('');
 
  if (typeof wireNorwayCloneSelector === 'function') wireNorwayCloneSelector(grid, renderMissionModal);
+ // v0.35: tapping anywhere on a mission card selects that mission (buttons keep their own actions)
+ grid.querySelectorAll('.mmCard').forEach(card => {
+  card.onclick = e => {
+   if (e.target.closest('button, input, a, .nwSquadBox')) return;
+   const id = card.dataset.mission;
+   if (!id) return;
+   selectMission(id);
+   renderMissionModal();
+  };
+ });
  grid.querySelectorAll('[data-mm-pick]').forEach(btn => {
   btn.onclick = () => {
    selectMission(btn.dataset.mmPick);
@@ -1458,6 +1473,22 @@ function _wireMissionMenuButtons() {
  if (backBtn && !backBtn._wired) {
   backBtn._wired = true;
   backBtn.onclick = closeMissionMenu;
+ }
+ // v0.35: footer play button starts the currently selected mission and is always visible
+ const playBtn = $('missionPlay');
+ if (playBtn && !playBtn._wired) {
+  playBtn._wired = true;
+  playBtn.onclick = () => {
+   const id = currentMission;
+   selectMission(id);
+   closeMissionMenu();
+   if (typeof started !== 'undefined' && started) {
+    if (typeof hide === 'function' && $('panel')) hide($('panel'), true);
+    switchMissionInGame(id, false);
+   } else if (typeof play === 'function') {
+    play();
+   }
+  };
  }
 }
 

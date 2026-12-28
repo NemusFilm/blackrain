@@ -310,7 +310,7 @@ function partition(g,hero,flags,part,prior=0){
 function componentVisibility(f){
  const bits=f.loss||0;
  const _hv=!(bits&headBits);f.head.visible=_hv;
- if(f.isIshimura&&f.ishimuraMeshes){f.ishimuraMeshes.head.visible=_hv;f.ishimuraMeshes.scalp.visible=_hv;f.ishimuraMeshes.hair.visible=_hv;}
+ if(f.isIshimura&&f.ishimuraMeshes){f.ishimuraMeshes.head.visible=_hv;f.ishimuraMeshes.scalp.visible=_hv;f.ishimuraMeshes.hair.visible=_hv&&!f.ishimuraMeshes.hair.userData.replacedByKoreanHair;}
  if(f.collar)f.collar.visible=!(bits&8192);
  if(f.kit)f.kit.visible=!(bits&(65536|131072));
  f.r[7].visible=!(goneLegs(f)&4);f.r[13].visible=!(goneLegs(f)&8);
@@ -626,6 +626,8 @@ function separatePart(f,l,origin,u,actor){
 }
 function loseLimb(a,l,origin){
  if(!l||missing(a,l))return false;
+ // v0.35 setting «Расчленёнка»: OFF keeps damage/death but never detaches limbs or heads
+ if(typeof prefs!=='undefined'&&prefs.dismember===false)return false;
  const f=liveRig(a),u=a.under||0;
  separatePart(f,l,origin,u,a);
  a.loss=(a.loss||0)|l.flag;applyLoss(f,a.loss);

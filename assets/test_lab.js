@@ -1075,6 +1075,7 @@
 
   function crashDismember(bitMask, label) {
     if (!p) return;
+    if (typeof prefs !== 'undefined' && prefs.dismember === false) { if (typeof say === 'function') say('Расчленёнка выключена в настройках', 2.2); return; }
     p.guard = 0;
     p.loss = (p.loss || 0) | bitMask;
     if (typeof applyLoss === 'function') applyLoss(player, p.loss);

@@ -379,10 +379,12 @@ function updateInternalSkeleton(a,f,showAll=false){
  exposed.clear();broken.clear();
 
  if(!prefs.less){
+  const mild=prefs.severeWounds===false;
   if(a?.zoneState){
    for(const [code,st] of Object.entries(a.zoneState)){
     const z=typeof zonesByCode!=='undefined'?zonesByCode[code]:null;
     if(!z||!z.boneKey)continue;
+    if(mild){if(st.severed){exposed.add(z.boneKey);broken.add(z.boneKey)}continue}
     if(st.fractured||st.eviscerated||st.severed||st.hp<z.maxHp*.55){
      exposed.add(z.boneKey);
      if(st.fractured||st.severed||st.hp<z.maxHp*.35)broken.add(z.boneKey)
@@ -390,6 +392,7 @@ function updateInternalSkeleton(a,f,showAll=false){
    }
   }
   for(const h of a?.holes||[]){
+   if(mild){if(h.edge&&h.boneKey){exposed.add(h.boneKey);broken.add(h.boneKey)}continue}
    if(h.deep||h.open||h.evisc||h.fractured){
     if(h.boneKey){
      exposed.add(h.boneKey);

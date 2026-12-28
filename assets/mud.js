@@ -263,7 +263,7 @@ function coat(group,partName,fp=false){
     vec2 beads=fract(coord*vec2(38.,26.)+vec2(0.,time*.62+maskNoise*2.))-.5;
     float waterBead=1.-smoothstep(.026,.082,length(beads));
     outgoingLight=mix(outgoingLight,vec3(.103,.059,.033)*(.31+2.2*maskNoise),stained*.92);
-    outgoingLight=mix(outgoingLight,vec3(.18,.008,.004)*(.38+2.1*dust),wound*.94);
+    outgoingLight=mix(outgoingLight,vec3(.10,.004,.005)*(.38+1.5*dust),wound*.94);
     outgoingLight+=damp*(vec3(.16,.211,.29)*waterBead*(.2+.8*clumps)+vec3(.02,.032,.05)*fleck);
     #include <opaque_fragment>
    `)

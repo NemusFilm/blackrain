@@ -266,7 +266,7 @@ const _FRAG_BODY = [
   '}',
   'if(scarShade.x>.01){',
   '  float sc=clamp(scarShade.x,0.,1.),dp=clamp(scarShade.y,0.,1.);',
-  '  vec3 raw=mix(vec3(.24,.022,.024),vec3(.055,.003,.005),dp)*(.75+.5*n);',
+  '  vec3 raw=mix(vec3(.13,.008,.009),vec3(.045,.002,.004),dp)*(.75+.5*n);',
   '  outgoingLight=mix(outgoingLight,raw+.15*reflectedLight.directSpecular,sc*.92);',
   '}',
   'if(vein>.04){',
@@ -287,7 +287,7 @@ const _FRAG_BODY = [
   '  gz=mix(gz,vec3(.20,.135,.075)*(.7+.6*n),clamp(gd,0.,.88));',
   '  float sk=clamp(gauzeSoak,0.,1.);',
   '  float soak=smoothstep(.04,.62,sk*(.78+.34*gauze)+.10*(weave-.5)*sk);',
-  '  vec3 soaked=mix(vec3(.30,.018,.016),vec3(.105,.004,.006),smoothstep(.35,1.,sk));',
+  '  vec3 soaked=mix(vec3(.12,.006,.007),vec3(.05,.002,.003),smoothstep(.35,1.,sk));',
   '  gz=mix(gz,soaked*(.85+.3*weave),soak*.94);',
   '  float gg=.05*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);',
   '  outgoingLight=mix(outgoingLight,gz+gg*reflectedLight.directSpecular*soak*4.,cover);',
@@ -500,6 +500,7 @@ function buildIshimuraHero(rootGrp, r, isClone) {
   };
   headAnchor.userData.face = { mesh: meshes.head, U: dummyU, isIshimura: true };
   if (typeof buildInternalSkull === 'function') buildInternalSkull(headAnchor);
+  if (typeof attachKoreanHairToIshimura === 'function') attachKoreanHairToIshimura({ head: headAnchor, ishimuraMeshes: meshes });
 
   const rootBone = bones.find(b => b.name === 'Root');
   if (rootBone) rootBone.scale.setScalar(0.92);

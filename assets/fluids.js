@@ -508,7 +508,7 @@ function getBloodSheetTextures() {
    ctx.clearRect(0, 0, w, h);
    const cx = w * 0.5, cy = h * 0.5;
    const g0 = ctx.createRadialGradient(cx, cy, 4, cx, cy, 52);
-   g0.addColorStop(0, 'rgba(116,6,12,0.92)');
+   g0.addColorStop(0, 'rgba(94,8,11,0.92)');
    g0.addColorStop(0.5, 'rgba(84,4,9,0.72)');
    g0.addColorStop(0.85, 'rgba(54,2,6,0.25)');
    g0.addColorStop(1, 'rgba(40,1,4,0)');
@@ -518,7 +518,7 @@ function getBloodSheetTextures() {
     const a = rnd() * TAU, d = Math.pow(rnd(), 0.7) * 42;
     const px = cx + Math.cos(a) * d * 0.85, py = cy + Math.sin(a) * d * 1.05, r = 3 + rnd() * 11;
     const g = ctx.createRadialGradient(px, py, 1, px, py, r);
-    g.addColorStop(0, 'rgba(128,7,14,0.8)');
+    g.addColorStop(0, 'rgba(94,8,11,0.8)');
     g.addColorStop(1, 'rgba(48,2,6,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.ellipse(px, py, r * 0.8, r * 1.2, a * 0.25, 0, TAU); ctx.fill();
@@ -748,8 +748,8 @@ function _getRivuletMesh(u) {
  if (!_rivuletMeshes[fl]) {
   const geo = new T.CylinderGeometry(0.0042, 0.0062, 1.0, 5, 1);
   const mat = new T.MeshPhongMaterial({
-   color: 0x560409,
-   specular: 0x7e2a2e,
+   color: 0x4a0608,
+   specular: 0x4a2224,
    shininess: 118,
    transparent: true,
    opacity: 0.92,
@@ -784,8 +784,8 @@ function _getBloodDropMesh(u) {
  if (!_bloodDropMeshes[fl]) {
   const geo = new T.SphereGeometry(0.0085, 6, 6);
   const mat = new T.MeshPhongMaterial({
-   color: 0x5c040a,
-   specular: 0x862c30,
+   color: 0x5e080b,
+   specular: 0x4e2426,
    shininess: 122,
   });
   const m = new T.InstancedMesh(geo, mat, MAX_BLOOD_DROPS);
@@ -874,7 +874,7 @@ function _getPuddleMesh(u) {
  const fl = u ? 1 : 0;
  if (!_puddleMeshes[fl]) {
   const mat = new T.MeshPhongMaterial({
-   color: 0x48050a,
+   color: 0x4a0608,
    specular: 0x2c0e11,
    shininess: 82,
    map: _getOrganicPuddleTex(),
@@ -1395,7 +1395,8 @@ function tickBloodStreams() {
    // Subtle coagulation darkening as blood ages (fresh dark crimson -> deeper coagulated maroon)
    const fresh = clamp(pd.wetness, 0.25, 1.0);
    // hotfix: rich dark wet crimson blood (never bright opaque red)
-   _puddleColor.setRGB(0.48 + 0.32 * fresh, 0.40 + 0.22 * fresh, 0.40 + 0.22 * fresh);
+   // v0.35: dark red blood — fresh dark crimson, aging toward coagulated dark maroon (multiplier stays <= 1 so pools never brighten)
+   _puddleColor.setRGB(0.62 + 0.38 * fresh, 0.42 + 0.58 * fresh, 0.46 + 0.54 * fresh);
    m.setColorAt(idx, _puddleColor);
    pudCounts[pd.u]++;
   }

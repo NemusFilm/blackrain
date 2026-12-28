@@ -844,6 +844,10 @@ function syncSettingsUI(){
  if($('setQualLow'))$('setQualLow').classList.toggle('active',!!prefs.low);
  if($('setGoreFull'))$('setGoreFull').classList.toggle('active',!prefs.less);
  if($('setGoreMin'))$('setGoreMin').classList.toggle('active',!!prefs.less);
+ if($('setDismemberOn'))$('setDismemberOn').classList.toggle('active',prefs.dismember!==false);
+ if($('setDismemberOff'))$('setDismemberOff').classList.toggle('active',prefs.dismember===false);
+ if($('setSevereOn'))$('setSevereOn').classList.toggle('active',prefs.severeWounds!==false);
+ if($('setSevereOff'))$('setSevereOff').classList.toggle('active',prefs.severeWounds===false);
  const thirdOn=typeof p!=='undefined'&&p?!!p.third:(prefs.third!==false);
  if($('setCam3'))$('setCam3').classList.toggle('active',thirdOn);
  if($('setCam1'))$('setCam1').classList.toggle('active',!thirdOn);
@@ -954,6 +958,20 @@ if($('setQualHigh'))$('setQualHigh').onclick=()=>{prefs.low=false;preferences();
 if($('setQualLow'))$('setQualLow').onclick=()=>{prefs.low=true;preferences();resize();switchTextures()};
 if($('setGoreFull'))$('setGoreFull').onclick=()=>{prefs.less=false;preferences();for(let m of marks)m.spot.visible=true};
 if($('setGoreMin'))$('setGoreMin').onclick=()=>{prefs.less=true;preferences();for(let m of marks)m.spot.visible=false};
+// v0.35: separate toggles for dismemberment and severe wounds (default ON, stored in prefs)
+if($('setDismemberOn'))$('setDismemberOn').onclick=()=>{prefs.dismember=true;preferences()};
+if($('setDismemberOff'))$('setDismemberOff').onclick=()=>{prefs.dismember=false;preferences()};
+if($('setSevereOn'))$('setSevereOn').onclick=()=>{prefs.severeWounds=true;preferences();refreshWoundVisuals()};
+if($('setSevereOff'))$('setSevereOff').onclick=()=>{prefs.severeWounds=false;preferences();refreshWoundVisuals()};
+function refreshWoundVisuals(){
+ try{
+  const list=[];
+  if(typeof p!=='undefined'&&p)list.push([p,typeof player!=='undefined'?player:null]);
+  if(typeof enemy!=='undefined')for(const a of enemy)list.push([a,a.model]);
+  if(typeof clones!=='undefined')for(const c of clones)list.push([c,c.model]);
+  for(const [a,f] of list)if(a&&f){f.trailKey=null;if(typeof updateDamage==='function')updateDamage(a,f)}
+ }catch(e){}
+}
 if($('setCam3'))$('setCam3').onclick=()=>{prefs.third=true;if(typeof p!=='undefined'&&p){p.third=true;p.aim=false;buttons();}preferences()};
 if($('setCam1'))$('setCam1').onclick=()=>{prefs.third=false;if(typeof p!=='undefined'&&p){p.third=false;p.aim=false;buttons();}preferences()};
 if($('setSens'))$('setSens').oninput=e=>{prefs.sens=clamp(parseFloat(e.target.value)||1.0,0.5,2.0);preferences()};

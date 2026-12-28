@@ -7,7 +7,7 @@ function capMaterial(){
 function makeCap(parent,rim){
  const g=new T.BufferGeometry(),count=rim.length*1.5;
  const colors=new Float32Array(count*3);
- for(let i=0;i<count;i++)new T.Color(prefs.less?0x514e46:i%3===2?0x381212:i%4===0?0x751818:0x581214).toArray(colors,i*3);
+ for(let i=0;i<count;i++)new T.Color(prefs.less?0x514e46:i%3===2?0x320305:i%4===0?0x5e080b:0x4a0608).toArray(colors,i*3);
  g.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage));
  g.setAttribute('color',new T.BufferAttribute(colors,3));
  const m=new T.Mesh(g,capMaterial());m.frustumCulled=false;parent.add(m);

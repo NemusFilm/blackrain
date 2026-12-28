@@ -178,14 +178,14 @@ function fleshMaterial(hero){
     vec4 mark=damageP[j];vec3 D=(q-mark.xyz)/mark.w;
     float r=length(D)+.18*(n-.38)+.115*scatter(st*400.);
     float bruise=1.-smoothstep(.32,1.13,r-.17*n+.127*sin(6.*D.y+3.*sin(4.*D.x)));
-    vec3 blood=mix(vec3(.18,.006,.005),vec3(.44,.016,.012),n*.55)+.38*reflectedLight.directSpecular;
+    vec3 blood=mix(vec3(.055,.002,.003),vec3(.125,.004,.006),n*.55)+.22*reflectedLight.directSpecular;
     outgoingLight=mix(outgoingLight,blood,bruise*.89);
     float slit=r+.06*sin(D.x*9.+n);
     outgoingLight=mix(outgoingLight,vec3(.006,.00003,.00008),1.-smoothstep(.16,.29,slit));
 
     if(mark.w>.09){
      float tear=length(vec3(D.x,D.y*1.47,D.z))+.1*n+.02*sin(D.x*34.)+.059*scatter(st*300.);
-     vec3 tissue=mix(vec3(.026,.0008,.001),vec3(.27,.017,.007),smoothstep(.27,.79,tear)*(.79+.14*sin(D.x*47.+n)));
+     vec3 tissue=mix(vec3(.026,.0008,.001),vec3(.13,.006,.006),smoothstep(.27,.79,tear)*(.79+.14*sin(D.x*47.+n)));
      outgoingLight=mix(outgoingLight,tissue,1.-smoothstep(.69,.85,tear));
     }
    }
@@ -215,7 +215,7 @@ function fleshMaterial(hero){
     // bleed-through: dark crimson soaking outward through the gauze
     float sk=clamp(gauzeSoak,0.,1.);
     float soak=smoothstep(.04,.62,sk*(.78+.34*gauze)+.10*(weave-.5)*sk);
-    vec3 soaked=mix(vec3(.30,.018,.016),vec3(.105,.004,.006),smoothstep(.35,1.,sk));
+    vec3 soaked=mix(vec3(.12,.006,.007),vec3(.05,.002,.003),smoothstep(.35,1.,sk));
     gz=mix(gz,soaked*(.85+.3*weave),soak*.94);
     float gg=.05*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
     outgoingLight=mix(outgoingLight,gz+gg*reflectedLight.directSpecular*soak*4.,cover);
@@ -279,7 +279,7 @@ function injectSoldierSurface(mat,key){
     // bleed-through: dark crimson soaking outward through the gauze
     float sk=clamp(gauzeSoak,0.,1.);
     float soak=smoothstep(.04,.62,sk*(.78+.34*gauze)+.10*(weave-.5)*sk);
-    vec3 soaked=mix(vec3(.30,.018,.016),vec3(.105,.004,.006),smoothstep(.35,1.,sk));
+    vec3 soaked=mix(vec3(.12,.006,.007),vec3(.05,.002,.003),smoothstep(.35,1.,sk));
     gz=mix(gz,soaked*(.85+.3*weave),soak*.94);
     float gg=.05*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
     outgoingLight=mix(outgoingLight,gz+gg*reflectedLight.directSpecular*soak*4.,cover);

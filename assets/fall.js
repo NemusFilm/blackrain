@@ -247,7 +247,7 @@ function stain(x,z,size,u=0,isPool=false,y=0){
   addPersistentBlood(x,levelAt(x,z,y,u)+.013,z,size,u);
   if(marks.length<400)marks.push({spot:{visible:true},v:[x,z,size,u,false,y],field:null});
  }else{
-  let m=decal(u?cellar:city,x,levelAt(x,z,y,u)+.013,z,size,size*.74,0x680610,.94,sprayTex);
+  let m=decal(u?cellar:city,x,levelAt(x,z,y,u)+.013,z,size,size*.74,0x4a0608,.94,sprayTex);
   m.rotation.z=ran(0,TAU);addMark(m,[x,z,size,u,false,y])
  }
 }
@@ -274,7 +274,7 @@ function feedPool(x,z,u,amount,y=0){
    a.setZ(i,h+.018);g.bed[i]=h*.13+ran(0,.0027);
   }
   mesh.computeVertexNormals();
-  let mat=new T.MeshPhongMaterial({map:tex,color:0x4a060b,specular:0x241214,shininess:78,transparent:true,opacity:.92,alphaTest:.12,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+  let mat=new T.MeshPhongMaterial({map:tex,color:0x4a0608,specular:0x241214,shininess:78,transparent:true,opacity:.92,alphaTest:.12,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
   let spot=new T.Mesh(mesh,mat);spot.rotation.x=-PI/2;spot.position.set(x,0,z);(u?cellar:city).add(spot);
   pools.push(g);addMark(spot,v,g)
  }
@@ -319,7 +319,7 @@ function wallTrace(drop,pos){
  if(!n.lengthSq())return;
  if(!sprayTex)stain(pos.x,pos.z,.07,u);
  let s=clamp(velocity.length()*.042,.055,.22);
- let spot=decal(u?cellar:city,0,0,0,s,s,0x4d0409,.92,sprayTex);
+ let spot=decal(u?cellar:city,0,0,0,s,s,0x4a0608,.92,sprayTex);
  spot.position.copy(pos).addScaledVector(n,.01);
  spot.quaternion.copy(poseDir(ez,n));
  if(!wallInk)wallInk=canvasTex(64,256,c=>{
@@ -329,7 +329,7 @@ function wallTrace(drop,pos){
    c.fillStyle='#fff';c.fillRect(x-4,j,8,1);
   }
  });
- if(!wallInk.userDataMat)wallInk.userDataMat=new T.MeshBasicMaterial({color:0x3f0307,map:wallInk,transparent:true,opacity:.88,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+ if(!wallInk.userDataMat)wallInk.userDataMat=new T.MeshBasicMaterial({color:0x320305,map:wallInk,transparent:true,opacity:.88,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
  const streak=new T.Mesh(quad,wallInk.userDataMat);
  spot.add(streak);streak.scale.set(.104,0,1);
  const floor=levelAt(pos.x,pos.z,pos.y,u);
@@ -449,7 +449,7 @@ function physicsTick(){
   }
   pos.copy(next);
   if(!dropsMesh[u]){
-   let m=new T.InstancedMesh(ball,new T.MeshPhongMaterial({color:0x74060f,shininess:72,specular:0x581f22}),320);
+   let m=new T.InstancedMesh(ball,new T.MeshPhongMaterial({color:0x5e080b,shininess:72,specular:0x4a2224}),320);
    m.frustumCulled=false;(u?cellar:city).add(m);dropsMesh[u]=m
   }
   mat4.compose(pos,poseDir(ey,v),V(scale,scale*clamp(v.length()*.86,1,6),scale));

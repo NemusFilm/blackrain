@@ -499,7 +499,7 @@ function _getBloodPool(u) {
    });
   }
   const mat = new T.MeshBasicMaterial({
-   color: 0x6c0610,
+   color: 0x5e080b,
    map: sprayTex,
    transparent: true,
    opacity: 0.94,
@@ -545,8 +545,8 @@ function _getWallBloodPool(u) {
     }
    });
   }
-  const sMat = new T.MeshBasicMaterial({ color: 0x760813, map: sprayTex, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
-  const kMat = new T.MeshBasicMaterial({ color: 0x62080d, map: wallInk, transparent: true, opacity: 0.91, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  const sMat = new T.MeshBasicMaterial({ color: 0x5e080b, map: sprayTex, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  const kMat = new T.MeshBasicMaterial({ color: 0x4a0608, map: wallInk, transparent: true, opacity: 0.91, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   const sMesh = new T.InstancedMesh(quad, sMat, PERSISTENT_CAPS.wallBlood);
   const kMesh = new T.InstancedMesh(quad, kMat, PERSISTENT_CAPS.wallBlood);
   sMesh.count = kMesh.count = 0;
@@ -711,8 +711,8 @@ function _getBloodSmearPool(u) {
  const floor = u ? 1 : 0;
  if (!_bloodSmearPools[floor]) {
   const mat = new T.MeshPhongMaterial({
-   color: 0x8e1020,
-   specular: 0x8a3038,
+   color: 0x4a0608,
+   specular: 0x4a2224,
    shininess: 92,
    map: _makeBloodSmearTex(),
    transparent: true,

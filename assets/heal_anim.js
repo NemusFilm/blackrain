@@ -132,8 +132,8 @@ function _makeGauzeTex(bloody) {
    // Realistic dark crimson seepage soaking through center of gauze
    const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 4, w * 0.5, h * 0.5, 42);
    g.addColorStop(0, 'rgba(92,8,14,0.88)');
-   g.addColorStop(0.55, 'rgba(124,18,22,0.58)');
-   g.addColorStop(1, 'rgba(138,34,34,0)');
+   g.addColorStop(0.55, 'rgba(74,6,8,0.58)');
+   g.addColorStop(1, 'rgba(50,3,5,0)');
    ctx.fillStyle = g;
    ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.5, 40, 32, 0.2, 0, TAU); ctx.fill();
   }

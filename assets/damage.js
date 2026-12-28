@@ -376,6 +376,12 @@ function exposeEviscZone(f,zoneKey,vertexId){
 // Keep legacy exposeAbdomen name as alias for backwards compatibility
 function exposeAbdomen(f,id){exposeEviscZone(f,'abdomen_mid',id)}
 
+// v0.35 setting «Серьёзные раны»: OFF renders deep/open/eviscerated wounds as ordinary small wounds (visual only)
+function severeWoundsOff(){return typeof prefs!=='undefined'&&prefs.severeWounds===false}
+function mildWoundView(list){
+ if(!severeWoundsOff())return list;
+ return list.map(h=>(h.deep||h.open||h.evisc||h.fractured||(h.r||0)>.034)?{...h,deep:false,open:false,evisc:null,fractured:false,r:Math.min(h.r||.028,.03)}:h);
+}
 function woundMesh(f,base,skin,history,face){
  if(!history.length)return;
  const src=base.attributes,nVerts=src.position.count;
@@ -517,7 +523,7 @@ function _getHeadWoundTex(){
   const g=c.createRadialGradient(64,64,6,64,64,54);
   g.addColorStop(0,'rgba(16,1,3,0.98)');
   g.addColorStop(0.28,'rgba(68,5,9,0.94)');
-  g.addColorStop(0.55,'rgba(108,12,16,0.68)');
+  g.addColorStop(0.55,'rgba(74,6,8,0.68)');
   g.addColorStop(0.80,'rgba(72,14,20,0.26)');
   g.addColorStop(1,'rgba(48,8,12,0)');
   c.fillStyle=g;c.beginPath();c.arc(64,64,54,0,TAU);c.fill();
@@ -535,7 +541,7 @@ function _getHeadStreakTex(){
  if(!_headStreakTex)_headStreakTex=canvasTex(64,128,c=>{
   c.clearRect(0,0,64,128);
   const g=c.createLinearGradient(0,0,0,128);
-  g.addColorStop(0,'rgba(102,6,11,0.92)');
+  g.addColorStop(0,'rgba(74,6,8,0.92)');
   g.addColorStop(0.55,'rgba(82,5,9,0.72)');
   g.addColorStop(1,'rgba(54,3,6,0)');
   c.fillStyle=g;
@@ -570,8 +576,8 @@ function _getSharedStreakMat(){
 function prewarmWoundResources(){
  _getSharedWoundMat();_getSharedStreakMat();tissueSurface();
  if(typeof getBloodCardMat==='function')getBloodCardMat(0);
- if(!_sharedFragMatA)_sharedFragMatA=new T.MeshPhongMaterial({color:0x702120,shininess:53});
- if(!_sharedFragMatB)_sharedFragMatB=new T.MeshPhongMaterial({color:0x521210,shininess:53});
+ if(!_sharedFragMatA)_sharedFragMatA=new T.MeshPhongMaterial({color:0x4a0608,shininess:53});
+ if(!_sharedFragMatB)_sharedFragMatB=new T.MeshPhongMaterial({color:0x320305,shininess:53});
  if(!_sharedFragGeo)_sharedFragGeo=new T.IcosahedronGeometry(.024,1);
  const warm=[
   new T.Mesh(quad,_getSharedWoundMat()),
@@ -806,7 +812,7 @@ function updateDamage(a,f){
  const marks=a.holes||[],first=marks[0];
  const evCount=marks.reduce((n,h)=>n+(h.evisc||h.open?1:0),0);
  const frCount=marks.reduce((n,h)=>n+(h.fractured?1:0),0);
- const key=[marks.length,f.loss,+!!prefs.less,first?.r,first?.time,+!!first?.deep,+!!first?.open,evCount,frCount].join('/');
+ const key=[marks.length,f.loss,+!!prefs.less,first?.r,first?.time,+!!first?.deep,+!!first?.open,evCount,frCount,+severeWoundsOff()].join('/');
  if(f.trailKey!==key||f.lastMark!==first){
   if(f.trailKey!==null&&f.trailKey!==undefined){
    if((f.loss||0)!==(a.loss||0)||f.covered!==!!prefs.less){f.covered=null;applyLoss(f,a.loss);}
@@ -814,7 +820,8 @@ function updateDamage(a,f){
   }
   f.lastMark=first;f.trailKey=key;f.interior??=[];
   if(!prefs.less&&marks.length){
-   const bodyMarks=marks.filter(h=>!h.edge&&!h.headHit&&!h.uv&&!h.face&&h.bone!==4);
+   const visMarks=mildWoundView(marks);
+   const bodyMarks=visMarks.filter(h=>!h.edge&&!h.headHit&&!h.uv&&!h.face&&h.bone!==4);
    // v0.20: Restore full deep carved wounds, heavy blood runoff & evisceration on Ethan's body AND face!
    // (v0.18 freeze was caused by addMark(), NOT woundMesh — shared cached materials keep this fast & stall-free.)
    if(!f.isFuse&&!f.isClone){
@@ -822,12 +829,12 @@ function updateDamage(a,f){
     if(f.hero&&f.head?.userData?.face?.mesh){
      const face=f.head.userData.face.mesh;
      f.faceBase??=face.geometry;
-     const faceWounds=marks.filter(h=>h.uv);
+     const faceWounds=visMarks.filter(h=>h.uv);
      if(faceWounds.length)woundMesh(f,f.faceBase,face,faceWounds,true);
     }
    }
    // Crisp 3D head & face wounds + blood streaks (up to 16) on Ethan, clones, AND Fuse soldiers
-   const headMarks=marks.filter(h=>!h.edge&&(h.headHit||h.uv||h.face||h.bone===4)).slice(0,6);
+   const headMarks=visMarks.filter(h=>!h.edge&&(h.headHit||h.uv||h.face||h.bone===4)).slice(0,6);
    if(f.head.visible&&headMarks.length){
     const headMesh=(f.isIshimura&&f.ishimuraMeshes&&f.ishimuraMeshes.head)||(f.head.userData.face&&f.head.userData.face.mesh)||null;
     if(headMesh){
@@ -840,7 +847,7 @@ function updateDamage(a,f){
     const bodyPatch=_buildConformWoundPatch(f.skin,bodyMarks.slice(0,10),false);
     if(bodyPatch)f.interior.push(bodyPatch);
     // v0.18: Full evisceration / disembowelment ("потрошение") on Fuse soldiers too!
-    if(f.isFuse&&evCount>0){
+    if(f.isFuse&&evCount>0&&!severeWoundsOff()){
      const eviscDone=new Set();
      const baseG=f.baseGeo||soldierGeo;
      for(const h of bodyMarks){
@@ -873,7 +880,7 @@ const _tfQuat=new T.Quaternion(),_tfEuler=new T.Euler(),_tfScale=new T.Vector3()
 function _getTissueFragMesh(u){
  const fl=u?1:0;
  if(!_tissueFragMeshes[fl]){
-  if(!_sharedFragMatA)_sharedFragMatA=new T.MeshPhongMaterial({color:0x702120,shininess:53});
+  if(!_sharedFragMatA)_sharedFragMatA=new T.MeshPhongMaterial({color:0x4a0608,shininess:53});
   if(!_sharedFragGeo)_sharedFragGeo=new T.IcosahedronGeometry(.024,1);
   const m=new T.InstancedMesh(_sharedFragGeo,_sharedFragMatA,MAX_TISSUE_FRAGS);
   m.count=0;m.frustumCulled=false;
@@ -883,7 +890,7 @@ function _getTissueFragMesh(u){
  return _tissueFragMeshes[fl];
 }
 function fragmentTissue(a,f,h){
- if(prefs.less||h.edge||!h.deep)return;
+ if(prefs.less||h.edge||!h.deep||severeWoundsOff())return;
  const point=bleedPos(a,f);if(!point)return;
  const fl=a.under?1:0;
  _getTissueFragMesh(fl);
@@ -905,7 +912,7 @@ function tickTissueFrags(){
  const counts=[0,0];
  for(let i=_tissueFrags.length-1;i>=0;i--){
   const s=_tissueFrags[i];
-  if(prefs.less){_tissueFrags.splice(i,1);continue;}
+  if(prefs.less||severeWoundsOff()){_tissueFrags.splice(i,1);continue;}
   s.age+=dt;
   if(s.age>20){_tissueFrags.splice(i,1);continue;}
   if(!s.settled){
