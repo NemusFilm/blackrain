@@ -373,3 +373,35 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 .rpHead em{font-style:normal;color:#38bdf8;font-weight:700}
 .rpBars{display:flex;gap:1.4rem;margin:0.35rem 0;color:#cbd5e1;font-weight:600}
 .rpLine{color:#fde68a;font-style:italic}
+
+/* v0.32 Dedicated Mission Selection Screen & Main Menu Picker Button */
+.missionPickerBtn{display:flex;align-items:center;justify-content:space-between;gap:2.2rem;min-width:44rem;max-width:62rem;min-height:8.4rem;padding:1.4rem 2.8rem;margin:-2.2rem 0 2.4rem;background:rgba(10,24,37,0.84);border:1.5px solid rgba(224,183,104,0.55);border-radius:.85rem;color:#f4f8fb;cursor:pointer;backdrop-filter:blur(6px);transition:border-color .15s,background .15s,transform .12s}
+.missionPickerBtn:active{transform:scale(0.985);background:rgba(24,42,58,0.92)}
+.missionPickerBtn .mpbLabel{font:600 3rem/1 os,Arial,sans-serif;letter-spacing:.12em;color:#fff}
+.missionPickerBtn small{font:600 2.1rem/1 os,Arial,sans-serif;letter-spacing:.08em;padding:.6rem 1.3rem;border-radius:.5rem;background:rgba(224,183,104,0.2);border:1px solid rgba(224,183,104,0.45);color:#ffe4a8;white-space:nowrap}
+#missionModal{position:fixed;inset:0;z-index:94;display:flex;flex-direction:column;background:rgba(5,12,19,0.95);backdrop-filter:blur(12px);color:#e6eef4;padding:3% 5% 2.6%}
+#missionModal[hidden]{display:none}
+#missionBar{display:flex;align-items:center;justify-content:space-between;gap:2rem;padding-bottom:1.8rem;border-bottom:1px solid rgba(190,220,240,0.18);flex:0 0 auto}
+#missionBar h2{font:600 4.4rem/1 os,Arial,sans-serif;letter-spacing:.14em;color:#fff;margin:0}
+#missionClose{width:8.6rem;height:8.6rem;border-radius:50%;border:1px solid rgba(190,220,240,0.26);background:rgba(12,24,37,0.78);color:#e6eef4;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+#missionClose svg{width:4rem;height:4rem;stroke:currentColor;fill:none;stroke-width:2}
+#missionModalBody{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:1.4rem .4rem 1.0rem}
+#missionCardsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(38rem,1fr));gap:2.6rem;width:100%}
+.mmCard{display:flex;flex-direction:column;background:rgba(10,22,34,0.92);border:1.5px solid rgba(190,220,240,0.2);border-radius:1.1rem;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.mmCard.active{border-color:var(--gold);box-shadow:0 0 2.8rem rgba(255,173,99,0.22)}
+.mmShotWrap{position:relative;width:100%;aspect-ratio:2.1/1;background:#0a131c;overflow:hidden}
+.mmShotWrap img{width:100%;height:100%;object-fit:cover;display:block}
+.mmShotWrap::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,12,19,0.08) 40%,rgba(10,22,34,0.92) 100%);pointer-events:none}
+.mmShotTop{position:absolute;top:1.4rem;left:1.6rem;right:1.6rem;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.mmNumTag{padding:.45rem 1.1rem;border-radius:.45rem;background:rgba(7,16,26,0.82);border:1px solid rgba(224,183,104,0.55);color:#ffe4a8;font:600 2rem/1 os,Arial,sans-serif;letter-spacing:.1em}
+.mmBody{padding:1.2rem 1.8rem 1.5rem;display:flex;flex-direction:column;gap:.65rem;flex:1}
+.mmTitle{font:600 3.0rem/1.05 os,Arial,sans-serif;letter-spacing:.06em;color:#fff;margin:0}
+.mmMeta{font:600 1.9rem/1.2 os,Arial,sans-serif;letter-spacing:.08em;color:#8fb2c9}
+.mmDesc{font:400 1.75rem/1.35 Arial,sans-serif;color:#cad9e3;margin:0;flex:1}
+.mmActions{display:flex;gap:1.4rem;flex-wrap:wrap;margin-top:1rem}
+.mmActions button{min-height:5.4rem;padding:0 1.8rem;border-radius:.65rem;font:600 2.5rem/1 os,Arial,sans-serif;letter-spacing:.09em;cursor:pointer;border:1px solid rgba(190,220,240,0.28);background:rgba(16,32,48,0.86);color:#dcebf5}
+.mmActions button.primary{background:var(--gold);color:#0c1720;border:0;flex:1}
+.mmActions button.selActive{border-color:#75f5d2;color:#8ef7d8;background:rgba(18,52,46,0.7)}
+#missionFooter{display:flex;justify-content:flex-end;padding-top:1.8rem;border-top:1px solid rgba(190,220,240,0.16);flex:0 0 auto}
+#missionBack{min-width:19rem;height:5.8rem;font:600 2.7rem/1 os,Arial,sans-serif;letter-spacing:.12em}
+.pmShot{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.6rem;margin-bottom:.6rem;background:#0a131c;display:block}

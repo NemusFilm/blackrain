@@ -190,9 +190,21 @@
       let arr = this.instances.get(name);
       if (!arr) { arr = []; this.instances.set(name, arr); }
       arr.push(transform);
+      return arr.length - 1;
+    }
+    hideInstance(name, idx) {
+      if (!this._builtMeshes || !this._builtMeshes[name] || idx < 0) return;
+      const zero = new T.Matrix4().makeScale(0, 0, 0);
+      for (const im of this._builtMeshes[name]) {
+        if (idx < im.count) {
+          im.setMatrixAt(idx, zero);
+          im.instanceMatrix.needsUpdate = true;
+        }
+      }
     }
     build(parent, materialResolver) {
       const meshes = [];
+      this._builtMeshes = {};
       const resolve = materialResolver || ((k) => (global.BlackRainPBR ? global.BlackRainPBR.getMaterial(k, { vertexColors: true }) : new T.MeshStandardMaterial({ vertexColors: true })));
       const m4 = new T.Matrix4(), q = new T.Quaternion(), eu = new T.Euler(), p = new T.Vector3(), s = new T.Vector3(), c = new T.Color();
       for (const [name, list] of this.instances.entries()) {
@@ -218,6 +230,7 @@
           im.userData.pbrPreset = matKey;
           if (parent && typeof parent.add === 'function') parent.add(im);
           meshes.push(im);
+          (this._builtMeshes[name] || (this._builtMeshes[name] = [])).push(im);
         }
       }
       return meshes;
@@ -379,33 +392,60 @@
     const pa = g.attributes.position;
     for (let i = 0; i < pa.count; i++) {
       let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
-      // Flatten into heavy slumped burlap pillow with cinched ends & flat bottom
       const endPinch = Math.pow(Math.abs(x * 2), 2.4);
-      x *= 0.84;
-      y = y * 0.30 * (1 - 0.38 * endPinch) + Math.sin(x * 9) * 0.012;
-      if (y < -0.11) y = -0.11 + (y + 0.11) * 0.22; // flat grounded bottom
-      z = z * 0.50 * (1 + 0.16 * endPinch) + Math.cos(x * 7) * 0.01;
-      pa.setXYZ(i, x, y + 0.12, z);
+      x *= 0.88;
+      y = y * 0.34 * (1 - 0.36 * endPinch) + Math.sin(x * 9) * 0.012;
+      if (y < -0.12) y = -0.12 + (y + 0.12) * 0.22;
+      z = z * 0.54 * (1 + 0.16 * endPinch) + Math.cos(x * 7) * 0.01;
+      pa.setXYZ(i, x, y + 0.135, z);
     }
     g.computeVertexNormals();
     pc.addGeo('sandbag', g, { color: 0xc2b699 });
-    // Cinched tie-off ear seam
-    pc.box('sandbag', 0.41, 0.12, 0, 0.04, 0.04, 0.22, 0x9b8f74);
+    pc.box('sandbag', 0.43, 0.135, 0, 0.04, 0.04, 0.24, 0x9b8f74);
+    return pc.toParts();
+  }
+
+  function buildSandbagWall() {
+    // Realistic 4-course stacked sandbag cover wall (~2.25m wide x ~1.04m tall x ~0.64m deep) for 1.80m soldier crouch cover
+    const pc = new PartCollector();
+    const baseParts = buildSandbag();
+    const bagGeo = baseParts.sandbag;
+    const rows = [
+      { y: 0.00, bags: [-0.74, 0.0, 0.74], zOff: 0.14, col: 0xbcae90 },
+      { y: 0.00, bags: [-0.72, 0.02, 0.72], zOff: -0.16, col: 0xb3a688 },
+      { y: 0.24, bags: [-0.40, 0.40], zOff: 0.10, col: 0xc4b89b },
+      { y: 0.24, bags: [-0.82, 0.0, 0.82], zOff: -0.13, col: 0xb9ac8e },
+      { y: 0.48, bags: [-0.70, 0.0, 0.70], zOff: 0.05, col: 0xc2b699 },
+      { y: 0.48, bags: [-0.36, 0.36], zOff: -0.12, col: 0xb5a88b },
+      { y: 0.72, bags: [-0.42, 0.42], zOff: -0.02, col: 0xc6ba9d },
+      { y: 0.82, bags: [-0.86, 0.86], zOff: -0.03, col: 0xbdae90 },
+    ];
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      for (let i = 0; i < row.bags.length; i++) {
+        pc.addGeo('sandbag', bagGeo.clone(), {
+          x: row.bags[i],
+          y: row.y,
+          z: row.zOff + ((i + r) % 2 ? 0.02 : -0.02),
+          ry: ((i * 7 + r * 3) % 5 - 2) * 0.035,
+          color: row.col,
+        });
+      }
+    }
     return pc.toParts();
   }
 
   function buildJerseyBarrier() {
     const pc = new PartCollector();
-    // Authentic New Jersey sloped profile (X = width, Y = height, extruded along Z -> rotated to X=length)
+    // Authentic New Jersey sloped concrete barrier scaled to 1.80m soldier: 1.06m tall x 2.60m long x 0.66m base
     const prof = [
-      [-0.32, 0.00], [0.32, 0.00],
-      [0.32, 0.09], [0.16, 0.30], [0.11, 0.88],
-      [-0.11, 0.88], [-0.16, 0.30], [-0.32, 0.09],
+      [-0.33, 0.00], [0.33, 0.00],
+      [0.33, 0.11], [0.17, 0.36], [0.11, 1.06],
+      [-0.11, 1.06], [-0.17, 0.36], [-0.33, 0.11],
     ];
-    pc.extrudeProfile('concrete', prof, 2.42, 0, 0, 0, 0x989c9e, 0, PI / 2, 0, 0.015);
-    // Steel lifting loops recessed on top
-    for (const lx of [-0.68, 0.68]) {
-      pc.cyl('rust', lx, 0.90, 0, 0.014, 0.014, 0.12, 10, 0x423a35, 0, 0, PI / 2);
+    pc.extrudeProfile('concrete', prof, 2.60, 0, 0, 0, 0x989c9e, 0, PI / 2, 0, 0.016);
+    for (const lx of [-0.74, 0.74]) {
+      pc.cyl('rust', lx, 1.08, 0, 0.016, 0.016, 0.14, 10, 0x423a35, 0, 0, PI / 2);
     }
     return pc.toParts();
   }
@@ -454,15 +494,16 @@
   }
 
   function buildTrenchTimber(len) {
+    // Realistic ~1.68m tall military trench timber revetment (chest/shoulder height for 1.80m soldier)
     const L = len || 4.0;
     const pc = new PartCollector();
     const posts = Math.max(3, Math.round(L / 0.85));
     for (let i = 0; i < posts; i++) {
       const x = ((i / (posts - 1)) - 0.5) * L;
-      pc.cyl('bark', x, 0.65, 0, 0.075, 0.085, 1.35, 10, 0x4d3c2d);
+      pc.cyl('bark', x, 0.86, 0, 0.085, 0.095, 1.72, 10, 0x4d3c2d);
     }
-    for (let r = 0; r < 5; r++) {
-      pc.bevelBox('wood', 0, 0.14 + r * 0.22, 0.08, L + 0.15, 0.20, 0.05, 0.008, r % 2 ? 0x5c4936 : 0x504030);
+    for (let r = 0; r < 7; r++) {
+      pc.bevelBox('wood', 0, 0.14 + r * 0.23, 0.09, L + 0.16, 0.21, 0.055, 0.008, r % 2 ? 0x5c4936 : 0x504030);
     }
     return pc.toParts();
   }
@@ -539,76 +580,71 @@
   }
 
   function buildKiosk() {
+    // Full-scale street kiosk (~2.74m tall x 2.80m wide x 1.84m deep)
     const pc = new PartCollector();
-    // Main corrugated steel booth
-    pc.bevelBox('rust', 0, 1.28, 0, 2.52, 2.56, 1.66, 0.02, 0x465258);
-    // Vertical corrugation ribs on front/back
+    pc.bevelBox('rust', 0, 1.37, 0, 2.78, 2.74, 1.82, 0.02, 0x465258);
     for (let i = -5; i <= 5; i++) {
-      pc.box('steel', i * 0.22, 0.52, 0.84, 0.04, 1.02, 0.03, 0x3b454a);
-      pc.box('steel', i * 0.22, 1.28, -0.84, 0.04, 2.48, 0.03, 0x3b454a);
+      pc.box('steel', i * 0.24, 0.56, 0.92, 0.045, 1.10, 0.03, 0x3b454a);
+      pc.box('steel', i * 0.24, 1.37, -0.92, 0.045, 2.66, 0.03, 0x3b454a);
     }
-    // Recessed service window & stainless counter ledge
-    pc.box('glass', 0, 1.56, 0.82, 2.04, 0.96, 0.04, 0x6c8896);
-    pc.bevelBox('steel', 0, 1.04, 0.92, 2.26, 0.07, 0.28, 0.01, 0x72787c);
-    // Overhanging pitched ribbed canopy roof
-    pc.bevelBox('rust', 0, 2.64, 0.08, 2.92, 0.14, 2.16, 0.02, 0x353a3e, 0.06);
+    pc.box('glass', 0, 1.70, 0.90, 2.24, 1.04, 0.04, 0x6c8896);
+    pc.bevelBox('steel', 0, 1.12, 1.01, 2.48, 0.075, 0.30, 0.01, 0x72787c);
+    pc.bevelBox('rust', 0, 2.82, 0.09, 3.18, 0.15, 2.34, 0.02, 0x353a3e, 0.06);
     return pc.toParts();
   }
 
   // ==================== 4. VEHICLES & STREET PROPS ====================
 
   function buildWreckCar() {
+    // Realistic full-size sedan scaled to 1.80m military soldier:
+    // ~4.46m long x ~1.92m wide x ~1.54m roof height, 0.68m wheel diameter
     const pc = new PartCollector();
-    // Lower unibody chassis & floorpan (leaves under-car clearance y=0.22..0.72)
-    pc.bevelBox('rust', 0, 0.46, 0, 1.88, 0.46, 4.24, 0.05, 0x544a42);
-    // Sculpted sloped front hood (with slight wreck crumple)
-    pc.extrudeProfile('rust', [[-0.90, 0], [0.90, 0], [0.84, 0.22], [-0.84, 0.20]], 1.38, 0, 0.68, 1.42, 0x624e3d, 0.06, 0, 0.03, 0.03);
+    // Lower unibody chassis & floorpan (ground clearance y=0.25..0.80)
+    pc.bevelBox('rust', 0, 0.51, 0, 1.86, 0.50, 4.34, 0.055, 0x544a42);
+    // Sculpted sloped front hood
+    pc.extrudeProfile('rust', [[-0.92, 0], [0.92, 0], [0.85, 0.24], [-0.85, 0.22]], 1.46, 0, 0.78, 1.48, 0x624e3d, 0.05, 0, 0.025, 0.03);
     // Rear trunk deck
-    pc.bevelBox('rust', 0, 0.76, -1.48, 1.78, 0.24, 1.12, 0.04, 0x4f4740, -0.04);
-    // Roof panel (hollow cabin underneath so bullets fly cleanly through open windows!)
-    pc.bevelBox('rust', 0, 1.36, -0.18, 1.62, 0.09, 1.98, 0.03, 0x4c453e, 0.03, 0, 0.02);
+    pc.bevelBox('rust', 0, 0.87, -1.56, 1.82, 0.26, 1.18, 0.04, 0x4f4740, -0.04);
+    // Roof panel (hollow cabin underneath y=0.80..1.46 so bullets fly cleanly through open windows!)
+    pc.bevelBox('rust', 0, 1.46, -0.18, 1.62, 0.09, 2.02, 0.03, 0x4c453e, 0.025, 0, 0.015);
     // 6 cabin pillars (A, B, C left & right)
-    const pillarZ = [0.72, -0.16, -1.04];
+    const pillarZ = [0.76, -0.16, -1.08];
     const pillarTilt = [-0.42, 0.0, 0.36];
     for (const s of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
-        pc.box('rust', s * 0.78, 1.04, pillarZ[i], 0.075, 0.66, 0.085, 0x3f3a36, pillarTilt[i], 0, -s * 0.12);
+        pc.box('rust', s * 0.80, 1.15, pillarZ[i], 0.08, 0.72, 0.09, 0x3f3a36, pillarTilt[i], 0, -s * 0.12);
       }
-      // Side mirrors & door trim
-      pc.bevelBox('dry', s * 0.96, 0.84, 0.56, 0.16, 0.09, 0.11, 0.015, 0x26282a);
-      // Interior bucket seats
-      pc.bevelBox('dry', s * 0.40, 0.84, -0.35, 0.52, 0.56, 0.16, 0.03, 0x302927, -0.16);
+      pc.bevelBox('dry', s * 0.99, 0.94, 0.58, 0.17, 0.10, 0.12, 0.015, 0x26282a);
+      pc.bevelBox('dry', s * 0.42, 0.94, -0.36, 0.54, 0.60, 0.17, 0.03, 0x302927, -0.16);
     }
-    // Steering wheel
-    pc.addGeo('dry', new T.TorusGeometry(0.16, 0.018, 6, 12), { x: -0.40, y: 0.92, z: 0.38, color: 0x1d1f21, rx: 0.45 });
-    // Front grille slats + recessed headlights + steel bumpers
-    pc.box('dry', 0, 0.56, 2.13, 1.04, 0.24, 0.05, 0x1c1e1f);
-    for (let k = 0; k < 5; k++) pc.box('steel', 0, 0.48 + k * 0.04, 2.16, 0.96, 0.014, 0.02, 0x625d56);
+    pc.addGeo('dry', new T.TorusGeometry(0.17, 0.019, 6, 12), { x: -0.42, y: 1.03, z: 0.40, color: 0x1d1f21, rx: 0.45 });
+    pc.box('dry', 0, 0.63, 2.23, 1.08, 0.26, 0.05, 0x1c1e1f);
+    for (let k = 0; k < 5; k++) pc.box('steel', 0, 0.54 + k * 0.045, 2.26, 1.00, 0.015, 0.02, 0x625d56);
     for (const s of [-1, 1]) {
-      pc.bevelBox('glass', s * 0.68, 0.58, 2.12, 0.32, 0.17, 0.05, 0.015, 0xbcb098);
-      pc.bevelBox('glass', s * 0.68, 0.62, -2.12, 0.34, 0.16, 0.05, 0.015, 0x8e3328);
+      pc.bevelBox('glass', s * 0.70, 0.66, 2.22, 0.34, 0.18, 0.05, 0.015, 0xbcb098);
+      pc.bevelBox('glass', s * 0.70, 0.70, -2.22, 0.36, 0.17, 0.05, 0.015, 0x8e3328);
     }
-    for (const z of [-2.18, 2.18]) pc.bevelBox('steel', 0, 0.34, z, 1.94, 0.15, 0.12, 0.025, 0x323538);
-    // 4 deep-tread wheels with 5-spoke rims & hubs
+    for (const z of [-2.28, 2.28]) pc.bevelBox('steel', 0, 0.39, z, 1.98, 0.17, 0.13, 0.025, 0x323538);
+    // 4 realistic 0.68m-diameter wheels (radius ~0.34m)
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const wx = sx * 0.90, wz = sz * 1.38;
-        pc.addGeo('dry', new T.TorusGeometry(0.28, 0.115, 7, 14), { x: wx, y: 0.38, z: wz, color: 0x1b1d1f, ry: PI / 2 });
-        pc.cyl('steel', wx + sx * 0.04, 0.38, wz, 0.21, 0.21, 0.06, 14, 0x5c5750, 0, 0, PI / 2);
-        pc.cyl('rust', wx + sx * 0.07, 0.38, wz, 0.07, 0.07, 0.04, 10, 0x3c3732, 0, 0, PI / 2);
+        const wx = sx * 0.92, wz = sz * 1.44;
+        pc.addGeo('dry', new T.TorusGeometry(0.24, 0.115, 7, 14), { x: wx, y: 0.355, z: wz, color: 0x1b1d1f, ry: PI / 2 });
+        pc.cyl('steel', wx + sx * 0.04, 0.355, wz, 0.20, 0.20, 0.06, 14, 0x5c5750, 0, 0, PI / 2);
+        pc.cyl('rust', wx + sx * 0.07, 0.355, wz, 0.07, 0.07, 0.04, 10, 0x3c3732, 0, 0, PI / 2);
       }
     }
     return pc.toParts();
   }
 
-  function buildBarrelDrum(dented) {
+  function buildBarrelDrum(dented, explosive) {
     const pc = new PartCollector();
-    // 55-gallon steel drum with 2 rolled rolling hoops + top/bottom chimes + bung caps
+    // Authentic 200L / 55-gallon steel drum: 0.90m tall x 0.58m diameter (r = 0.29m)
     const profile = [
-      [0.001, 0.00], [0.275, 0.00], [0.285, 0.025], [0.280, 0.28],
-      [0.296, 0.30], [0.296, 0.33], [0.280, 0.35], [0.280, 0.56],
-      [0.296, 0.58], [0.296, 0.61], [0.280, 0.63], [0.285, 0.87],
-      [0.270, 0.89], [0.262, 0.86], [0.001, 0.86],
+      [0.001, 0.00], [0.285, 0.00], [0.292, 0.026], [0.288, 0.285],
+      [0.304, 0.305], [0.304, 0.335], [0.288, 0.355], [0.288, 0.57],
+      [0.304, 0.59], [0.304, 0.62], [0.288, 0.64], [0.292, 0.88],
+      [0.278, 0.90], [0.270, 0.87], [0.001, 0.87],
     ];
     const v2 = profile.map(([r, y]) => new T.Vector2(r, y));
     const g = new T.LatheGeometry(v2, 24);
@@ -624,29 +660,28 @@
       }
       g.computeVertexNormals();
     }
-    pc.addGeo('rust', g, { color: 0x56645a });
-    // Top bung & vent plugs
-    pc.cyl('steel', 0.11, 0.875, 0.06, 0.028, 0.028, 0.024, 12, 0x35393d);
-    pc.cyl('steel', -0.10, 0.875, -0.07, 0.016, 0.016, 0.022, 10, 0x35393d);
+    pc.addGeo('rust', g, { color: explosive ? 0xa32620 : 0x56645a });
+    if (explosive) {
+      pc.cyl('milPaint', 0, 0.46, 0, 0.295, 0.295, 0.14, 20, 0xd9a126);
+    }
+    pc.cyl('steel', 0.11, 0.885, 0.06, 0.028, 0.028, 0.024, 12, 0x35393d);
+    pc.cyl('steel', -0.10, 0.885, -0.07, 0.016, 0.016, 0.022, 10, 0x35393d);
     return pc.toParts();
   }
 
   function buildAmmoCrate() {
+    // Realistic military wooden supply crate: 0.92m x 0.56m x 0.56m
     const pc = new PartCollector();
-    // Main slatted military crate
-    pc.bevelBox('wood', 0, 0.24, 0, 0.78, 0.46, 0.48, 0.012, 0x5a4c38);
-    // Raised lid & battens
-    pc.bevelBox('wood', 0, 0.49, 0, 0.82, 0.06, 0.52, 0.008, 0x4f4230);
-    for (const sx of [-0.34, 0.34]) {
-      pc.box('wood', sx, 0.24, 0, 0.07, 0.48, 0.51, 0x483c2c);
-      // Metal carry handles on ends
-      pc.addGeo('rust', new T.TorusGeometry(0.055, 0.009, 6, 12, PI), { x: sx * 1.18, y: 0.28, z: 0, color: 0x323638, ry: PI / 2, rz: PI });
+    pc.bevelBox('wood', 0, 0.26, 0, 0.88, 0.50, 0.54, 0.012, 0x5a4c38);
+    pc.bevelBox('wood', 0, 0.53, 0, 0.92, 0.065, 0.58, 0.008, 0x4f4230);
+    for (const sx of [-0.38, 0.38]) {
+      pc.box('wood', sx, 0.26, 0, 0.075, 0.52, 0.56, 0x483c2c);
+      pc.addGeo('rust', new T.TorusGeometry(0.06, 0.01, 6, 12, PI), { x: sx * 1.18, y: 0.30, z: 0, color: 0x323638, ry: PI / 2, rz: PI });
     }
-    // 8 steel corner reinforcement brackets + front latches
-    for (const sx of [-0.39, 0.39]) for (const sz of [-0.24, 0.24]) for (const sy of [0.03, 0.47]) {
-      pc.box('steel', sx, sy, sz, 0.05, 0.05, 0.05, 0x33383a);
+    for (const sx of [-0.44, 0.44]) for (const sz of [-0.27, 0.27]) for (const sy of [0.035, 0.51]) {
+      pc.box('steel', sx, sy, sz, 0.055, 0.055, 0.055, 0x33383a);
     }
-    for (const lx of [-0.22, 0.22]) pc.box('steel', lx, 0.43, 0.255, 0.045, 0.09, 0.02, 0x2c3133);
+    for (const lx of [-0.24, 0.24]) pc.box('steel', lx, 0.47, 0.285, 0.05, 0.10, 0.022, 0x2c3133);
     return pc.toParts();
   }
 
@@ -762,114 +797,112 @@
   // ==================== 5. INTERIOR FURNITURE ====================
 
   function buildTable() {
+    // Full-size table: 1.42m x 0.82m x 0.76m tall
     const pc = new PartCollector();
-    pc.bevelBox('wood', 0, 0.74, 0, 1.30, 0.055, 0.76, 0.010, 0x624e3b);
-    // Under-table apron frame
-    pc.box('wood', 0, 0.68, 0.30, 1.12, 0.08, 0.03, 0x4f3e2e);
-    pc.box('wood', 0, 0.68, -0.30, 1.12, 0.08, 0.03, 0x4f3e2e);
-    for (const sx of [-0.56, 0.56]) {
-      pc.box('wood', sx, 0.68, 0, 0.03, 0.08, 0.58, 0x4f3e2e);
-      for (const sz of [-0.30, 0.30]) {
-        pc.cyl('wood', sx, 0.36, sz, 0.032, 0.022, 0.72, 10, 0x4a3a2b);
+    pc.bevelBox('wood', 0, 0.74, 0, 1.42, 0.058, 0.82, 0.010, 0x624e3b);
+    pc.box('wood', 0, 0.68, 0.33, 1.24, 0.085, 0.032, 0x4f3e2e);
+    pc.box('wood', 0, 0.68, -0.33, 1.24, 0.085, 0.032, 0x4f3e2e);
+    for (const sx of [-0.62, 0.62]) {
+      pc.box('wood', sx, 0.68, 0, 0.032, 0.085, 0.64, 0x4f3e2e);
+      for (const sz of [-0.33, 0.33]) {
+        pc.cyl('wood', sx, 0.36, sz, 0.035, 0.024, 0.72, 10, 0x4a3a2b);
       }
     }
     return pc.toParts();
   }
 
   function buildChair() {
+    // Full-size chair: 0.48m x 0.48m, 0.46m seat, 0.92m back
     const pc = new PartCollector();
-    pc.bevelBox('wood', 0, 0.45, 0, 0.44, 0.042, 0.44, 0.008, 0x5a4837);
-    for (const sx of [-0.18, 0.18]) {
-      for (const sz of [-0.18, 0.18]) {
-        pc.cyl('wood', sx, 0.22, sz, 0.020, 0.016, 0.44, 8, 0x48392b);
+    pc.bevelBox('wood', 0, 0.46, 0, 0.48, 0.044, 0.48, 0.008, 0x5a4837);
+    for (const sx of [-0.20, 0.20]) {
+      for (const sz of [-0.20, 0.20]) {
+        pc.cyl('wood', sx, 0.225, sz, 0.022, 0.018, 0.45, 8, 0x48392b);
       }
-      pc.cyl('wood', sx, 0.70, -0.19, 0.020, 0.020, 0.52, 8, 0x4e3e30, -0.08);
+      pc.cyl('wood', sx, 0.70, -0.21, 0.022, 0.022, 0.50, 8, 0x4e3e30, -0.08);
     }
-    for (const sy of [0.64, 0.80, 0.92]) {
-      pc.bevelBox('wood', 0, sy, -0.20, 0.38, 0.065, 0.026, 0.005, 0x564434);
+    for (const sy of [0.64, 0.79, 0.91]) {
+      pc.bevelBox('wood', 0, sy, -0.22, 0.42, 0.068, 0.028, 0.005, 0x564434);
     }
     return pc.toParts();
   }
 
   function buildBookshelf() {
+    // Full-size bookshelf: 1.28m wide x 2.06m tall x 0.40m deep
     const pc = new PartCollector();
-    // Side walls, back panel, crown molding & 5 shelves
-    for (const sx of [-0.56, 0.56]) pc.bevelBox('wood', sx, 0.92, 0, 0.04, 1.84, 0.34, 0.005, 0x4e3e30);
-    pc.box('wood', 0, 0.92, -0.16, 1.12, 1.82, 0.02, 0x3d3025);
-    pc.bevelBox('wood', 0, 1.86, 0.01, 1.22, 0.06, 0.38, 0.01, 0x594737);
+    for (const sx of [-0.62, 0.62]) pc.bevelBox('wood', sx, 1.02, 0, 0.045, 2.04, 0.38, 0.006, 0x4e3e30);
+    pc.box('wood', 0, 1.02, -0.18, 1.24, 2.02, 0.024, 0x3d3025);
+    pc.bevelBox('wood', 0, 2.06, 0.01, 1.34, 0.065, 0.42, 0.01, 0x594737);
     const bookColors = [0x6c4234, 0x3f544e, 0x7c6f58, 0x484452, 0x5e4a36];
     for (let k = 0; k < 4; k++) {
-      const sy = 0.26 + k * 0.42;
-      pc.box('wood', 0, sy, 0, 1.10, 0.032, 0.32, 0x5f4d3b);
+      const sy = 0.30 + k * 0.46;
+      pc.box('wood', 0, sy, 0, 1.22, 0.036, 0.36, 0x5f4d3b);
       for (let b = 0; b < 5; b++) {
-        const bx = -0.40 + b * 0.19;
-        const bh = 0.20 + ((k + b) % 3) * 0.035;
-        pc.box('dry', bx, sy + 0.02 + bh * 0.5, 0.01, 0.055, bh, 0.21, bookColors[(k * 3 + b) % bookColors.length], 0, 0, b === 4 ? -0.18 : 0);
+        const bx = -0.44 + b * 0.21;
+        const bh = 0.23 + ((k + b) % 3) * 0.04;
+        pc.box('dry', bx, sy + 0.022 + bh * 0.5, 0.01, 0.06, bh, 0.23, bookColors[(k * 3 + b) % bookColors.length], 0, 0, b === 4 ? -0.18 : 0);
       }
     }
     return pc.toParts();
   }
 
   function buildSofa() {
+    // Full-size 3-seat sofa: 2.12m wide x 0.92m deep x 0.88m back (~0.45m seat)
     const pc = new PartCollector();
-    // Wooden plinth & legs
-    pc.box('wood', 0, 0.16, 0, 1.62, 0.14, 0.72, 0x44382e);
-    for (const sx of [-0.74, 0.74]) for (const sz of [-0.30, 0.30]) pc.cyl('wood', sx, 0.05, sz, 0.03, 0.025, 0.10, 8, 0x362c24);
-    // 3 tufted seat cushions + 3 back cushions + rolled armrests
+    pc.box('wood', 0, 0.18, 0, 1.96, 0.15, 0.84, 0x44382e);
+    for (const sx of [-0.94, 0.94]) for (const sz of [-0.36, 0.36]) pc.cyl('wood', sx, 0.06, sz, 0.034, 0.028, 0.12, 8, 0x362c24);
     for (let i = -1; i <= 1; i++) {
-      pc.bevelBox('sandbag', i * 0.48, 0.34, 0.04, 0.46, 0.18, 0.62, 0.035, 0x4c5856);
-      pc.bevelBox('sandbag', i * 0.48, 0.66, -0.24, 0.46, 0.44, 0.18, 0.035, 0x434e4d, -0.12);
+      pc.bevelBox('sandbag', i * 0.58, 0.36, 0.05, 0.56, 0.18, 0.72, 0.04, 0x4c5856);
+      pc.bevelBox('sandbag', i * 0.58, 0.66, -0.28, 0.56, 0.44, 0.20, 0.04, 0x434e4d, -0.12);
     }
-    for (const sx of [-0.78, 0.78]) {
-      pc.bevelBox('sandbag', sx, 0.44, 0, 0.16, 0.42, 0.74, 0.035, 0x3f4948);
-      pc.cyl('sandbag', sx, 0.62, 0, 0.09, 0.09, 0.74, 12, 0x475250, PI / 2);
+    for (const sx of [-0.98, 0.98]) {
+      pc.bevelBox('sandbag', sx, 0.49, 0, 0.20, 0.48, 0.90, 0.04, 0x3f4948);
+      pc.cyl('sandbag', sx, 0.69, 0, 0.11, 0.11, 0.90, 12, 0x475250, PI / 2);
     }
     return pc.toParts();
   }
 
   function buildCot() {
+    // Full-size military bed/cot: 2.06m long x 0.96m wide x 0.56m mattress height
     const pc = new PartCollector();
-    // Tubular steel folding frame & X-legs
-    for (const sx of [-0.44, 0.44]) pc.cyl('steel', sx, 0.28, 0, 0.018, 0.018, 1.90, 10, 0x404548, PI / 2);
-    for (const sz of [-0.88, 0.88]) pc.cyl('steel', 0, 0.28, sz, 0.018, 0.018, 0.90, 10, 0x404548, 0, 0, PI / 2);
-    for (const sz of [-0.72, 0, 0.72]) {
-      pc.cyl('steel', 0, 0.14, sz, 0.014, 0.014, 0.88, 8, 0x383c3e, 0, 0, 1.18);
-      pc.cyl('steel', 0, 0.14, sz, 0.014, 0.014, 0.88, 8, 0x383c3e, 0, 0, -1.18);
+    for (const sx of [-0.47, 0.47]) pc.cyl('steel', sx, 0.42, 0, 0.022, 0.022, 2.06, 10, 0x404548, PI / 2);
+    for (const sz of [-0.98, 0.98]) pc.cyl('steel', 0, 0.42, sz, 0.022, 0.022, 0.96, 10, 0x404548, 0, 0, PI / 2);
+    for (const sz of [-0.80, 0, 0.80]) {
+      pc.cyl('steel', 0, 0.21, sz, 0.017, 0.017, 1.02, 8, 0x383c3e, 0, 0, 1.12);
+      pc.cyl('steel', 0, 0.21, sz, 0.017, 0.017, 1.02, 8, 0x383c3e, 0, 0, -1.12);
     }
-    // Quilted mattress, pillow, folded wool blanket
-    pc.bevelBox('sandbag', 0, 0.35, 0, 0.84, 0.12, 1.82, 0.03, 0x9b9282);
-    pc.bevelBox('sandbag', 0, 0.44, -0.64, 0.64, 0.11, 0.38, 0.035, 0xc4bbae);
-    pc.bevelBox('sandbag', 0, 0.43, 0.34, 0.86, 0.06, 0.94, 0.02, 0x44544c);
+    pc.bevelBox('sandbag', 0, 0.46, 0, 0.90, 0.13, 1.96, 0.035, 0x9b9282);
+    pc.bevelBox('sandbag', 0, 0.55, -0.70, 0.70, 0.12, 0.40, 0.04, 0xc4bbae);
+    pc.bevelBox('sandbag', 0, 0.54, 0.36, 0.92, 0.065, 1.00, 0.022, 0x44544c);
     return pc.toParts();
   }
 
   function buildKitchenCounter() {
+    // Full-size kitchen counter: 1.66m wide x 0.90m counter height x 0.66m deep
     const pc = new PartCollector();
-    pc.bevelBox('wood', 0, 0.42, 0, 1.20, 0.84, 0.56, 0.01, 0x584a3c);
-    // 2 recessed cabinet doors + pulls
-    for (const sx of [-0.28, 0.28]) {
-      pc.bevelBox('wood', sx, 0.42, 0.285, 0.50, 0.72, 0.025, 0.006, 0x4c3f33);
-      pc.cyl('steel', sx * 0.4, 0.56, 0.31, 0.010, 0.010, 0.12, 8, 0x84888c);
+    pc.bevelBox('wood', 0, 0.43, 0, 1.54, 0.86, 0.62, 0.012, 0x584a3c);
+    for (const sx of [-0.38, 0.38]) {
+      pc.bevelBox('wood', sx, 0.44, 0.325, 0.68, 0.76, 0.028, 0.006, 0x4c3f33);
+      pc.cyl('steel', sx * 0.35, 0.59, 0.355, 0.011, 0.011, 0.14, 8, 0x84888c);
     }
-    // Beveled stone countertop + stainless sink basin & curved faucet
-    pc.bevelBox('grit', 0, 0.86, 0.01, 1.24, 0.05, 0.60, 0.01, 0x8d9190);
-    pc.bevelBox('steel', 0.30, 0.89, 0.01, 0.46, 0.03, 0.42, 0.008, 0x62686c);
-    pc.cyl('steel', 0.30, 0.98, -0.18, 0.012, 0.014, 0.18, 10, 0x9aa0a4);
-    pc.cyl('steel', 0.30, 1.06, -0.11, 0.010, 0.010, 0.14, 10, 0x9aa0a4, PI / 2);
+    pc.bevelBox('grit', 0, 0.885, 0.01, 1.58, 0.05, 0.65, 0.012, 0x8d9190);
+    pc.bevelBox('steel', 0.42, 0.94, 0.01, 0.54, 0.032, 0.46, 0.008, 0x62686c);
+    pc.cyl('steel', 0.42, 1.04, -0.21, 0.014, 0.016, 0.22, 10, 0x9aa0a4);
+    pc.cyl('steel', 0.42, 1.14, -0.13, 0.012, 0.012, 0.16, 10, 0x9aa0a4, PI / 2);
     return pc.toParts();
   }
 
   // ==================== 6. NATURE & TERRAIN PROPS ====================
 
   function buildBoulder(seed, rx, ry, rz) {
+    // Substantial natural rock cover (~1.35m tall x ~2.1m wide by default)
     const pc = new PartCollector();
-    const g = new T.IcosahedronGeometry(1, 2); // 320 triangles, rich organic rock facets
+    const g = new T.IcosahedronGeometry(1, 2);
     const pa = g.attributes.position;
     const s = seed || 17;
-    const sx = rx || 1.0, sy = ry || 0.75, sz = rz || 0.92;
+    const sx = rx || 1.18, sy = ry || 0.92, sz = rz || 1.06;
     for (let i = 0; i < pa.count; i++) {
       let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
-      // Stratified faceted rock displacement
       const n1 = Math.sin(x * 3.1 + s) * Math.cos(y * 2.7 + s * 0.7) * Math.sin(z * 3.5 - s * 0.4);
       const n2 = Math.cos(x * 7.3 - z * 6.1 + s * 1.9) * 0.10;
       const strata = Math.sin(y * 9.0 + x * 2.0) * 0.05;
@@ -877,7 +910,7 @@
       x *= sx * disp;
       y *= sy * disp;
       z *= sz * disp;
-      if (y < -sy * 0.38) y = -sy * 0.38 + (y + sy * 0.38) * 0.2; // flat grounded base
+      if (y < -sy * 0.38) y = -sy * 0.38 + (y + sy * 0.38) * 0.2;
       pa.setXYZ(i, x, y + sy * 0.38, z);
     }
     g.computeVertexNormals();
@@ -886,7 +919,7 @@
   }
 
   function buildFelledLog(len, radius, seed) {
-    const L = len || 3.2, R = radius || 0.22;
+    const L = len || 3.4, R = radius || 0.28;
     const pc = new PartCollector();
     const g = new T.CylinderGeometry(R * 0.84, R * 1.08, L, 16, 10);
     g.rotateZ(PI / 2);
@@ -895,7 +928,7 @@
     for (let i = 0; i < pa.count; i++) {
       let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
       const ang = Math.atan2(z, y);
-      const ridge = Math.sin(ang * 7 + x * 2.1 + s) * 0.022 + Math.cos(x * 4.5 + s) * 0.015;
+      const ridge = Math.sin(ang * 7 + x * 2.1 + s) * 0.024 + Math.cos(x * 4.5 + s) * 0.016;
       const bend = Math.sin((x / L) * PI) * 0.06;
       const r = Math.hypot(y, z);
       if (r > 0.01) {
@@ -907,29 +940,26 @@
     }
     g.computeVertexNormals();
     pc.addGeo('bark', g, { color: 0x524232 });
-    // Broken branch stub
-    pc.cyl('bark', L * 0.14, R * 1.55, R * 0.35, R * 0.22, R * 0.34, 0.42, 8, 0x4b3b2c, 0.45, 0, -0.55);
+    pc.cyl('bark', L * 0.14, R * 1.55, R * 0.35, R * 0.22, R * 0.34, 0.48, 8, 0x4b3b2c, 0.45, 0, -0.55);
     return pc.toParts();
   }
 
   function buildTree(seed, h) {
-    const H = h || 6.5;
+    // Full-scale realistic tree (~6.8m tall = ~3.8x 1.80m soldier height), thick trunk & high canopy
+    const H = h || 5.8;
     const pc = new PartCollector();
     const rng = makeRng(seed || 505);
-    // Flared buttress trunk
-    pc.lathe('bark', [[0.001, 0], [0.42, 0], [0.24, 0.6], [0.18, H * 0.45], [0.11, H * 0.85], [0.03, H]], 14, 0, 0, 0, 0x4b3b2d);
-    // 5 primary boughs + layered crossed foliage canopy cards
-    for (let b = 0; b < 5; b++) {
-      const ang = (b / 5) * TAU + rng() * 0.4;
-      const by = H * (0.48 + b * 0.09);
-      const blen = 1.4 + rng() * 0.9;
+    pc.lathe('bark', [[0.001, 0], [0.50, 0], [0.30, 0.75], [0.22, H * 0.45], [0.13, H * 0.82], [0.04, H]], 14, 0, 0, 0, 0x4b3b2d);
+    for (let b = 0; b < 6; b++) {
+      const ang = (b / 6) * TAU + rng() * 0.4;
+      const by = H * (0.48 + b * 0.075);
+      const blen = 1.8 + rng() * 1.1;
       const bx = Math.cos(ang) * blen * 0.45, bz = Math.sin(ang) * blen * 0.45;
-      pc.cyl('bark', bx, by + 0.25, bz, 0.035, 0.08, blen, 8, 0x4a3a2c, Math.sin(ang) * 0.85, 0, -Math.cos(ang) * 0.85);
-      // Crossed foliage planes at branch tip
+      pc.cyl('bark', bx, by + 0.30, bz, 0.045, 0.10, blen, 8, 0x4a3a2c, Math.sin(ang) * 0.85, 0, -Math.cos(ang) * 0.85);
       const fx = Math.cos(ang) * blen * 0.85, fz = Math.sin(ang) * blen * 0.85;
       for (let p = 0; p < 3; p++) {
-        pc.addGeo('foliage', new T.PlaneGeometry(1.75, 1.45), {
-          x: fx, y: by + 0.55, z: fz, ry: ang + p * (PI / 3), rx: 0.25, color: 0x3b4d2f,
+        pc.addGeo('foliage', new T.PlaneGeometry(2.4, 2.0), {
+          x: fx, y: by + 0.65, z: fz, ry: ang + p * (PI / 3), rx: 0.25, color: 0x3b4d2f,
         });
       }
     }
@@ -980,6 +1010,7 @@
     buildCombatBlade,
     // Fortifications
     buildSandbag,
+    buildSandbagWall,
     buildJerseyBarrier,
     buildBarricade,
     buildDotEmbrasure,

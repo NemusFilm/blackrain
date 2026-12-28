@@ -524,6 +524,10 @@ function flyRounds(){
     }
    }else hit(a,region,fragment?ran(5,16):(owner===p||owner?.isClone)?region===0?51:31:24,true,!fragment,mark,owner)
   }else if(w<1){
+   if(wHit&&wHit.solid&&wHit.solid.ownerId&&typeof BlackRainDestructible!=='undefined'){
+    const pDmg=fragment?ran(10,22):((owner===p||owner?.isClone)?34:20);
+    BlackRainDestructible.damageByShape(wHit.solid,pDmg,wHit.point,dir,!!fragment);
+   }
    if(wHit&&typeof spawnMaterialImpact==='function'){
     spawnMaterialImpact(wHit.point,wHit.normal,wHit.matKind,u,fragment);
    }else if(!fragment){

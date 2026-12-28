@@ -597,6 +597,15 @@ function connect(){
   hit(foe,p.attack==='kick'?2:1,power,!!p.knife||!p.hands||stunned);foe.wind=0;
   move(foe,sin(p.yaw)*.35,-cos(p.yaw)*.35,1.78);
   if(back)say('Тихая атака со спины')
+ }else if(typeof BlackRainDestructible!=='undefined'&&typeof traceHit==='function'){
+  const mA=V(p.x,p.y+1.05,p.z),mDir=V(sin(p.yaw),-0.08,-cos(p.yaw)).normalize();
+  const mB=mA.clone().addScaledVector(mDir,2.15);
+  const mh=traceHit(mA,mB,p.under||0);
+  if(mh&&mh.solid&&mh.solid.ownerId){
+   const mDmg=p.knife?38:p.attack==='kick'?30:!p.hands?34:22;
+   BlackRainDestructible.damageByShape(mh.solid,mDmg,mh.point,mDir,false);
+   if(typeof spawnMaterialImpact==='function')spawnMaterialImpact(mh.point,mh.normal,mh.matKind,p.under||0,false);
+  }
  }
 }
 function dodge(){
@@ -621,6 +630,7 @@ function grenades(){
   if(g.t<=0){
    spill(pos,3.7);fragments(pos);spark(pos,null,true);sound('blast',clamp(10/(d+1),.13,1.21),pos,.6,0,true);fx(82,1.4,.51,true);
    shockWave(pos);
+   if(typeof BlackRainDestructible!=='undefined')BlackRainDestructible.blast(pos,6.0,185,0);
    g.m.traverse(o=>o.geometry?.dispose());detachObj(g.m);hazards.splice(i,1)
   }
  }
@@ -1056,7 +1066,7 @@ function tick(){
  if(typeof tickRpAnims==='function')tickRpAnims();
  if(typeof tickHeadFragments==='function')tickHeadFragments();
  tickDoors();
- dirtTick(p);if(!window._labPaused)advanceGait(p,player,dt*(window._labTimeScale||1));breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
+ dirtTick(p);if(!window._labPaused)advanceGait(p,player,dt*(window._labTimeScale||1));breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();if(typeof BlackRainDestructible!=='undefined')BlackRainDestructible.tick(dt);physicsTick();
  if(_isLabTick){if(typeof tickTestLab==='function')tickTestLab();}
  else if(_isMKTick){if(typeof tickMountainKing==='function')tickMountainKing();}else if(typeof tickCityArtillery==='function'){tickCityArtillery();}
  else{p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}}

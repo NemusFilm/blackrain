@@ -19,6 +19,58 @@
 
   function cellKey(cx, cz) { return cx + ',' + cz; }
 
+  let _onChangeCb = null;
+  function setOnChange(cb) { _onChangeCb = typeof cb === 'function' ? cb : null; }
+  function _notifyChange() { if (_onChangeCb) { try { _onChangeCb(); } catch (e) {} } }
+
+  function removeFromGrid(store, shape) {
+    const x0 = Math.floor(shape.minX / CELL_SIZE);
+    const x1 = Math.floor(shape.maxX / CELL_SIZE);
+    const z0 = Math.floor(shape.minZ / CELL_SIZE);
+    const z1 = Math.floor(shape.maxZ / CELL_SIZE);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const key = cellKey(cx, cz);
+        const bucket = store.grid.get(key);
+        if (!bucket) continue;
+        const idx = bucket.indexOf(shape);
+        if (idx >= 0) bucket.splice(idx, 1);
+        if (bucket.length === 0) store.grid.delete(key);
+      }
+    }
+  }
+
+  function removeShape(shape) {
+    if (!shape || shape.disabled) return false;
+    shape.disabled = true;
+    const store = getStore(shape.floor || 0);
+    const idx = store.shapes.indexOf(shape);
+    if (idx >= 0) store.shapes.splice(idx, 1);
+    removeFromGrid(store, shape);
+    _notifyChange();
+    return true;
+  }
+
+  function removeByOwner(ownerId, floor) {
+    if (ownerId == null) return 0;
+    let removed = 0;
+    const floorList = floor != null ? [floor] : [0, 1];
+    for (const fl of floorList) {
+      const store = getStore(fl);
+      for (let i = store.shapes.length - 1; i >= 0; i--) {
+        const s = store.shapes[i];
+        if (s && s.ownerId === ownerId) {
+          s.disabled = true;
+          store.shapes.splice(i, 1);
+          removeFromGrid(store, s);
+          removed++;
+        }
+      }
+    }
+    if (removed > 0) _notifyChange();
+    return removed;
+  }
+
   function insertIntoGrid(store, shape) {
     const x0 = Math.floor(shape.minX / CELL_SIZE), x1 = Math.floor(shape.maxX / CELL_SIZE);
     const z0 = Math.floor(shape.minZ / CELL_SIZE), z1 = Math.floor(shape.maxZ / CELL_SIZE);
@@ -53,6 +105,8 @@
       kind: opts.kind || 'wall',
       mat: opts.mat || 'concrete',
       tag: opts.tag || '',
+      floor: opts.floor || 0,
+      ownerId: opts.ownerId != null ? opts.ownerId : null,
     };
     store.shapes.push(shape);
     insertIntoGrid(store, shape);
@@ -107,6 +161,119 @@
     return shape;
   }
 
+  // ---- True Contoured 3D Triangle-Mesh Hitbox ----
+  function addMeshHitbox(opts) {
+    const store = getStore(opts.floor || 0);
+    const ox = opts.x || 0, oy = opts.y || 0, oz = opts.z || 0;
+    const yaw = opts.yaw || 0;
+    const sc = opts.scale != null ? opts.scale : 1;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const exclude = opts.excludeMats || ['foliage'];
+    const parts = opts.parts || {};
+
+    let totalTris = 0;
+    const geoList = [];
+    for (const [matKey, geo] of Object.entries(parts)) {
+      if (!geo || !geo.attributes || !geo.attributes.position) continue;
+      if (exclude.indexOf(matKey) >= 0) continue;
+      const idx = geo.index;
+      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(geo.attributes.position.count / 3);
+      if (triCount > 0) {
+        geoList.push({ geo, matKey, triCount });
+        totalTris += triCount;
+      }
+    }
+    if (totalTris === 0) return null;
+
+    const tris = new Float32Array(totalTris * 9);
+    const norms = new Float32Array(totalTris * 3);
+    const triBounds = new Float32Array(totalTris * 6);
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity;
+    let ti = 0;
+
+    for (let g = 0; g < geoList.length; g++) {
+      const { geo } = geoList[g];
+      const pos = geo.attributes.position;
+      const idx = geo.index;
+      const nTri = geoList[g].triCount;
+
+      for (let t = 0; t < nTri; t++) {
+        const i0 = idx ? idx.getX(t * 3) : t * 3;
+        const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+
+        const lx0 = pos.getX(i0) * sc, ly0 = pos.getY(i0) * sc, lz0 = pos.getZ(i0) * sc;
+        const lx1 = pos.getX(i1) * sc, ly1 = pos.getY(i1) * sc, lz1 = pos.getZ(i1) * sc;
+        const lx2 = pos.getX(i2) * sc, ly2 = pos.getY(i2) * sc, lz2 = pos.getZ(i2) * sc;
+
+        const ax = ox + lx0 * c + lz0 * s, ay = oy + ly0, az = oz - lx0 * s + lz0 * c;
+        const bx = ox + lx1 * c + lz1 * s, by = oy + ly1, bz = oz - lx1 * s + lz1 * c;
+        const cx = ox + lx2 * c + lz2 * s, cy = oy + ly2, cz = oz - lx2 * s + lz2 * c;
+
+        const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+        const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+        let nx = e1y * e2z - e1z * e2y;
+        let ny = e1z * e2x - e1x * e2z;
+        let nz = e1x * e2y - e1y * e2x;
+        const nLen = Math.hypot(nx, ny, nz);
+        if (nLen < 1e-7) continue;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+
+        const o9 = ti * 9;
+        tris[o9] = ax; tris[o9 + 1] = ay; tris[o9 + 2] = az;
+        tris[o9 + 3] = bx; tris[o9 + 4] = by; tris[o9 + 5] = bz;
+        tris[o9 + 6] = cx; tris[o9 + 7] = cy; tris[o9 + 8] = cz;
+
+        const o3 = ti * 3;
+        norms[o3] = nx; norms[o3 + 1] = ny; norms[o3 + 2] = nz;
+
+        const tMinX = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+        const tMaxX = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+        const tMinY = ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy);
+        const tMaxY = ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy);
+        const tMinZ = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+        const tMaxZ = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+
+        const o6 = ti * 6;
+        triBounds[o6] = tMinX; triBounds[o6 + 1] = tMaxX;
+        triBounds[o6 + 2] = tMinY; triBounds[o6 + 3] = tMaxY;
+        triBounds[o6 + 4] = tMinZ; triBounds[o6 + 5] = tMaxZ;
+
+        if (tMinX < minX) minX = tMinX; if (tMaxX > maxX) maxX = tMaxX;
+        if (tMinY < minY) minY = tMinY; if (tMaxY > maxY) maxY = tMaxY;
+        if (tMinZ < minZ) minZ = tMinZ; if (tMaxZ > maxZ) maxZ = tMaxZ;
+        ti++;
+      }
+    }
+
+    if (ti === 0) return null;
+    const finalTris = ti === totalTris ? tris : tris.subarray(0, ti * 9);
+    const finalNorms = ti === totalTris ? norms : norms.subarray(0, ti * 3);
+    const finalBounds = ti === totalTris ? triBounds : triBounds.subarray(0, ti * 6);
+
+    const shape = {
+      id: new Map(),
+      type: 'trimesh',
+      x: ox, y: oy, z: oz,
+      yaw, scale: sc,
+      triCount: ti,
+      tris: finalTris,
+      norms: finalNorms,
+      triBounds: finalBounds,
+      minX, maxX, minY, maxY, minZ, maxZ,
+      kind: opts.kind || 'vault',
+      mat: opts.mat || 'concrete',
+      tag: opts.tag || '',
+      floor: opts.floor || 0,
+      ownerId: opts.ownerId != null ? opts.ownerId : null,
+    };
+    store.shapes.push(shape);
+    insertIntoGrid(store, shape);
+    return shape;
+  }
+
   // Transform local offset (lx, ly, lz) by object world pos + yaw
   function localToWorld(ox, oy, oz, yaw, lx, ly, lz) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -119,7 +286,16 @@
 
   // ---- Compound Shape-Accurate Object Hitbox Builders ----
 
-  function addWreckCarHitbox(x, y, z, yaw, floor) {
+  let _cachedCarParts = null;
+  function addWreckCarHitbox(x, y, z, yaw, floor, ownerId) {
+    if (global.BlackRainModels && typeof global.BlackRainModels.buildWreckCar === 'function') {
+      if (!_cachedCarParts) _cachedCarParts = global.BlackRainModels.buildWreckCar();
+      const sh = addMeshHitbox({ parts: _cachedCarParts, x, y, z, yaw, scale: 1, kind: 'vault', mat: 'metal', floor, tag: 'wreck_car', ownerId });
+      if (sh) return [sh];
+    }
+    return _addWreckCarHitboxFallback(x, y, z, yaw, floor);
+  }
+  function _addWreckCarHitboxFallback(x, y, z, yaw, floor) {
     const out = [];
     const part = (lx, ly, lz, w, h, d, kind, tag) => {
       const p = localToWorld(x, y, z, yaw, lx, ly, lz);
@@ -428,6 +604,105 @@
     return { t: bestT, nx: lnx * ux + lnz * vx, ny: lny, nz: lnx * uz + lnz * vz };
   }
 
+  // Exact Möller-Trumbore ray-segment vs contoured triangle mesh
+  function rayTriMesh(ax, ay, az, dx, dy, dz, s, rMinX, rMaxX, rMinY, rMaxY, rMinZ, rMaxZ) {
+    const tris = s.tris;
+    const norms = s.norms;
+    const tb = s.triBounds;
+    const n = s.triCount;
+    let bestT = 2.0;
+    let bnx = 0, bny = 1, bnz = 0;
+
+    for (let i = 0; i < n; i++) {
+      const o6 = i * 6;
+      if (tb[o6 + 1] < rMinX || tb[o6] > rMaxX ||
+          tb[o6 + 3] < rMinY || tb[o6 + 2] > rMaxY ||
+          tb[o6 + 5] < rMinZ || tb[o6 + 4] > rMaxZ) continue;
+
+      const o9 = i * 9;
+      const v0x = tris[o9],     v0y = tris[o9 + 1], v0z = tris[o9 + 2];
+      const e1x = tris[o9 + 3] - v0x, e1y = tris[o9 + 4] - v0y, e1z = tris[o9 + 5] - v0z;
+      const e2x = tris[o9 + 6] - v0x, e2y = tris[o9 + 7] - v0y, e2z = tris[o9 + 8] - v0z;
+
+      const px = dy * e2z - dz * e2y;
+      const py = dz * e2x - dx * e2z;
+      const pz = dx * e2y - dy * e2x;
+      const det = e1x * px + e1y * py + e1z * pz;
+      if (det > -1e-8 && det < 1e-8) continue;
+
+      const invDet = 1.0 / det;
+      const tx = ax - v0x, ty = ay - v0y, tz = az - v0z;
+      const u = (tx * px + ty * py + tz * pz) * invDet;
+      if (u < -1e-5 || u > 1.00001) continue;
+
+      const qx = ty * e1z - tz * e1y;
+      const qy = tz * e1x - tx * e1z;
+      const qz = tx * e1y - ty * e1x;
+      const v = (dx * qx + dy * qy + dz * qz) * invDet;
+      if (v < -1e-5 || u + v > 1.00001) continue;
+
+      const t = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+      if (t >= 0 && t <= 1.0 && t < bestT) {
+        bestT = t;
+        const o3 = i * 3;
+        bnx = norms[o3]; bny = norms[o3 + 1]; bnz = norms[o3 + 2];
+      }
+    }
+    if (bestT > 1.0) return null;
+    // Ensure normal faces against incoming ray so bullet decals sit flush outward
+    if (bnx * dx + bny * dy + bnz * dz > 0) {
+      bnx = -bnx; bny = -bny; bnz = -bnz;
+    }
+    return { t: bestT, nx: bnx, ny: bny, nz: bnz };
+  }
+
+  // Exact 2D closest-point-on-triangle distance squared in XZ plane
+  function _ptTriDistSq2D(px, pz, ax, az, bx, bz, cx, cz) {
+    // Check if point is inside triangle via barycentric / edge signs
+    const d1 = (px - bx) * (az - bz) - (ax - bx) * (pz - bz);
+    const d2 = (px - cx) * (bz - cz) - (bx - cx) * (pz - cz);
+    const d3 = (px - ax) * (cz - az) - (cx - ax) * (pz - az);
+    const hasNeg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+    const hasPos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+    if (!(hasNeg && hasPos)) return 0; // inside triangle!
+
+    // Closest distance squared to the 3 edges
+    let best = Infinity;
+    const edges = [[ax, az, bx, bz], [bx, bz, cx, cz], [cx, cz, ax, az]];
+    for (let k = 0; k < 3; k++) {
+      const ex0 = edges[k][0], ez0 = edges[k][1], ex1 = edges[k][2], ez1 = edges[k][3];
+      const sx = ex1 - ex0, sz = ez1 - ez0;
+      const l2 = sx * sx + sz * sz;
+      const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((px - ex0) * sx + (pz - ez0) * sz) / l2)) : 0;
+      const dx = px - (ex0 + sx * t), dz = pz - (ez0 + sz * t);
+      const d2e = dx * dx + dz * dz;
+      if (d2e < best) best = d2e;
+    }
+    return best;
+  }
+
+  function collidesTriMesh(x, z, y, h, rad, s) {
+    const y0 = y + 0.05;
+    const y1 = y + h - 0.04;
+    const x0 = x - rad, x1 = x + rad;
+    const z0 = z - rad, z1 = z + rad;
+    const radSq = rad * rad;
+    const tris = s.tris;
+    const tb = s.triBounds;
+    const n = s.triCount;
+
+    for (let i = 0; i < n; i++) {
+      const o6 = i * 6;
+      if (tb[o6 + 3] < y0 || tb[o6 + 2] > y1) continue;
+      if (tb[o6 + 1] < x0 || tb[o6] > x1 || tb[o6 + 5] < z0 || tb[o6 + 4] > z1) continue;
+      const o9 = i * 9;
+      if (_ptTriDistSq2D(x, z, tris[o9], tris[o9 + 2], tris[o9 + 3], tris[o9 + 5], tris[o9 + 6], tris[o9 + 8]) < radSq) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function queryCandidates(store, minX, maxX, minZ, maxZ) {
     const x0 = Math.floor(minX / CELL_SIZE), x1 = Math.floor(maxX / CELL_SIZE);
     const z0 = Math.floor(minZ / CELL_SIZE), z1 = Math.floor(maxZ / CELL_SIZE);
@@ -457,11 +732,12 @@
     let bestT = 1.0, best = null, hitShape = null;
     for (let i = 0; i < candidates.length; i++) {
       const s = candidates[i];
-      if (maxY < s.minY || minY > s.maxY || maxX < s.minX || minX > s.maxX || maxZ < s.minZ || minZ > s.maxZ) continue;
+      if (s.disabled || maxY < s.minY || minY > s.maxY || maxX < s.minX || minX > s.maxX || maxZ < s.minZ || minZ > s.maxZ) continue;
       let res = null;
       if (s.type === 'obb') res = rayOBB(A.x, A.y, A.z, dx, dy, dz, s);
       else if (s.type === 'cyl') res = rayCylinder(A.x, A.y, A.z, dx, dy, dz, s);
       else if (s.type === 'capsuleH') res = rayCapsuleH(A.x, A.y, A.z, dx, dy, dz, s);
+      else if (s.type === 'trimesh') res = rayTriMesh(A.x, A.y, A.z, dx, dy, dz, s, minX, maxX, minY, maxY, minZ, maxZ);
       if (res && res.t < bestT) {
         bestT = res.t;
         best = res;
@@ -484,7 +760,7 @@
     const candidates = queryCandidates(store, x - rad, x + rad, z - rad, z + rad);
     for (let i = 0; i < candidates.length; i++) {
       const s = candidates[i];
-      if (y + h <= s.minY + 0.02 || y >= s.maxY - 0.02) continue;
+      if (s.disabled || y + h <= s.minY + 0.02 || y >= s.maxY - 0.02) continue;
       if (s.kind === 'stair' && typeof global.ramp === 'function') { const ry = global.ramp(x, z, 0.06, y); if (ry >= 0 && Math.abs(ry - y) < 0.36) continue; }
       if (s.type === 'obb') {
         const rx = x - s.x, rz = z - s.z;
@@ -504,6 +780,8 @@
         const px = s.ax + sx * t, pz = s.az + sz * t;
         const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
         if (d2 < (s.r + rad) * (s.r + rad)) return s;
+      } else if (s.type === 'trimesh') {
+        if (collidesTriMesh(x, z, y, h, rad, s)) return s;
       }
     }
     return null;
@@ -527,6 +805,10 @@
     addOBB,
     addCylinder,
     addCapsuleH,
+    addMeshHitbox,
+    removeShape,
+    removeByOwner,
+    setOnChange,
     addWreckCarHitbox,
     addWindowWallHitbox,
     addDotEmbrasureHitbox,

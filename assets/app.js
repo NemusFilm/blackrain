@@ -757,7 +757,7 @@ function panel(tab){
    const active=m.id===currentMission;
    const hasSave=hasMissionSave(m.id)||active;
    return '<div class="pmCard'+(active?' active':'')+'">'+
-    '<div class="pmHead"><span class="pmTitle">'+m.num+' · '+m.name+'</span><span class="mcBadge'+(hasSave?' saved':'')+'">'+(active?'ТЕКУЩАЯ':hasSave?'СОХРАНЕНИЕ':'НОВАЯ')+'</span></div>'+
+    (m.shot?'<img class="pmShot" src="'+m.shot+'" alt="'+m.name+'">':'')+'<div class="pmHead"><span class="pmTitle">'+m.num+' · '+m.name+'</span><span class="mcBadge'+(hasSave?' saved':'')+'">'+(active?'ТЕКУЩАЯ':hasSave?'СОХРАНЕНИЕ':'НОВАЯ')+'</span></div>'+
     '<div class="pmDesc"><b>'+m.sub+'</b><br>'+m.desc+'</div>'+
     '<div class="pmActions">'+
      (active?'<button class="primary" data-sw="'+m.id+'">ПРОДОЛЖИТЬ</button>':'<button class="primary" data-sw="'+m.id+'">'+(hasSave?'ПЕРЕЙТИ (СОХР.)':'НАЧАТЬ МИССИЮ')+'</button>')+

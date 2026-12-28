@@ -9,7 +9,8 @@ const MISSIONS = [
   sector: 'СЕКТОР 07',
   sub: 'СЕВЕРНЫЙ РАЙОН',
   weather: '−2 °C  /  ЛИВЕНЬ',
-  desc: 'Три маяка в промзоне, коллектор и эвакуация через южные ворота.',
+  shot: 'mission_city.jpg',
+  desc: 'Ночной проливной дождь, разрушенный северный квартал, жилые дома, коллектор и блокпосты противника. Зажгите три сигнальных маяка, прорвитесь через патрули и выведите конвой через южные ворота.',
   startBtn: 'ВОЙТИ В ГОРОД'
  },
  {
@@ -19,7 +20,8 @@ const MISSIONS = [
   sector: 'ВЫСОТА 142',
   sub: 'ХОЛМ ТАКАВИ · АРТОБСТРЕЛ',
   weather: '+7 °C  /  ТУМАН · АРТОБСТРЕЛ',
-  desc: 'Холмистая местность, высокая трава, постоянный артобстрел. Штурм ДОТа с пулемётными гнёздами, ликвидация командиров и выход к точке сбора.',
+  shot: 'mission_mountain_king.jpg',
+  desc: 'Холмистая высота в тумане, высокая трава, окопы, валуны и непрерывный артобстрел. Штурмуйте укреплённый ДОТ с пулемётными гнёздами, ликвидируйте всех командиров и выйдите к точке эвакуации.',
   startBtn: 'НАЧАТЬ ШТУРМ'
  },
  {
@@ -29,7 +31,8 @@ const MISSIONS = [
   sector: 'ЛАБОРАТОРИЯ 00',
   sub: 'БЕЛЫЙ ПОЛИГОН · 6 КОМНАТ',
   weather: '+20 °C  /  СТУДИЯ',
-  desc: 'Белая тестовая локация: все объекты, эффекты, спавн НПС, краш-тест урона, РП и плен, проверка анимаций.',
+  shot: 'mission_test_lab.jpg',
+  desc: 'Светлый студийный полигон с 6 интерактивными комнатами: все объекты игры в масштабе солдата с фигурными хитбоксами и разрушаемостью, эффекты, спавн НПС, краш-тест урона, РП и плен, проверка анимаций.',
   startBtn: 'ВОЙТИ НА ПОЛИГОН'
  }
 ];
@@ -936,6 +939,7 @@ function detonateArtillery(s) {
 
  // Real blast damage to player, clones, and enemies caught in blast radius
  if (typeof shockWave === 'function') shockWave(pos);
+ if (typeof BlackRainDestructible !== 'undefined') BlackRainDestructible.blast(pos, 8.5, 240, 0);
 
  // Scorched crater decal on the hill
  addArtilleryCrater(s.tx, s.ty, s.tz);
@@ -1271,6 +1275,7 @@ function drawMountainKingMap(map) {
 // Clear & rebuild static world for the requested mission
 function clearMissionWorldGroup() {
  if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.clearAll();
+ if (typeof BlackRainDestructible !== 'undefined') BlackRainDestructible.clearAll();
  if (!missionWorldGroup) return;
  missionWorldGroup.traverse(o => {
   if (o.isMesh && o.geometry && o.geometry !== unit && o.geometry !== ball && o.geometry !== pipe && o.geometry !== stone && o.geometry !== quad && !(o.geometry.userData && o.geometry.userData.shared)) {
@@ -1341,21 +1346,107 @@ function buildMissionWorld(missionId) {
  }
 }
 
-function renderTitleMissionSelector() {
- const wrap = $('missionSelect');
- if (!wrap) return;
- wrap.innerHTML = MISSIONS.map(m => {
+function renderMissionModal() {
+ const grid = $('missionCardsGrid');
+ if (!grid) return;
+ grid.innerHTML = MISSIONS.map(m => {
   const active = m.id === currentMission;
   const hasSave = hasMissionSave(m.id);
-  return '<button type="button" class="missionCard' + (active ? ' active' : '') + '" data-mission="' + m.id + '">' +
-   '<div class="mcTop"><span class="mcNum">' + m.num + '</span><span class="mcBadge' + (hasSave ? ' saved' : '') + '">' + (hasSave ? 'СОХРАНЕНИЕ' : 'НОВАЯ') + '</span></div>' +
-   '<div class="mcName">' + m.name + '</div>' +
-   '<div class="mcSub">' + m.sub + '</div>' +
-   '</button>';
+  return '<article class="mmCard' + (active ? ' active' : '') + '" data-mission="' + m.id + '">' +
+   '<div class="mmShotWrap">' +
+    '<img src="' + (m.shot || '') + '" alt="' + m.name + '" loading="eager">' +
+    '<div class="mmShotTop">' +
+     '<span class="mmNumTag">' + m.num + ' · ' + m.sector + '</span>' +
+     '<span class="mcBadge' + (hasSave ? ' saved' : '') + '">' + (active ? 'ВЫБРАНА' : (hasSave ? 'СОХРАНЕНИЕ' : 'НОВАЯ')) + '</span>' +
+    '</div>' +
+   '</div>' +
+   '<div class="mmBody">' +
+    '<h3 class="mmTitle">' + m.name + '</h3>' +
+    '<div class="mmMeta">' + m.sub + ' &nbsp;·&nbsp; ' + m.weather + '</div>' +
+    '<p class="mmDesc">' + m.desc + '</p>' +
+    '<div class="mmActions">' +
+     '<button type="button" class="primary" data-mm-play="' + m.id + '">' + (hasSave ? 'ПРОДОЛЖИТЬ' : 'ИГРАТЬ') + '</button>' +
+     '<button type="button" class="' + (active ? 'selActive' : '') + '" data-mm-pick="' + m.id + '">' + (active ? 'ВЫБРАНО' : 'ВЫБРАТЬ') + '</button>' +
+     (hasSave ? '<button type="button" data-mm-fresh="' + m.id + '">ЗАНОВО</button>' : '') +
+    '</div>' +
+   '</div>' +
+  '</article>';
  }).join('');
- wrap.querySelectorAll('.missionCard').forEach(btn => {
-  btn.onclick = () => selectMission(btn.dataset.mission);
+
+ grid.querySelectorAll('[data-mm-pick]').forEach(btn => {
+  btn.onclick = () => {
+   selectMission(btn.dataset.mmPick);
+   renderMissionModal();
+  };
  });
+ grid.querySelectorAll('[data-mm-play]').forEach(btn => {
+  btn.onclick = () => {
+   const id = btn.dataset.mmPlay;
+   selectMission(id);
+   closeMissionMenu();
+   if (typeof started !== 'undefined' && started) {
+    if (typeof hide === 'function' && $('panel')) hide($('panel'), true);
+    switchMissionInGame(id, false);
+   } else if (typeof play === 'function') {
+    play();
+   }
+  };
+ });
+ grid.querySelectorAll('[data-mm-fresh]').forEach(btn => {
+  btn.onclick = () => {
+   const id = btn.dataset.mmFresh;
+   clearMissionSave(id);
+   selectMission(id);
+   closeMissionMenu();
+   if (typeof started !== 'undefined' && started) {
+    if (typeof hide === 'function' && $('panel')) hide($('panel'), true);
+    switchMissionInGame(id, true);
+   } else if (typeof play === 'function') {
+    play();
+   }
+  };
+ });
+}
+
+function openMissionMenu() {
+ const modal = $('missionModal');
+ if (!modal) return;
+ renderMissionModal();
+ modal.hidden = false;
+}
+
+function closeMissionMenu() {
+ const modal = $('missionModal');
+ if (modal) modal.hidden = true;
+}
+
+function _wireMissionMenuButtons() {
+ const openBtn = $('openMissionMenu');
+ if (openBtn && !openBtn._wired) {
+  openBtn._wired = true;
+  openBtn.onclick = openMissionMenu;
+ }
+ const closeBtn = $('missionClose');
+ if (closeBtn && !closeBtn._wired) {
+  closeBtn._wired = true;
+  closeBtn.onclick = closeMissionMenu;
+ }
+ const backBtn = $('missionBack');
+ if (backBtn && !backBtn._wired) {
+  backBtn._wired = true;
+  backBtn.onclick = closeMissionMenu;
+ }
+}
+
+function renderTitleMissionSelector() {
+ _wireMissionMenuButtons();
+ const badge = $('currentMissionBadge');
+ if (badge) {
+  const m = getMissionDef(currentMission);
+  badge.textContent = m.num + ' · ' + m.name;
+ }
+ const modal = $('missionModal');
+ if (modal && !modal.hidden) renderMissionModal();
  updateTitleHeaderForMission();
 }
 
@@ -1420,6 +1511,7 @@ function _switchMissionInGame(targetId, forceFresh = false) {
  // 4. Start simulation for target mission (restoring its independent save if present)
  startSim(saveData);
  restoreTracks(saveData?.tracks);
+ if (typeof BlackRainDestructible !== 'undefined' && BlackRainDestructible.prewarm) BlackRainDestructible.prewarm();
  if (renderer && city && camera) {
   try { renderer.compile(city, camera); } catch (e) {}
  }
@@ -1444,6 +1536,8 @@ window.mkTerrainY = mkTerrainY;
 window.isMountainKing = isMountainKing;
 window.isTestLab = isTestLab;
 window.selectMission = selectMission;
+window.openMissionMenu = openMissionMenu;
+window.closeMissionMenu = closeMissionMenu;
 window.switchMissionInGame = switchMissionInGame;
 window.hasMissionSave = hasMissionSave;
 window.readMissionSave = readMissionSave;

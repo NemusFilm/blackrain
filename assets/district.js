@@ -179,11 +179,42 @@ function nest(x,z,sniper=false){
  if(!sniper&&typeof cityMgMounts!=='undefined')cityMgMounts.push({x,y:1.08,z:z+.82,yaw:PI,kind:'city'});
  nests.push({x,z,y,kind:sniper?'sniper':'mg'});
 }
+let _distPropParts=null;
+function _getDistParts(){
+ if(_distPropParts||typeof BlackRainModels==='undefined')return _distPropParts;
+ const M=BlackRainModels;
+ _distPropParts={
+  wreck:M.buildWreckCar(),
+  drum:M.buildBarrelDrum(false,false),
+  drumExp:M.buildBarrelDrum(false,true),
+  drumDent:M.buildBarrelDrum(true,false),
+  crate:M.buildAmmoCrate(),
+  pallet:M.buildPallet(),
+  table:M.buildTable(),
+  bookshelf:M.buildBookshelf(),
+  sofa:M.buildSofa(),
+  cot:M.buildCot(),
+  counter:M.buildKitchenCounter(),
+  jersey:M.buildJerseyBarrier(),
+  kiosk:M.buildKiosk(),
+ };
+ return _distPropParts;
+}
+function _spawnDestProp(key,x,y,z,yaw,matType,hp,scale=1){
+ const P=_getDistParts();
+ if(!P||!P[key]||!_distBatcher||typeof BlackRainDestructible==='undefined')return false;
+ const idx=_distBatcher.add(key,{x,y,z,ry:yaw||0,sx:scale,sy:scale,sz:scale});
+ if(idx<0)return false;
+ BlackRainDestructible.registerProp({instBatcher:_distBatcher,instKey:key,instIdx:idx,parts:P[key],x,y,z,yaw:yaw||0,scale,material:matType,hp,floor:0,tag:'city_'+key});
+ return true;
+}
 function wreck(x,z,angle=0){
  const c=pick([0x7a6554,0x6e7470,0x855a48,0x5a5e62]);
  if(_distBatcher){
-  _distBatcher.add('wreck',{x,y:0,z,ry:angle,color:c});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addWreckCarHitbox(x,0,z,angle,0);
+  if(!_spawnDestProp('wreck',x,0,z,angle,'vehicle',240)){
+   _distBatcher.add('wreck',{x,y:0,z,ry:angle,color:c});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addWreckCarHitbox(x,0,z,angle,0);
+  }
  }else{
   box('rust',x,.55,z,1.93,.62,4.3,c,.049,angle,.052);
   solid(x,z,2.1,4.6,1.42,0,'vault',0,'metal');
@@ -207,10 +238,12 @@ function barricade(x,z,w,h=1.12){
 function addFurniture(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('table',{x:X,y,z:Z,ry:rot});
-  _distBatcher.add('chair',{x:X+.84*c,y,z:Z+.84*s,ry:rot+.25});
-  _distBatcher.add('chair',{x:X-.84*c,y,z:Z-.84*s,ry:rot+PI-.18});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addTableHitbox(X,y,Z,rot,0);
+  if(!_spawnDestProp('table',X,y,Z,rot,'wood',55)){
+   _distBatcher.add('table',{x:X,y,z:Z,ry:rot});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addTableHitbox(X,y,Z,rot,0);
+  }
+  _distBatcher.add('chair',{x:X+.92*c,y,z:Z+.92*s,ry:rot+.25});
+  _distBatcher.add('chair',{x:X-.92*c,y,z:Z-.92*s,ry:rot+PI-.18});
  }else{
   box('wood',X,y+.74,Z,1.28,.06,.74,0x5f4d3b,0,rot);
   solid(X,Z,abs(c)*1.28+abs(s)*.74,abs(s)*1.28+abs(c)*.74,y+.78,y,'vault',0,'wood');
@@ -219,8 +252,10 @@ function addFurniture(X,Z,y,rot){
 function addBookshelf(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('bookshelf',{x:X,y,z:Z,ry:rot});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.92,z:Z,hx:.58,hy:.92,hz:.18,yaw:rot,floor:0,kind:'wall',mat:'wood'});
+  if(!_spawnDestProp('bookshelf',X,y,Z,rot,'wood',70)){
+   _distBatcher.add('bookshelf',{x:X,y,z:Z,ry:rot});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+1.02,z:Z,hx:.64,hy:1.02,hz:.20,yaw:rot,floor:0,kind:'wall',mat:'wood'});
+  }
  }else{
   box('wood',X,y+.92,Z,1.16,1.84,.34,0x4f3f31,0,rot);
   solid(X,Z,abs(c)*1.16+abs(s)*.36,abs(s)*1.16+abs(c)*.36,y+1.84,y,'wall',0,'wood');
@@ -229,10 +264,9 @@ function addBookshelf(X,Z,y,rot){
 function addSofa(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('sofa',{x:X,y,z:Z,ry:rot});
-  if(typeof BlackRainHitboxes!=='undefined'){
-   BlackRainHitboxes.addOBB({x:X,y:y+.25,z:Z,hx:.82,hy:.25,hz:.37,yaw:rot,floor:0,kind:'vault',mat:'wood'});
-   BlackRainHitboxes.addOBB({x:X+.28*s,y:y+.65,z:Z-.28*c,hx:.82,hy:.25,hz:.10,yaw:rot,floor:0,kind:'vault',mat:'wood'});
+  if(!_spawnDestProp('sofa',X,y,Z,rot,'wood',75)){
+   _distBatcher.add('sofa',{x:X,y,z:Z,ry:rot});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.44,z:Z,hx:1.05,hy:.44,hz:.46,yaw:rot,floor:0,kind:'vault',mat:'wood'});
   }
  }else{
   box('wood',X,y+.20,Z,1.64,.36,.74,0x463a30,0,rot);
@@ -242,8 +276,10 @@ function addSofa(X,Z,y,rot){
 function addKitchenCounter(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('counter',{x:X,y,z:Z,ry:rot});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.45,z:Z,hx:.61,hy:.45,hz:.29,yaw:rot,floor:0,kind:'vault',mat:'metal'});
+  if(!_spawnDestProp('counter',X,y,Z,rot,'metal',115)){
+   _distBatcher.add('counter',{x:X,y,z:Z,ry:rot});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.46,z:Z,hx:.84,hy:.46,hz:.34,yaw:rot,floor:0,kind:'vault',mat:'metal'});
+  }
  }else{
   box('wood',X,y+.42,Z,1.18,.84,.54,0x5a4c3e,0,rot);
   solid(X,Z,abs(c)*1.22+abs(s)*.58,abs(s)*1.22+abs(c)*.58,y+.90,y,'vault',0,'metal');
@@ -252,8 +288,10 @@ function addKitchenCounter(X,Z,y,rot){
 function addCot(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('cot',{x:X,y,z:Z,ry:rot});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addCotHitbox(X,y,Z,rot,0);
+  if(!_spawnDestProp('cot',X,y,Z,rot,'wood',60)){
+   _distBatcher.add('cot',{x:X,y,z:Z,ry:rot});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addCotHitbox(X,y,Z,rot,0);
+  }
  }else{
   box('rust',X,y+.24,Z,.92,.08,1.90,0x414648,0,rot);
   solid(X,Z,abs(c)*.94+abs(s)*1.92,abs(s)*.94+abs(c)*1.92,y+.48,y,'vault',0,'wood');
@@ -291,8 +329,10 @@ function sandbagWall(x,z,len,rot=0,rows=3){
 function jerseyBarrier(x,z,rot=0){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('jersey',{x,y:0,z,ry:rot});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addJerseyBarrierHitbox(x,0,z,rot,0);
+  if(!_spawnDestProp('jersey',x,0,z,rot,'concrete',220)){
+   _distBatcher.add('jersey',{x,y:0,z,ry:rot});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addJerseyBarrierHitbox(x,0,z,rot,0);
+  }
  }else{
   box('wall',x,.56,z,2.42,.52,.36,0x8d9193,0,rot);
   solid(x,z,abs(c)*2.45+abs(s)*.66,abs(s)*2.45+abs(c)*.66,.92,0,'vault',0,'concrete');
@@ -300,14 +340,14 @@ function jerseyBarrier(x,z,rot=0){
 }
 function drumCluster(x,z){
  if(_distBatcher){
-  _distBatcher.add('drum',{x:x-.34,y:0,z:z-.22,color:0x607a68});
-  _distBatcher.add('drumDent',{x:x+.32,y:0,z:z+.14,ry:1.1,color:0x8a5644});
+  const ok1=_spawnDestProp('drumExp',x-.34,0,z-.22,0,'explosive_barrel',45);
+  const ok2=_spawnDestProp('drumDent',x+.32,0,z+.14,1.1,'metal',110);
+  if(!ok1||!ok2){
+   _distBatcher.add('drum',{x:x-.34,y:0,z:z-.22,color:0x607a68});
+   _distBatcher.add('drumDent',{x:x+.32,y:0,z:z+.14,ry:1.1,color:0x8a5644});
+  }
   _distBatcher.add('drum',{x:x-.02,y:.28,z:z+.62,rx:PI*.5,ry:.4,color:0x525c64});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addBarrelClusterHitbox([
-   {x:x-.34,y:0,z:z-.22,r:.29,h:.88},
-   {x:x+.32,y:0,z:z+.14,r:.29,h:.88},
-   {x:x-.02,y:.28,z:z+.62,r:.28,h:.86,fallen:true,yaw:.4}
-  ],0);
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addBarrelClusterHitbox([{x:x-.02,y:.28,z:z+.62,r:.28,h:.86,fallen:true,yaw:.4}],0);
  }else{
   pole('rust',x-.34,.44,z-.22,.28,.88,0x495c4e);
   solid(x,z,1.35,1.45,.90,0,'vault',0,'metal');
@@ -316,16 +356,10 @@ function drumCluster(x,z){
 function palletStack(x,z,rot=0){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('pallet',{x,y:0,z,ry:rot});
-  _distBatcher.add('crate',{x:x-.18*c,y:.15,z:z-.18*s,ry:rot+.05,sx:1.05,sy:1.15,sz:1.05});
-  _distBatcher.add('crate',{x:x+.30*c,y:.15,z:z+.30*s,ry:rot-.1,sx:.85,sy:.95,sz:.90});
-  _distBatcher.add('crate',{x:x-.06*c,y:.64,z:z-.06*s,ry:rot+.18,sx:.88,sy:.85,sz:.85});
-  if(typeof BlackRainHitboxes!=='undefined'){
-   BlackRainHitboxes.addOBB({x,y:.075,z,hx:.68,hy:.075,hz:.55,yaw:rot,floor:0,kind:'vault',mat:'wood'});
-   BlackRainHitboxes.addAmmoCrateHitbox(x-.18*c,.15,z-.18*s,rot+.05,0);
-   BlackRainHitboxes.addAmmoCrateHitbox(x+.30*c,.15,z+.30*s,rot-.1,0);
-   BlackRainHitboxes.addAmmoCrateHitbox(x-.06*c,.64,z-.06*s,rot+.18,0);
-  }
+  _spawnDestProp('pallet',x,0,z,rot,'wood',50);
+  _spawnDestProp('crate',x-.22*c,.15,z-.22*s,rot+.05,'wood',60,1.0);
+  _spawnDestProp('crate',x+.32*c,.15,z+.32*s,rot-.1,'wood',55,0.9);
+  _spawnDestProp('crate',x-.06*c,.71,z-.06*s,rot+.18,'wood',55,0.88);
  }else{
   box('wood',x,.07,z,1.35,.14,1.10,0x6a5843,0,rot);
   solid(x,z,abs(c)*1.42+abs(s)*1.18,abs(s)*1.42+abs(c)*1.18,1.18,0,'vault',0,'wood');
@@ -341,8 +375,10 @@ function fallenPole(x,z,rot=0){
 function kiosk(x,z,rot=0){
  const c=cos(rot),s=sin(rot);
  if(_distBatcher){
-  _distBatcher.add('kiosk',{x,y:0,z,ry:rot});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addKioskHitbox(x,0,z,rot,0);
+  if(!_spawnDestProp('kiosk',x,0,z,rot,'metal',190)){
+   _distBatcher.add('kiosk',{x,y:0,z,ry:rot});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addKioskHitbox(x,0,z,rot,0);
+  }
  }else{
   box('rust',x,1.28,z,2.5,2.56,1.65,0x465258,0,rot);
   solid(x,z,abs(c)*2.55+abs(s)*1.7,abs(s)*2.55+abs(c)*1.7,2.65,0,'wall',0,'metal');
@@ -671,6 +707,7 @@ function buildDistrict(parent){
   _distBatcher.register('barricade',BlackRainModels.buildBarricade(3.5,1.12));
   _distBatcher.register('drum',BlackRainModels.buildBarrelDrum(false));
   _distBatcher.register('drumDent',BlackRainModels.buildBarrelDrum(true));
+  _distBatcher.register('drumExp',BlackRainModels.buildBarrelDrum(false,true));
   _distBatcher.register('crate',BlackRainModels.buildAmmoCrate());
   _distBatcher.register('pallet',BlackRainModels.buildPallet());
   _distBatcher.register('wreck',BlackRainModels.buildWreckCar());

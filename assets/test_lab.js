@@ -1,5 +1,5 @@
 'use strict';
-// BlackRain v0.31 — White Test Location ("ТЕСТ-ПОЛИГОН") with 6 Interactive Functional Rooms
+// BlackRain v0.32 — White Test Location ("ТЕСТ-ПОЛИГОН") with 6 Interactive Functional Rooms
 // Flat asset in assets/ root for Android WebView compatibility.
 
 (function (global) {
@@ -7,7 +7,7 @@
   const PI = Math.PI;
   const TAU = PI * 2;
 
-  const LAB_CEIL_Y = 5.2;
+  const LAB_CEIL_Y = 8.8;
   const LAB_WALL_T = 0.6;
   const LAB_DOOR_W = 4.6;
   const LAB_DOOR_H = 3.5;
@@ -183,6 +183,7 @@
       accentGreen: new T.MeshBasicMaterial({ color: 0x10b981 }),
       accentRed: new T.MeshBasicMaterial({ color: 0xef4444 }),
       hitboxWire: new T.MeshBasicMaterial({ color: 0x0284c7, wireframe: true, transparent: true, opacity: 0.7 }),
+      hitboxEdge: new T.LineBasicMaterial({ color: 0x00b4ff, transparent: true, opacity: 0.92 }),
     };
     return _mats;
   }
@@ -297,99 +298,174 @@
   }
 
   // =========================================================================
-  // ROOM 1: ALL GAME OBJECTS SHOWROOM
+  // ROOM 1: ALL GAME OBJECTS SHOWROOM (v0.32: Soldier-Scaled, Contoured Hitboxes & GMod Destructibility)
   // =========================================================================
+  let _room1OwnerIds = [];
+
+  function _clearRoom1Hitboxes() {
+    if (global.BlackRainHitboxes && typeof global.BlackRainHitboxes.removeByOwner === 'function') {
+      for (let i = 0; i < _room1OwnerIds.length; i++) {
+        global.BlackRainHitboxes.removeByOwner(_room1OwnerIds[i], 0);
+      }
+    }
+    _room1OwnerIds = [];
+    if (global.BlackRainDestructible && typeof global.BlackRainDestructible.clearAll === 'function') {
+      global.BlackRainDestructible.clearAll();
+    }
+  }
+
   function _buildRoom1Objects(parent) {
+    _clearRoom1Hitboxes();
     if (_room1Group && _room1Group.parent) _room1Group.parent.remove(_room1Group);
     _room1Group = new T.Group();
     parent.add(_room1Group);
 
     const M = global.BlackRainModels;
     const HB = global.BlackRainHitboxes;
+    const DEST = global.BlackRainDestructible;
     const sm = _getStudioMats();
     if (!M || typeof partsToGroup !== 'function') return;
 
-    function placeObj(label, parts, x, z, y, ry, scale, withPedestal, hbW, hbH, hbD) {
+    // Auto-refresh hitbox wireframe overlay whenever a destructible prop shatters
+    if (HB && typeof HB.setOnChange === 'function') {
+      HB.setOnChange(() => { if (_hitboxOverlayOn) _rebuildHitboxOverlay(); });
+    }
+
+    function placeObj(label, parts, x, z, y, ry, scale, opts) {
       if (!parts) return;
+      const cfg = opts || {};
+      const withPedestal = !!cfg.pedestal;
+      const sc = scale != null ? scale : 1.0;
       let baseY = y || 0;
+
       if (withPedestal) {
-        const pedH = 0.85;
-        const ped = new T.Mesh(new T.BoxGeometry(1.1, pedH, 0.9), sm.pedestal);
+        const pedH = 0.88;
+        const ped = new T.Mesh(new T.BoxGeometry(1.05, pedH, 0.85), sm.pedestal);
         ped.position.set(x, pedH * 0.5, z);
         ped.receiveShadow = true;
         _room1Group.add(ped);
-        const top = new T.Mesh(new T.BoxGeometry(1.16, 0.06, 0.96), sm.pedestalTop);
+        const top = new T.Mesh(new T.BoxGeometry(1.11, 0.06, 0.91), sm.pedestalTop);
         top.position.set(x, pedH + 0.03, z);
         _room1Group.add(top);
-        solid(x, z, 1.1, 0.9, pedH, 0, 'cover', 0, 'concrete');
-        if (HB) HB.addOBB({ x, y: pedH * 0.5, z, w: 1.1, h: pedH, d: 0.9, yaw: 0, kind: 'cover', mat: 'concrete', tag: 'lab_obj_ped' });
+        const pedOwner = 'lab_ped_' + label;
+        _room1OwnerIds.push(pedOwner);
+        if (HB) HB.addOBB({ x, y: pedH * 0.5, z, w: 1.05, h: pedH, d: 0.85, yaw: 0, kind: 'cover', mat: 'concrete', tag: 'lab_obj_ped', ownerId: pedOwner });
         baseY = pedH + 0.14;
       }
+
       const grp = partsToGroup(parts, false, true);
       grp.position.set(x, baseY, z);
       if (ry) grp.rotation.y = ry;
-      if (scale && scale !== 1) grp.scale.setScalar(scale);
+      if (sc !== 1) grp.scale.setScalar(sc);
       _room1Group.add(grp);
 
-      if (!withPedestal && hbW && hbH && hbD) {
-        solid(x, z, hbW, hbD, baseY + hbH, baseY, 'cover', 0, 'metal');
-        if (HB) HB.addOBB({ x, y: baseY + hbH * 0.5, z, w: hbW, h: hbH, d: hbD, yaw: ry || 0, kind: 'cover', mat: 'metal', tag: 'lab_obj_' + label });
+      let labelOffsetZ = 1.1;
+      if (!withPedestal && cfg.noHitbox !== true) {
+        if (DEST && cfg.destructible !== false) {
+          const prop = DEST.registerProp({
+            mesh: grp,
+            parts,
+            x, y: baseY, z,
+            yaw: ry || 0,
+            scale: sc,
+            material: cfg.mat || 'wood',
+            hp: cfg.hp,
+            floor: 0,
+            tag: 'lab_obj_' + label,
+            excludeMats: cfg.excludeMats || ['foliage'],
+          });
+          if (prop) {
+            _room1OwnerIds.push(prop.id);
+            if (prop.shape) labelOffsetZ = Math.max(1.0, (prop.shape.maxZ - prop.shape.minZ) * 0.5 + 0.45);
+          }
+        } else if (HB && typeof HB.addMeshHitbox === 'function') {
+          const oid = 'lab_stat_' + label;
+          _room1OwnerIds.push(oid);
+          const sh = HB.addMeshHitbox({
+            parts, x, y: baseY, z, yaw: ry || 0, scale: sc,
+            kind: 'vault', mat: cfg.mat || 'concrete', floor: 0,
+            tag: 'lab_obj_' + label, ownerId: oid,
+            excludeMats: cfg.excludeMats || ['foliage'],
+          });
+          if (sh) labelOffsetZ = Math.max(1.0, (sh.maxZ - sh.minZ) * 0.5 + 0.45);
+        }
+      } else if (withPedestal) {
+        labelOffsetZ = 0.78;
       }
 
-      const lbl = _makeFloorLabel(label, 1.7, 0.36, '#f1f5f9', '#0f172a');
-      lbl.position.set(x, 0.018, z + (withPedestal ? 0.85 : Math.max(1.0, (hbD || 1.2) * 0.5 + 0.45)));
+      const lbl = _makeFloorLabel(label, 1.8, 0.36, '#f1f5f9', '#0f172a');
+      lbl.position.set(x, 0.018, z + labelOffsetZ);
       _room1Group.add(lbl);
     }
 
-    // Row A (z = -24.5): Weapons & Pickups on white pedestals
+    // Row A (z = -25.6): Weapons & Pickups on white studio pedestals
     const rowA = [
       ['ВИНТОВКА ГЕРОЯ', M.buildHeroRifle(), 1.3],
       ['АВТОМАТ', M.buildPatrolWeapon('rifle'), 1.3],
       ['СНАЙПЕРСКАЯ', M.buildPatrolWeapon('sniper'), 1.25],
       ['ПУЛЕМЁТ', M.buildPatrolWeapon('mg'), 1.2],
-      ['СТАНОК ПУЛ.', M.buildMountedMg('dot'), 0.7],
+      ['СТАНОК ПУЛ.', M.buildMountedMg('dot'), 0.72],
       ['ГРАНАТА', M.buildStickGrenade(), 2.2],
       ['НОЖ', M.buildCombatBlade(), 2.2],
       ['АПТЕЧКА', M.buildMedkit(), 1.8],
       ['ПАТРОНЫ', M.buildAmmoBoxPickup(), 1.8],
     ];
     rowA.forEach(([lbl, parts, sc], idx) => {
-      placeObj(lbl, parts, -27.2 + idx * 2.25, -24.6, 0, PI * 0.15, sc, true);
+      placeObj(lbl, parts, -27.2 + idx * 2.15, -25.6, 0, PI * 0.15, sc, { pedestal: true });
     });
 
-    // Row B (z = -20.5): Cover & Fortifications + Industrial props
-    placeObj('МЕШКИ', M.buildSandbag(), -26.5, -20.6, 0, 0, 1.0, false, 1.1, 0.45, 0.55);
-    placeObj('БЛОК ДЖЕРСИ', M.buildJerseyBarrier(), -23.5, -20.6, 0, 0, 0.9, false, 2.0, 0.95, 0.7);
-    placeObj('БАРРИКАДА', M.buildBarricade(2.2, 1.2), -19.8, -20.6, 0, 0, 0.9, false, 2.0, 1.1, 0.6);
-    placeObj('АМБРАЗУРА ДОТ', M.buildDotEmbrasure(2.2, 2.0, 0.65), -16.0, -20.6, 0, 0, 0.85, false, 1.9, 1.7, 0.6);
-    placeObj('БРУС ОКОПА', M.buildTrenchTimber(2.2), -12.4, -20.6, 0, 0, 0.9, false, 2.0, 0.5, 0.4);
+    // Row B (z = -22.0): Full-scale Fortifications, Cover & Nature (1.0x soldier scale!)
+    placeObj('ДЕРЕВО (5.8 М)', M.buildTree(7, 5.8), -26.8, -21.8, 0, 0, 1.0, { mat: 'wood', hp: 260, excludeMats: ['foliage'] });
+    placeObj('МЕШКИ', M.buildSandbagWall(), -23.4, -22.0, 0, 0, 1.0, { mat: 'sandbag', hp: 110 });
+    placeObj('БЛОК ДЖЕРСИ', M.buildJerseyBarrier(), -19.8, -22.0, 0, 0, 1.0, { mat: 'concrete', hp: 220 });
+    placeObj('БАРРИКАДА', M.buildBarricade(2.4, 1.22), -16.0, -22.0, 0, 0, 1.0, { mat: 'concrete', hp: 190 });
+    placeObj('БРУС ОКОПА', M.buildTrenchTimber(2.4), -12.2, -22.0, 0, 0, 1.0, { mat: 'wood', hp: 95 });
+    placeObj('ЛАМПА', M.buildWorkLamp(2.05), -8.8, -22.2, 0, 0, 1.0, { mat: 'metal', hp: 45 });
 
-    // Row C (z = -16.2): Vehicles, Kiosk, Barrels, Crates, Beacon, Loot
-    placeObj('АВТО (ОСТОВ)', M.buildWreckCar(), -25.2, -16.2, 0, PI * 0.12, 0.85, false, 3.6, 1.35, 1.6);
-    placeObj('КИОСК', M.buildKiosk(), -20.2, -16.2, 0, 0, 0.82, false, 2.1, 2.2, 1.7);
-    placeObj('БОЧКА', M.buildBarrelDrum(false), -17.2, -16.2, 0, 0, 1.0, false, 0.65, 0.92, 0.65);
-    placeObj('БОЧКА (МЯТАЯ)', M.buildBarrelDrum(true), -15.3, -16.2, 0, 0.4, 1.0, false, 0.65, 0.92, 0.65);
-    placeObj('ЯЩИК БОЕПР.', M.buildAmmoCrate(), -13.2, -16.2, 0, 0, 1.0, false, 0.95, 0.6, 0.65);
-    placeObj('ПОДДОН', M.buildPallet(), -11.0, -16.2, 0, 0, 1.0, false, 1.2, 0.2, 1.0);
+    // Row C (z = -16.8): Full-scale Sedan Car, Kiosk, Barrels (incl. Explosive!), Crates, Pallet, Boulder
+    placeObj('ВАЛУН', M.buildBoulder(1, 1.18, 0.92, 1.06), -26.8, -16.6, 0, 0.2, 1.0, { mat: 'concrete', hp: 260 });
+    placeObj('АВТО (ОСТОВ)', M.buildWreckCar(), -22.6, -16.8, 0, PI * 0.45, 1.0, { mat: 'vehicle', hp: 220 });
+    placeObj('КИОСК', M.buildKiosk(), -17.4, -16.8, 0, 0, 1.0, { mat: 'metal', hp: 190 });
+    placeObj('БОЧКА', M.buildBarrelDrum(false, false), -14.6, -16.8, 0, 0, 1.0, { mat: 'metal', hp: 95 });
+    placeObj('ВЗРЫВ. БОЧКА', M.buildBarrelDrum(false, true), -13.2, -16.8, 0, 0.3, 1.0, { mat: 'explosive_barrel', hp: 40 });
+    placeObj('ЯЩИК БОЕПР.', M.buildAmmoCrate(), -11.4, -16.8, 0, 0, 1.0, { mat: 'wood', hp: 55 });
+    placeObj('ПОДДОН', M.buildPallet(), -9.4, -16.8, 0, 0, 1.0, { mat: 'wood', hp: 45 });
 
-    // Row D (z = -12.0): Furniture, Architecture, Nature & Special
-    placeObj('МАЯК', M.buildBeacon(), -27.2, -12.0, 0, 0, 0.95, false, 0.7, 1.6, 0.7);
-    placeObj('ТАЙНИК', M.buildLootCache(), -25.2, -12.0, 0, 0, 1.0, false, 1.1, 0.65, 0.75);
-    placeObj('СТОЛ', M.buildTable(), -23.0, -12.0, 0, 0, 0.95, false, 1.3, 0.8, 0.75);
-    placeObj('СТУЛ', M.buildChair(), -21.1, -12.0, 0, 0.3, 1.0, false, 0.55, 0.9, 0.55);
-    placeObj('ШКАФ', M.buildBookshelf(), -19.3, -12.0, 0, 0, 0.9, false, 1.1, 1.8, 0.45);
-    placeObj('ДИВАН', M.buildSofa(), -17.0, -12.0, 0, 0, 0.9, false, 1.8, 0.85, 0.85);
-    placeObj('КОЙКА', M.buildCot(), -14.4, -12.0, 0, 0, 0.9, false, 1.8, 0.6, 0.85);
-    placeObj('КУХНЯ', M.buildKitchenCounter(), -11.8, -12.0, 0, 0, 0.85, false, 1.5, 0.9, 0.65);
+    // Row D (z = -11.2): Full-scale Furniture, Door, Window, Log & Crater (1.0x soldier scale!)
+    placeObj('БРЕВНО', M.buildFelledLog(3.0, 0.28, 3), -26.6, -11.4, 0, PI * 0.5, 1.0, { mat: 'wood', hp: 120 });
+    placeObj('СТОЛ', M.buildTable(), -23.8, -11.2, 0, 0, 1.0, { mat: 'wood', hp: 55 });
+    placeObj('СТУЛ', M.buildChair(), -21.9, -11.2, 0, 0.3, 1.0, { mat: 'wood', hp: 35 });
+    placeObj('ШКАФ', M.buildBookshelf(), -20.0, -11.2, 0, 0, 1.0, { mat: 'wood', hp: 70 });
+    placeObj('ДИВАН', M.buildSofa(), -17.4, -11.2, 0, 0, 1.0, { mat: 'wood', hp: 75 });
+    placeObj('КОЙКА', M.buildCot(), -14.6, -11.2, 0, 0, 1.0, { mat: 'wood', hp: 60 });
+    placeObj('КУХНЯ', M.buildKitchenCounter(), -12.0, -11.2, 0, 0, 1.0, { mat: 'metal', hp: 110 });
+    placeObj('ДВЕРЬ', M.buildDoorLeaf(), -9.2, -13.6, 0, PI * 0.5, 1.0, { mat: 'wood', hp: 65 });
+    placeObj('ОКНО', M.buildWindowFrame(1.4, 1.45, 0.42), -9.2, -10.8, 1.0, PI * 0.5, 1.0, { mat: 'glass', hp: 25 });
 
-    // Nature / Architecture cluster along west wall (x = -27.8)
-    placeObj('ВАЛУН', M.buildBoulder(1, 0.75, 0.55, 0.7), -27.5, -18.5, 0, 0, 0.85, false, 1.2, 0.85, 1.1);
-    placeObj('БРЕВНО', M.buildFelledLog(2.2, 0.22, 3), -27.5, -14.2, 0.2, PI * 0.5, 0.85, false, 0.5, 0.45, 2.0);
-    placeObj('ЛАМПА', M.buildWorkLamp(1.6), -9.2, -24.5, 0, 0, 1.0, false, 0.5, 1.6, 0.5);
-    placeObj('ДВЕРЬ', M.buildDoorLeaf(), -9.2, -21.5, 0, PI * 0.5, 0.85, false, 0.2, 1.9, 0.9);
-    placeObj('ОКНО', M.buildWindowFrame(1.4, 1.3, 0.35), -9.2, -14.2, 0.9, PI * 0.5, 0.85, false, 0.4, 1.2, 1.3);
-    placeObj('ВОРОНКА', M.buildCrater(1.3), -9.5, -11.0, 0.02, 0, 0.75, false);
-    placeObj('ДЕРЕВО', M.buildTree(7, 3.3), -27.0, -22.5, 0, 0, 0.82, false, 0.5, 2.6, 0.5);
+    // Frozen Enemy Military Soldier Scale-Reference Mannequin (exact 1.785m / ~1.80m standing height!)
+    try {
+      if (typeof person === 'function') {
+        const refRig = person(false, 'soldier');
+        if (refRig && refRig.root) {
+          refRig.root.position.set(-20.2, 0, -14.0);
+          refRig.root.rotation.y = 0;
+          refRig.root.scale.setScalar(1.074);
+          _room1Group.add(refRig.root);
+          const refPad = new T.Mesh(
+            new T.RingGeometry(0.45, 0.56, 28),
+            new T.MeshBasicMaterial({ color: 0x0ea5e9, side: T.DoubleSide })
+          );
+          refPad.rotation.x = -PI / 2;
+          refPad.position.set(-20.2, 0.016, -14.0);
+          _room1Group.add(refPad);
+          const refLbl = _makeFloorLabel('ЭТАЛОН: СОЛДАТ 1.80 М', 2.4, 0.42, '#0284c7', '#ffffff');
+          refLbl.position.set(-20.2, 0.019, -13.1);
+          _room1Group.add(refLbl);
+        }
+      }
+    } catch (e) {}
+
+    if (_hitboxOverlayOn) _rebuildHitboxOverlay();
   }
 
   function _rebuildHitboxOverlay() {
@@ -402,16 +478,30 @@
     const sm = _getStudioMats();
     const shapes = global.BlackRainHitboxes.getShapes ? global.BlackRainHitboxes.getShapes(0) : [];
     for (const s of shapes) {
-      if (!s || s.tag === 'lab_wall') continue;
-      if (s.type === 'obb') {
-        const m = new T.Mesh(new T.BoxGeometry(s.hx * 2, s.hy * 2, s.hz * 2), sm.hitboxWire);
-        m.position.set(s.x, s.y, s.z);
-        m.rotation.y = s.yaw || 0;
-        _hitboxOverlayGroup.add(m);
+      if (!s || s.disabled || s.tag === 'lab_wall') continue;
+      if (s.type === 'trimesh' && s.tris && s.tris.length >= 9) {
+        // True contoured 3D hitbox wireframe via EdgesGeometry on the actual collision mesh!
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.BufferAttribute(s.tris, 3));
+        const edges = new T.EdgesGeometry(geo, 16);
+        const line = new T.LineSegments(edges, sm.hitboxEdge);
+        _hitboxOverlayGroup.add(line);
+        geo.dispose();
+      } else if (s.type === 'obb') {
+        const bgeo = new T.BoxGeometry(s.hx * 2, s.hy * 2, s.hz * 2);
+        const edges = new T.EdgesGeometry(bgeo);
+        const line = new T.LineSegments(edges, sm.hitboxEdge);
+        line.position.set(s.x, s.y, s.z);
+        line.rotation.y = s.yaw || 0;
+        _hitboxOverlayGroup.add(line);
+        bgeo.dispose();
       } else if (s.type === 'cyl') {
-        const m = new T.Mesh(new T.CylinderGeometry(s.r, s.r, s.hy * 2, 12), sm.hitboxWire);
-        m.position.set(s.x, s.y, s.z);
-        _hitboxOverlayGroup.add(m);
+        const cgeo = new T.CylinderGeometry(s.r, s.r, s.hy * 2, 16);
+        const edges = new T.EdgesGeometry(cgeo, 16);
+        const line = new T.LineSegments(edges, sm.hitboxEdge);
+        line.position.set(s.x, s.y, s.z);
+        _hitboxOverlayGroup.add(line);
+        cgeo.dispose();
       }
     }
     _labGroup.add(_hitboxOverlayGroup);
