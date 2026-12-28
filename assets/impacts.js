@@ -777,6 +777,17 @@ function traceHit(A, B, floor = 0) {
    else { nx = 0; ny = 0; nz = dz > 0 ? -1 : 1; }
   }
  }
+ // Exact shape-accurate compound hitboxes (OBB/Cylinder/Capsule)
+ let exactHit = null;
+ if (typeof BlackRainHitboxes !== 'undefined') {
+  const ex = BlackRainHitboxes.traceHitExact(A, B, floor);
+  if (ex && ex.t < bestT) {
+   bestT = ex.t;
+   exactHit = ex;
+   hitSolid = ex.shape;
+   nx = ex.normal.x; ny = ex.normal.y; nz = ex.normal.z;
+  }
+ }
  // Ground / mud / puddle intersection
  const groundY = floor ? 0 : (typeof bedY === 'function' ? bedY(B.x, B.z) : 0);
  if (dy < -1e-5 && B.y <= groundY && A.y >= groundY) {
@@ -791,7 +802,9 @@ function traceHit(A, B, floor = 0) {
  const point = A.clone().lerp(B, bestT);
  const normal = V(nx, ny, nz);
  let matKind = 'concrete';
- if (hitSolid) {
+ if (exactHit) {
+  matKind = exactHit.matKind || 'concrete';
+ } else if (hitSolid) {
   if (hitSolid.mat) matKind = hitSolid.mat;
   else if (hitSolid.kind === 'drum') matKind = 'metal';
   else matKind = 'concrete';
@@ -828,6 +841,11 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
  // Distance cull particles only if very far (> 55m)
  const dCam = typeof p !== 'undefined' && p ? hypot(point.x - p.x, point.z - p.z) : 0;
  if (dCam > 55) return;
+ // Cinematic instanced VFX pool sparks & debris
+ if (!u && window._cinemaVFX) {
+  if (matKind === 'metal') window._cinemaVFX.spawnImpactSparks(point, normal, fragment ? 6 : 12, 8.5);
+  window._cinemaVFX.spawnDebrisBurst(point, normal, matKind, fragment ? 4 : 8);
+ }
 
  const dustTex = _makeDustTex();
  const low = !!prefs.low;

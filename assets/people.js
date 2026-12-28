@@ -47,54 +47,27 @@ function combine(g){
   g.add(new T.Mesh(geo,paint[k]))
  }
 }
-let _heroRifleProto=null;
+let _heroRifleProto=null,_heroRifleParts=null;
 function rifle(parent,hero=true,fp=false){
  if(hero&&!fp&&_heroRifleProto){
   let gun=_heroRifleProto.clone(true);gun.userData={};parent.add(gun);return gun;
+ }
+ if(hero&&typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  const gun=group(parent);
+  if(!_heroRifleParts)_heroRifleParts=BlackRainModels.buildHeroRifle();
+  gun.add(partsToGroup(_heroRifleParts,true));
+  if(typeof buildReceiver==='function')buildReceiver(gun,fp);
+  gun.userData.muzzle=group(gun,0,.039,-.83);
+  if(!fp&&!_heroRifleProto){const tmp=gun.userData;gun.userData={};_heroRifleProto=gun.clone(true);gun.userData=tmp;}
+  return gun;
  }
  let gun=group(parent),wood=hero?0x72432b:0x333935,steel=0x202429;
  if(fp||hero){
    wood=new T.MeshPhongMaterial({map:tex('Wood049'),color:0xab785a,specular:0x343330,shininess:24});
    steel=new T.MeshPhongMaterial({map:tex('Metal039'),color:0x414047,specular:0x4c4c55,shininess:61});
  }
- // Rounded cross sections through the stock, palm swell, fore-end and butt pad.
- const stock=(mat,profile)=>{
-  let positions=[],uv=[],tri=[];
-  const sides=16;
-  for(let i=0;i<profile.length;i++){
-   let [z,y,w,h]=profile[i];
-   for(let j=0;j<=sides;j++){
-    const a=TAU*j/sides,k=positions.length/3,rounded=t=>Math.sign(t)*Math.pow(abs(t),.71);
-    positions.push(w*rounded(cos(a)),y+h*rounded(sin(a)),z);uv.push(z+.5,j/sides);
-    if(i&&j)tri.push(k-sides-2,k-sides-1,k,k-sides-2,k,k-1)
-   }
-  }
-  let geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geo.setIndex(tri);geo.computeVertexNormals();
-  const o=new T.Mesh(geo,typeof mat==='number'?material(mat):mat);gun.add(o)
- };
- stock(wood,[[-.488,0,.001,.001],[-.483,0,.025,.024],[-.45,.002,.029,.028],[-.233,.002,.035,.032],[-.077,.003,.035,.032],[.019,-.003,.033,.024],[.072,-.02,.024,.021],[.129,-.042,.022,.023],[.166,-.038,.029,.034],[.212,-.042,.031,.047],[.294,-.056,.032,.056]]);
- stock(steel,[[.294,-.056,.033,.057],[.304,-.056,.033,.057],[.307,-.056,.029,.054],[.308,-.056,.001,.001]]);
  rod(gun,steel,0,.039,-.46,.015,.79,PI/2);
- if(!hero)rod(gun,steel,0,.04,-.1,.026,.29,PI/2,0,0,39);
- for(let z of [-.32,-.45])cube(gun,steel,0,.012,z,.071,.089,.018);
- cube(gun,steel,0,.06,-.8,.009,.038,.017);
- cube(gun,steel,0,.066,-.24,.05,.021,.029);
- if(!hero)cube(gun,steel,.049,.041,-.027,.081,.013,.013,0,0,-.26);
- if(!hero)oval(gun,0x303236,.09,.03,-.027,.021,.021,.021,0,0,0,35);
- if(hero)buildReceiver(gun,fp);
- // Raised iron sights on the actual rifle. The notch brackets the physical front post.
- if(hero){
-  cube(gun,steel,0,.09,-.797,.011,.048,.016);
-  cube(gun,0xb5aa90,0,.115,-.787,.007,.004,.003);
-  for(let s of [-1,1]){
-   cube(gun,steel,.014*s,.095,-.24,.012,.04,.013,0,0,-s*.055);
-   cube(gun,0xb3aa95,.012*s,.112,-.232,.004,.003,.002)
-  }
- }
- if(!hero)cube(gun,steel,0,-.09,-.21,.065,.17,.085,.16);
+ if(hero&&typeof buildReceiver==='function')buildReceiver(gun,fp);
  combine(gun);
  if(hero&&!fp&&!_heroRifleProto){const tmp=gun.userData;gun.userData={};_heroRifleProto=gun.clone(true);gun.userData=tmp}
  return gun

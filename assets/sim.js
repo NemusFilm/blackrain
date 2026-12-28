@@ -12,7 +12,13 @@ function soundStart(){
  noiseBuf=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate);
  let data=noiseBuf.getChannelData(0);
  for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
- loadRecordings()
+ loadRecordings();
+ if(typeof BlackRainAudio!=='undefined'&&!window._cinemaAudio){
+  window._cinemaAudio=new BlackRainAudio.CinematicAudioEngine();
+  window._cinemaAudio.init(audio,volume);
+  window._cinemaAudio.startWeatherAmbience(0.18);
+  window._cinemaAudio.setMuted(!!prefs.mute);
+ }
 }
 const recordings={};
 function loadRecordings(){
@@ -51,7 +57,11 @@ function foot(a){
  const d=dist(p,a),scale=a===p?.27/(1+p.stance):.175/max(1,d*.49);
  const _mkF=typeof isMountainKing==='function'&&isMountainKing();
  if(!_mkF&&a===p&&!a.under&&!a.y&&!insideRoom(a.x,a.z)&&bedY(a.x,a.z)>.032)sound('mud'+Math.floor(Math.random()*6),.26,a,ran(.93,1.08));
- sound('shoe'+Math.floor(Math.random()*4),scale,a,a.stance===2?.66:.97)
+ sound('shoe'+Math.floor(Math.random()*4),scale,a,a.stance===2?.66:.97);
+ if(window._cinemaAudio&&d<24){
+  const surf=a.under?'concrete':insideRoom(a.x,a.z)?'wood':(_mkF?'dirt':(bedY(a.x,a.z)>.032?'mud':'asphalt'));
+  window._cinemaAudio.playFootstep(surf,a,p,p.yaw,(a.striding||0)>0.7);
+ }
 }
 function fx(freq,len,strength,tone=false,delay=0){
  if(!audio||prefs.mute)return;
@@ -226,6 +236,10 @@ function collides(x,z,y,h,r=.28,floor=0){
   if(b.kind==='floor'&&ramp(x,z,.04,y)>=0&&abs(ramp(x,z,.04,y)-y)<.27)continue;
   return b
  }
+ if(typeof BlackRainHitboxes!=='undefined'){
+  const ex=BlackRainHitboxes.collidesExact(x,z,y,h,r,floor);
+  if(ex)return ex;
+ }
  return false
 }
 function findSafeSpot(x,z,y,h,r=.28,floor=0,prefX=null,prefZ=null){
@@ -258,6 +272,10 @@ function trace(A,B,floor=0){
    let x=(v.l-A.x)*ix,X=(v.r-A.x)*ix,z=(v.n-A.z)*iz,Z=(v.s-A.z)*iz,y=(v.base-A.y)*iy,Y=(v.top-A.y)*iy;
    let t=max(0,min(x,X),min(z,Z),min(y,Y));
    if(t<s&&t<=min(max(x,X),max(z,Z),max(y,Y)))s=t;
+ }
+ if(typeof BlackRainHitboxes!=='undefined'){
+  const ex=BlackRainHitboxes.traceHitExact(A,B,floor);
+  if(ex&&ex.t<s)s=ex.t;
  }
  if(typeof isMountainKing==='function'&&isMountainKing()){
   if(A.y<16||B.y<16){
@@ -524,6 +542,8 @@ function fire(){
  const target=nearestBody(p,start,end);
  launchProjectile(target?.point||end,dir);
  resetReload();p.trigger=.34;p.kick=1;awakeHud=p.time+2.6;
+ if(window._cinemaAudio)window._cinemaAudio.playGunshot('rifle22',p,p,p.yaw);
+ if(window._cinemaVFX)window._cinemaVFX.spawnMuzzleFlash(start.clone().addScaledVector(dir,0.65),dir);
  sound('22',.85,null,1,0,true);bang(p.x,p.z,32);p.stress=min(100,p.stress+3)
 }
 function melee(){
@@ -620,7 +640,10 @@ function hostileFire(a,d,tgt=p){
  else if(boneIdx===4){B.y+=ran(-.04,.07);B.x+=ran(-.04,.04)}
  if(!land){B.x+=ran(-1.25,1.25);B.z+=ran(-1.25,1.25);B.y+=ran(-.65,.55)}
  const end=A.clone().addScaledVector(delta(B,A).normalize(),75);
- spark(A,null);eject(a);sound(sn?'scope':'auto',clamp(5/max(1,dist(a,p)),.09,.73),a,mg?.86:1,0,true);
+ spark(A,null);eject(a);
+ if(window._cinemaVFX&&dist(a,p)<55)window._cinemaVFX.spawnMuzzleFlash(A,delta(B,A).normalize());
+ if(window._cinemaAudio&&dist(a,p)<65)window._cinemaAudio.playGunshot(sn?'sniper':mg?'mg':'m16',A,p,p.yaw);
+ sound(sn?'scope':'auto',clamp(5/max(1,dist(a,p)),.09,.73),a,mg?.86:1,0,true);
  if(lineSafe(a,A,B))ordnance(patrolAmmo('5.56-bullet'),a,A,end,0,sn?830:720);
  if(!land&&tgt===p){p.fear=min(100,p.fear+6);p.stress=min(100,p.stress+2);fx(2400,.18,.1)}
 }
@@ -1031,5 +1054,9 @@ function tick(){
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
  if(notice>0&&(notice-=dt)<=0)$('note').textContent='';
  if(caption>0&&(caption-=dt)<=0)$('sub').textContent='';
- if(wind)wind.gain.setTargetAtTime(_isMKTick?0:(p.out?.055:p.under?.067:insideRoom(p.x,p.z)?.18:.47),audio.currentTime,.28)
+ if(wind)wind.gain.setTargetAtTime(_isMKTick?0:(p.out?.055:p.under?.067:insideRoom(p.x,p.z)?.18:.47),audio.currentTime,.28);
+ if(window._cinemaAudio){
+  window._cinemaAudio.setEnvironment((p.under||insideRoom(p.x,p.z))?'indoor_concrete':(_isMKTick?'mountain_valley':'outdoor_city'));
+  window._cinemaAudio.setMuted(!!prefs.mute);
+ }
 }

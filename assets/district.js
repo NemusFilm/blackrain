@@ -135,18 +135,24 @@ function room(x,z,id){
  apartments(x,z,id);
  if([0,3,4,7].includes(id))cache(x-2,z+2.4,id)
 }
+let _distBatcher=null;
 function cache(x,z,id){
- let b=addPlace('loot',x,z,id);b.obj=group(window._distParent||city,x,.29,z);
- let m=new T.Mesh(unit,new T.MeshPhongMaterial({color:0x897a4d,map:tex('Metal039')}));
- m.scale.set(.66,.49,.52);b.obj.add(m);
- for(let i of [-.2,.2]){m=new T.Mesh(unit,new T.MeshBasicMaterial({color:0xdeb96b}));m.scale.set(.064,.51,.54);m.position.x=i;b.obj.add(m)}
- 
+ let b=addPlace('loot',x,z,id);b.obj=group(window._distParent||city,x,0,z);
+ if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  b.obj.add(partsToGroup(BlackRainModels.buildLootCache()));
+ }else{
+  let m=new T.Mesh(unit,new T.MeshPhongMaterial({color:0x897a4d,map:tex('Metal039')}));
+  m.scale.set(.66,.49,.52);m.position.y=.29;b.obj.add(m);
+ }
 }
 function beacon(x,z,id){
  let b=addPlace('beacon',x,z,id);
- pole('rust',x,1.32,z,.062,2.6,0x4f565b);box('rust',x,.74,z,.64,.9,.49,0x686b62);
- for(let a of [-1,1])line(V(x,.9,z),V(x+.66*a,.03,z+.44*a),.061,0x353839);
- for(let k=0;k<3;k++)box('dry',x,1.92+k*.2,z,.7-k*.14,.041,.053,0x302d2c);
+ if(_distBatcher){
+  _distBatcher.add('beacon',{x,y:0,z});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x,y:0.75,z,hx:0.35,hy:0.75,hz:0.28,yaw:0,floor:0,kind:'wall',mat:'metal'});
+ }else{
+  pole('rust',x,1.32,z,.062,2.6,0x4f565b);box('rust',x,.74,z,.64,.9,.49,0x686b62);
+ }
  const _bp=window._distParent||city;b.lamp=lantern(_bp,x,2.6,z,0xff9139,4);b.lamp.userData.glint=true;
  b.core=new T.Mesh(new T.SphereGeometry(.122,10,8),new T.MeshBasicMaterial({color:0xffaa54}));b.core.position.set(x,2.6,z);_bp.add(b.core);
  sign(city,x,1.32,z+.17,'0'+(id+1),0,.54,.35);
@@ -158,163 +164,172 @@ function nest(x,z,sniper=false){
   for(let a of [-1,1])for(let b of [-1,1])pole('rust',x+a*1.5,y+1.11,z+b*1.28,.065,2.22,0x534c45);
   box('rust',x,y+2.26,z,3.66,.11,3.1,0x383937,.03);
  }
- for(let row=0;row<3;row++)for(let n=0;n<4;n++){
-  scenery('grit',ball,x+(n-1.5)*.86+(row%2)*.17,y+.15+.265*row,z+.85,.55,.2,.33,0xaca183,.04,ran(-.1,.1),.07);
+ if(_distBatcher){
+  for(let row=0;row<3;row++)for(let n=0;n<4;n++){
+   _distBatcher.add('sandbag',{x:x+(n-1.5)*.86+(row%2)*.17,y:y+.13+.25*row,z:z+.85,ry:ran(-.08,.08),sx:1.12,sy:1.05,sz:1.05});
+  }
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addSandbagWallHitbox(x,y,z+.85,3.7,0,3,0);
+ }else{
+  for(let row=0;row<3;row++)for(let n=0;n<4;n++){
+   scenery('grit',ball,x+(n-1.5)*.86+(row%2)*.17,y+.15+.265*row,z+.85,.55,.2,.33,0xaca183,.04,ran(-.1,.1),.07);
+  }
+  solid(x,z+.85,3.7,.64,y+.84,y,'vault');
  }
- solid(x,z+.85,3.7,.64,y+.84,y,'vault');
  if(!sniper){pole('rust',x,.54,z+.56,.065,1.08,0x191f21);/* v0.27: receiver + barrel drawn by the traversing mountedMgRig */}
  if(!sniper&&typeof cityMgMounts!=='undefined')cityMgMounts.push({x,y:1.08,z:z+.82,yaw:PI,kind:'city'});
  nests.push({x,z,y,kind:sniper?'sniper':'mg'});
 }
 function wreck(x,z,angle=0){
- const c=pick([0x584334,0x515552,0x704635,0x404245]);
- box('rust',x,.55,z,1.93,.62,4.3,c,.049,angle,.052);
- for(let side of [-1,1]){
-  for(let d of [-1.08,.004,.98])box('rust',x+side*.948,.594,z+d,.052,.536,.964,0x514940,.03,0,.04);
-  box('dry',x+side*.96,.45,z,.021,.06,3.9,0x191717);
-  box('dry',x+side*.839,1.085,z-.24,.073,.534,.115,0x232123,.17);
-  box('rust',x+side*.984,.858,z+.65,.16,.092,.16,0x333232,.08);
-  box('rust',x+side*.91,.66,z+2.09,.16,.5,.19,c,.035)
+ const c=pick([0x7a6554,0x6e7470,0x855a48,0x5a5e62]);
+ if(_distBatcher){
+  _distBatcher.add('wreck',{x,y:0,z,ry:angle,color:c});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addWreckCarHitbox(x,0,z,angle,0);
+ }else{
+  box('rust',x,.55,z,1.93,.62,4.3,c,.049,angle,.052);
+  solid(x,z,2.1,4.6,1.42,0,'vault',0,'metal');
  }
- box('dry',x,.636,z+2.182,.99,.253,.068,0x1d1b19);
- for(let y=.54;y<.77;y+=.037)box('dry',x,y,z+2.224,.938,.015,.023,0x655952);
- box('rust',x+.02,.87,z+1.681,1.85,.09,1.07,0x654b36,-.065,-.063,.063);
- box('dry',x,.325,z+2.302,.52,.15,.026,0x847b69);
- for(let i=0;i<16;i++)line(V(x-1+.13*i,.381+cos(i)*.2,z+2.28),V(x-.76+.12*i,.41+sin(i)*.2,z+2.28),.018,0x373731);
- for(let j of [-1,1]){rodDetail(j)}
- function rodDetail(s){
-  for(let i=0;i<5;i++)box('dry',x+.69*s+.066*sin(i),.67+cos(i)*.07,z+2.233,.066,.054,.05,0x18191b);
-  for(let i of [-1,1])box('dry',x+i*.61,1.012,z+1.08,.65,.031,.038,0x272321,.12,0,.22*i)
- }
- box('rust',x,1.34,z-.23,1.73,.11,2.25,c,.06,angle,.09);
- for(let i of [-1,1])for(let j of [-1,1]){
-  pole('dry',x+.89*i,.37,z+1.47*j,.418,.25,0x1b1e20,0,0,PI/2);
-  pole('rust',x+1.03*i,.37,z+1.47*j,.26,.045,0x63594e,0,0,PI/2);
-  box('rust',x+i*.79,1.071,z-.2+1.17*j,.085,.71,.1,c,-j*.39,angle,i*.05);
-  box('wall',x+.71*i,.7,z+j*2.2,.36,.19,.04,0xb99478);
- }
- for(let i of [-1,1]){
-  box('rust',x,.41,z+i*2.24,1.96,.17,.11,0x353537);
-  box('grit',x+.38*i,1,z-.47,.65,.59,.2,0x302929,-.1);
- }
- solid(x,z,2.1,4.6,1.42,0,'vault',0,'metal');scatter(x,z,3.4,24,.6);
- decal(window._distParent||city,x,.032,z,4.6,7.8);if(rand()<.64)bonfire(x+.55,z+1.5,1)
+ scatter(x,z,3.4,14,.55);
+ decal(window._distParent||city,x,.032,z,4.6,7.8);if(rand()<.64)bonfire(x+.55,z+1.5,1);
 }
 function bonfire(x,z,y){
  const prev=seed;source(x,y||.83,z,y?'car':'drum');seed=prev;
  for(let i=0;i<45;i++)rand()
 }
 function barricade(x,z,w,h=1.12){
- block('wall',x,z,w,.68,h,0x8b8e8c,0,'vault');
- box('grit',x,.13,z,w+.14,.26,.96,0x717476);
- for(let k=0;k<2;k++){
-  let X=x+(k===1?1:-1)*w*.32;
-  box('dry',X,h+.034,z,.18,.022,.03,0x42352a);
-  for(let s of [-1,1])box('dry',X+s*.086,h,z,.022,.1,.033,0x493831)
+ if(_distBatcher){
+  _distBatcher.add('barricade',{x,y:0,z,sx:w/3.5,sy:h/1.12,sz:1});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addBarricadeHitbox(x,0,z,w,h,0,0);
+ }else{
+  block('wall',x,z,w,.68,h,0x8b8e8c,0,'vault');
  }
- scenery('ruin',unit,x,h*.53,z,w*.995,h*.91,.69,0xb1b5bb,0,0,0,[3,.47,.02,.45,.145]);
- for(let i=-w*.4;i<=w*.4;i+=.65)box('dry',x+i,h*.67,z+.354,.25,.38,.02,0x342f29,0,0,-.36);
- scatter(x,z,2.4,14,.57);decal(window._distParent||city,x,.028,z,w*1.8,2.7)
+ scatter(x,z,2.4,10,.52);decal(window._distParent||city,x,.028,z,w*1.8,2.7);
 }
-
 function addFurniture(X,Z,y,rot){
- // Baked static furniture props (table, 2 chairs, tabletop items) — 0 extra draw calls
  const c=cos(rot),s=sin(rot);
- box('wood',X,y+.74,Z,1.28,.06,.74,0x5f4d3b,0,rot);
- for(let sx of [-.56,.56])for(let sz of [-.30,.30]){
-  box('wood',X+sx*c-sz*s,y+.37,Z+sx*s+sz*c,.06,.74,.06,0x4a3b2c,0,rot);
+ if(_distBatcher){
+  _distBatcher.add('table',{x:X,y,z:Z,ry:rot});
+  _distBatcher.add('chair',{x:X+.84*c,y,z:Z+.84*s,ry:rot+.25});
+  _distBatcher.add('chair',{x:X-.84*c,y,z:Z-.84*s,ry:rot+PI-.18});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addTableHitbox(X,y,Z,rot,0);
+ }else{
+  box('wood',X,y+.74,Z,1.28,.06,.74,0x5f4d3b,0,rot);
+  solid(X,Z,abs(c)*1.28+abs(s)*.74,abs(s)*1.28+abs(c)*.74,y+.78,y,'vault',0,'wood');
  }
- // Tabletop tin / lantern box
- box('rust',X-.26*c,y+.84,Z-.26*s,.18,.14,.16,0x545956,0,rot+.2);
- box('wall',X+.22*c,y+.78,Z+.22*s,.34,.025,.24,0xc8bda8,0,rot-.12);
- solid(X,Z,abs(c)*1.28+abs(s)*.74,abs(s)*1.28+abs(c)*.74,y+.78,y,'vault',0,'wood');
- // Chair 1
- const c1x=X+.84*c,c1z=Z+.84*s;
- box('wood',c1x,y+.44,c1z,.44,.06,.44,0x564636,0,rot+.25);
- box('wood',c1x,y+.22,c1z,.38,.44,.38,0x45372a,0,rot+.25);
- box('wood',c1x+.18*s,y+.72,c1z-.18*c,.44,.52,.05,0x504032,0,rot+.25);
- // Chair 2 (opposite side)
- const c2x=X-.84*c,c2z=Z-.84*s;
- box('wood',c2x,y+.44,c2z,.44,.06,.44,0x524233,0,rot-.18);
- box('wood',c2x,y+.22,c2z,.38,.44,.38,0x423528,0,rot-.18);
- box('wood',c2x-.18*s,y+.72,c2z+.18*c,.44,.52,.05,0x4d3d2f,0,rot-.18);
 }
 function addBookshelf(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
- box('wood',X,y+.92,Z,1.16,1.84,.34,0x4f3f31,0,rot);
- for(let k=0;k<4;k++){
-  const sy=y+.26+k*.42;
-  box('wood',X,sy,Z,1.08,.04,.36,0x63503e,0,rot);
-  box('red',X-.22*c,sy+.14,Z-.22*s,.44,.22,.24,k%2?0x6c4c3c:0x4b5c58,0,rot);
-  box('wall',X+.24*c,sy+.12,Z+.24*s,.38,.19,.22,k%2?0x8a7d68:0x585148,0,rot);
+ if(_distBatcher){
+  _distBatcher.add('bookshelf',{x:X,y,z:Z,ry:rot});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.92,z:Z,hx:.58,hy:.92,hz:.18,yaw:rot,floor:0,kind:'wall',mat:'wood'});
+ }else{
+  box('wood',X,y+.92,Z,1.16,1.84,.34,0x4f3f31,0,rot);
+  solid(X,Z,abs(c)*1.16+abs(s)*.36,abs(s)*1.16+abs(c)*.36,y+1.84,y,'wall',0,'wood');
  }
- solid(X,Z,abs(c)*1.16+abs(s)*.36,abs(s)*1.16+abs(c)*.36,y+1.84,y,'wall',0,'wood');
 }
 function addSofa(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
- box('wood',X,y+.20,Z,1.64,.36,.74,0x463a30,0,rot);
- box('grit',X,y+.42,Z,1.52,.16,.66,0x4c5856,0,rot);
- box('grit',X+.28*s,y+.68,Z-.28*c,1.62,.46,.18,0x434e4d,0,rot);
- for(let k of [-.76,.76])box('wood',X+k*c,y+.48,Z+k*s,.14,.42,.74,0x3f342b,0,rot);
- solid(X,Z,abs(c)*1.66+abs(s)*.76,abs(s)*1.66+abs(c)*.76,y+.88,y,'vault',0,'wood');
+ if(_distBatcher){
+  _distBatcher.add('sofa',{x:X,y,z:Z,ry:rot});
+  if(typeof BlackRainHitboxes!=='undefined'){
+   BlackRainHitboxes.addOBB({x:X,y:y+.25,z:Z,hx:.82,hy:.25,hz:.37,yaw:rot,floor:0,kind:'vault',mat:'wood'});
+   BlackRainHitboxes.addOBB({x:X+.28*s,y:y+.65,z:Z-.28*c,hx:.82,hy:.25,hz:.10,yaw:rot,floor:0,kind:'vault',mat:'wood'});
+  }
+ }else{
+  box('wood',X,y+.20,Z,1.64,.36,.74,0x463a30,0,rot);
+  solid(X,Z,abs(c)*1.66+abs(s)*.76,abs(s)*1.66+abs(c)*.76,y+.88,y,'vault',0,'wood');
+ }
 }
 function addKitchenCounter(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
- box('wood',X,y+.42,Z,1.18,.84,.54,0x5a4c3e,0,rot);
- box('grit',X,y+.86,Z,1.22,.05,.58,0x8b8e8c,0,rot);
- box('rust',X+.32*c,y+.90,Z+.32*s,.44,.04,.42,0x2c3032,0,rot);
- solid(X,Z,abs(c)*1.22+abs(s)*.58,abs(s)*1.22+abs(c)*.58,y+.90,y,'vault',0,'metal');
+ if(_distBatcher){
+  _distBatcher.add('counter',{x:X,y,z:Z,ry:rot});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.45,z:Z,hx:.61,hy:.45,hz:.29,yaw:rot,floor:0,kind:'vault',mat:'metal'});
+ }else{
+  box('wood',X,y+.42,Z,1.18,.84,.54,0x5a4c3e,0,rot);
+  solid(X,Z,abs(c)*1.22+abs(s)*.58,abs(s)*1.22+abs(c)*.58,y+.90,y,'vault',0,'metal');
+ }
 }
 function addCot(X,Z,y,rot){
  const c=cos(rot),s=sin(rot);
- box('rust',X,y+.24,Z,.92,.08,1.90,0x414648,0,rot);
- for(let lx of [-.40,.40])for(let lz of [-.84,.84])box('rust',X+lx*c-lz*s,y+.12,Z+lx*s+lz*c,.05,.24,.05,0x383c3e,0,rot);
- box('wall',X,y+.34,Z,.86,.13,1.82,0x9d9485,0,rot);
- box('grit',X-.58*s,y+.43,Z+.58*c,.68,.11,.42,0xc5bcae,0,rot);
- box('dry',X+.24*s,y+.42,Z-.24*c,.88,.07,1.02,0x42524a,0,rot);
- solid(X,Z,abs(c)*.94+abs(s)*1.92,abs(s)*.94+abs(c)*1.92,y+.48,y,'vault',0,'wood');
+ if(_distBatcher){
+  _distBatcher.add('cot',{x:X,y,z:Z,ry:rot});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addCotHitbox(X,y,Z,rot,0);
+ }else{
+  box('rust',X,y+.24,Z,.92,.08,1.90,0x414648,0,rot);
+  solid(X,Z,abs(c)*.94+abs(s)*1.92,abs(s)*.94+abs(c)*1.92,y+.48,y,'vault',0,'wood');
+ }
 }
 function workLamp(X,y,Z,h=2.15){
- pole('rust',X,y+h*.5,Z,.036,h,0x3c4144);
- for(let a=0;a<3;a++){
-  const ang=a*TAU/3;
-  line(V(X,y+.55,Z),V(X+cos(ang)*.42,y+.02,Z+sin(ang)*.42),.024,0x383d40,'rust');
+ if(_distBatcher){
+  _distBatcher.add('workLamp',{x:X,y,z:Z,sy:h/2.15});
+ }else{
+  pole('rust',X,y+h*.5,Z,.036,h,0x3c4144);
+  box('shine',X,y+h+.06,Z,.32,.16,.24,0xffd68c);
  }
- box('rust',X,y+h+.08,Z,.38,.24,.20,0x2c3032);
- // Warm emissive work-lamp lens protruding from hood ('shine' = 0 dynamic lights!)
- box('shine',X,y+h+.06,Z,.32,.16,.24,0xffd68c);
 }
 function sandbagWall(x,z,len,rot=0,rows=3){
  const c=cos(rot),s=sin(rot);
  const n=max(2,Math.round(len/.78));
- for(let row=0;row<rows;row++){
-  for(let i=0;i<n;i++){
-   const u=(i-(n-1)*.5)*.78+(row%2)*.14;
-   scenery('grit',ball,x+u*c,0.14+row*.24,z+u*s,.44,.17,.29,row%2?0x9c9278:0xaca183,.03,rot+ran(-.08,.08),.04);
+ if(_distBatcher){
+  for(let row=0;row<rows;row++){
+   for(let i=0;i<n;i++){
+    const u=(i-(n-1)*.5)*.78+(row%2)*.14;
+    _distBatcher.add('sandbag',{x:x+u*c,y:0.13+row*.24,z:z+u*s,ry:rot+ran(-.07,.07),sx:1.05,sy:1.0,sz:1.0});
+   }
   }
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addSandbagWallHitbox(x,0,z,len,rot,rows,0);
+ }else{
+  for(let row=0;row<rows;row++){
+   for(let i=0;i<n;i++){
+    const u=(i-(n-1)*.5)*.78+(row%2)*.14;
+    scenery('grit',ball,x+u*c,0.14+row*.24,z+u*s,.44,.17,.29,row%2?0x9c9278:0xaca183,.03,rot+ran(-.08,.08),.04);
+   }
+  }
+  solid(x,z,abs(c)*len+abs(s)*.62,abs(s)*len+abs(c)*.62,rows*.26+.08,0,'vault',0,'concrete');
  }
- solid(x,z,abs(c)*len+abs(s)*.62,abs(s)*len+abs(c)*.62,rows*.26+.08,0,'vault',0,'concrete');
 }
 function jerseyBarrier(x,z,rot=0){
  const c=cos(rot),s=sin(rot);
- box('grit',x,.16,z,2.45,.32,.66,0x7d8183,0,rot);
- box('wall',x,.56,z,2.42,.52,.36,0x8d9193,0,rot);
- box('grit',x,.86,z,2.38,.12,.26,0x75797b,0,rot);
- solid(x,z,abs(c)*2.45+abs(s)*.66,abs(s)*2.45+abs(c)*.66,.92,0,'vault',0,'concrete');
+ if(_distBatcher){
+  _distBatcher.add('jersey',{x,y:0,z,ry:rot});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addJerseyBarrierHitbox(x,0,z,rot,0);
+ }else{
+  box('wall',x,.56,z,2.42,.52,.36,0x8d9193,0,rot);
+  solid(x,z,abs(c)*2.45+abs(s)*.66,abs(s)*2.45+abs(c)*.66,.92,0,'vault',0,'concrete');
+ }
 }
 function drumCluster(x,z){
- pole('rust',x-.34,.44,z-.22,.28,.88,0x495c4e);
- pole('rust',x+.32,.44,z+.14,.28,.88,0x6e4334);
- pole('rust',x-.02,.28,z+.62,.27,.86,0x3f474d,PI*.5,.4,0);
- solid(x,z,1.35,1.45,.90,0,'vault',0,'metal');
+ if(_distBatcher){
+  _distBatcher.add('drum',{x:x-.34,y:0,z:z-.22,color:0x607a68});
+  _distBatcher.add('drumDent',{x:x+.32,y:0,z:z+.14,ry:1.1,color:0x8a5644});
+  _distBatcher.add('drum',{x:x-.02,y:.28,z:z+.62,rx:PI*.5,ry:.4,color:0x525c64});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addBarrelClusterHitbox([
+   {x:x-.34,y:0,z:z-.22,r:.29,h:.88},
+   {x:x+.32,y:0,z:z+.14,r:.29,h:.88},
+   {x:x-.02,y:.28,z:z+.62,r:.28,h:.86,fallen:true,yaw:.4}
+  ],0);
+ }else{
+  pole('rust',x-.34,.44,z-.22,.28,.88,0x495c4e);
+  solid(x,z,1.35,1.45,.90,0,'vault',0,'metal');
+ }
 }
 function palletStack(x,z,rot=0){
  const c=cos(rot),s=sin(rot);
- box('wood',x,.07,z,1.35,.14,1.10,0x6a5843,0,rot);
- box('wood',x-.22*c,y0Off(.46),z-.22*s,.76,.64,.68,0x5a4a38,0,rot+.04);
- box('wood',x+.34*c,y0Off(.42),z+.34*s,.56,.56,.60,0x685640,0,rot-.08);
- box('rust',x-.12*c,y0Off(.98),z-.12*s,.62,.42,.52,0x4c5448,0,rot+.15);
- solid(x,z,abs(c)*1.42+abs(s)*1.18,abs(s)*1.42+abs(c)*1.18,1.18,0,'vault',0,'wood');
+ if(_distBatcher){
+  _distBatcher.add('pallet',{x,y:0,z,ry:rot});
+  _distBatcher.add('crate',{x:x-.18*c,y:.15,z:z-.18*s,ry:rot+.05,sx:1.05,sy:1.15,sz:1.05});
+  _distBatcher.add('crate',{x:x+.30*c,y:.15,z:z+.30*s,ry:rot-.1,sx:.85,sy:.95,sz:.90});
+  _distBatcher.add('crate',{x:x-.06*c,y:.64,z:z-.06*s,ry:rot+.18,sx:.88,sy:.85,sz:.85});
+  if(typeof BlackRainHitboxes!=='undefined'){
+   BlackRainHitboxes.addOBB({x,y:.075,z,hx:.68,hy:.075,hz:.55,yaw:rot,floor:0,kind:'vault',mat:'wood'});
+   BlackRainHitboxes.addAmmoCrateHitbox(x-.18*c,.15,z-.18*s,rot+.05,0);
+   BlackRainHitboxes.addAmmoCrateHitbox(x+.30*c,.15,z+.30*s,rot-.1,0);
+   BlackRainHitboxes.addAmmoCrateHitbox(x-.06*c,.64,z-.06*s,rot+.18,0);
+  }
+ }else{
+  box('wood',x,.07,z,1.35,.14,1.10,0x6a5843,0,rot);
+  solid(x,z,abs(c)*1.42+abs(s)*1.18,abs(s)*1.42+abs(c)*1.18,1.18,0,'vault',0,'wood');
+ }
 }
 function y0Off(v){return v;}
 function fallenPole(x,z,rot=0){
@@ -325,25 +340,22 @@ function fallenPole(x,z,rot=0){
 }
 function kiosk(x,z,rot=0){
  const c=cos(rot),s=sin(rot);
- box('rust',x,1.28,z,2.5,2.56,1.65,0x465258,0,rot);
- box('dry',x,1.42,z+.83*c-.83*s*0,2.15,1.12,.08,0x1a2228,0,rot);
- box('rust',x,2.62,z,2.85,.14,2.05,0x373c3f,.05,rot,0);
- solid(x,z,abs(c)*2.55+abs(s)*1.7,abs(s)*2.55+abs(c)*1.7,2.65,0,'wall',0,'metal');
- scatter(x,z,2.2,10,.45);
+ if(_distBatcher){
+  _distBatcher.add('kiosk',{x,y:0,z,ry:rot});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addKioskHitbox(x,0,z,rot,0);
+ }else{
+  box('rust',x,1.28,z,2.5,2.56,1.65,0x465258,0,rot);
+  solid(x,z,abs(c)*2.55+abs(s)*1.7,abs(s)*2.55+abs(c)*1.7,2.65,0,'wall',0,'metal');
+ }
+ scatter(x,z,2.2,8,.42);
 }
 function crater(x,z,r=2.1){
- // v0.25: Artillery shell crater merged into staticBins (0 extra draw calls)
- pole('dry',x,.02,z,r*.66,.04,0x1c1916);
- pole('grit',x,.038,z,r*.86,.05,0x342e28);
- const segs=11;
- for(let i=0;i<segs;i++){
-  const a=(i/segs)*TAU+ran(-.12,.12);
-  const rad=r*(.88+ran(-.06,.08));
-  const rx=x+cos(a)*rad,rz=z+sin(a)*rad;
-  const h=ran(.16,.34),w=r*.46,d=ran(.34,.56);
-  box('grit',rx,h*.42,rz,w,h,d,i%3?0x464849:0x584f46,ran(.12,.28),a+PI*.5,ran(-.15,.15));
+ if(_distBatcher){
+  _distBatcher.add('crater',{x,y:0,z,ry:ran(0,TAU),sx:r/2.1,sy:1,sz:r/2.1});
+ }else{
+  pole('dry',x,.02,z,r*.66,.04,0x1c1916);
  }
- scatter(x,z,r*1.45,14,.44);
+ scatter(x,z,r*1.35,8,.38);
 }
 function buildAlleyBase(signZ){
  // v0.25: Fortified tactical base in South (signZ=+1) and North (signZ=-1) L-shaped alleys!
@@ -652,6 +664,27 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
 }
 function buildDistrict(parent){
  const _wr=parent||window.worldRoot||city;window._distParent=_wr;
+ if(typeof BlackRainModels!=='undefined'){
+  _distBatcher=new BlackRainModels.InstancedBatcher();
+  _distBatcher.register('sandbag',BlackRainModels.buildSandbag());
+  _distBatcher.register('jersey',BlackRainModels.buildJerseyBarrier());
+  _distBatcher.register('barricade',BlackRainModels.buildBarricade(3.5,1.12));
+  _distBatcher.register('drum',BlackRainModels.buildBarrelDrum(false));
+  _distBatcher.register('drumDent',BlackRainModels.buildBarrelDrum(true));
+  _distBatcher.register('crate',BlackRainModels.buildAmmoCrate());
+  _distBatcher.register('pallet',BlackRainModels.buildPallet());
+  _distBatcher.register('wreck',BlackRainModels.buildWreckCar());
+  _distBatcher.register('table',BlackRainModels.buildTable());
+  _distBatcher.register('chair',BlackRainModels.buildChair());
+  _distBatcher.register('bookshelf',BlackRainModels.buildBookshelf());
+  _distBatcher.register('sofa',BlackRainModels.buildSofa());
+  _distBatcher.register('cot',BlackRainModels.buildCot());
+  _distBatcher.register('counter',BlackRainModels.buildKitchenCounter());
+  _distBatcher.register('workLamp',BlackRainModels.buildWorkLamp(2.15));
+  _distBatcher.register('kiosk',BlackRainModels.buildKiosk());
+  _distBatcher.register('beacon',BlackRainModels.buildBeacon());
+  _distBatcher.register('crater',BlackRainModels.buildCrater(2.1));
+ }else{_distBatcher=null;}
  let _erId=0;
  // === v0.25: TRIMMED CITY (Sector 1: 4 rows x 2 columns, z = -30, -10, 10, 30) ===
  for(let s of [-1,1]){
@@ -824,6 +857,7 @@ function buildDistrict(parent){
  bonfire(-3.35,34.2,0);for(let x of [-18.5,3.7,17.5])bonfire(x,-29,0);
  for(let i=0;i<50;i++)scatter(ran(-25,25),ran(-44,41),1.65,12,.38);
  bake(_wr);
+ if(_distBatcher){_distBatcher.build(_wr);_distBatcher=null;}
 }
 function buildTunnels(){
  // v0.25: Trimmed unified sewer under City (z = +44 down to -44) with open ceiling cutouts & walkable rubble ramps at sewerBreaches!

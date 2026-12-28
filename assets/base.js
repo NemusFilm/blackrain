@@ -59,26 +59,41 @@ function decal(parent,x,y,z,w,h,col=0x000000,opacity=.85,map=shadowTex){
 const unit=new T.BoxGeometry(),ball=new T.SphereGeometry(1,12,9),pipe=new T.CylinderGeometry(1,1,1,10),stone=new T.DodecahedronGeometry(.5,0);
 const surfaces={ruin:['facade',1],wall:['Concrete023',3.5],red:['Bricks050',2.5],grit:['Concrete032',4.4],wood:['Wood049',2.6],rust:['Metal039',2.8],mud:['Ground048',5],dry:[null,1],shine:[null,1]};
 const surfacesMat={},staticBins=new Map();
+function partsToGroup(parts,markShared=false,castShadow=true){
+ const g=new T.Group();
+ const hasPBR=typeof BlackRainPBR!=='undefined';
+ for(const [matKey,geo] of Object.entries(parts)){
+  if(markShared){geo.userData=geo.userData||{};geo.userData.shared=true;}
+  const mat=hasPBR?BlackRainPBR.getMaterial(matKey,{vertexColors:true}):new T.MeshStandardMaterial({vertexColors:true});
+  const m=new T.Mesh(geo,mat);
+  m.castShadow=castShadow&&matKey!=='shine'&&matKey!=='glass';
+  m.receiveShadow=true;
+  m.userData.pbrPreset=matKey;
+  g.add(m);
+ }
+ return g;
+}
 function scenery(t,geo,x,y,z,w,h,d,col,rx=0,ry=0,rz=0,atlas=null){
  const key=t;
  let b=staticBins.get(key);
- if(!b){b={t,pos:[],uv:[],color:[],idx:[]};staticBins.set(key,b)}
+ if(!b){b={t,pos:[],norm:[],uv:[],color:[],idx:[]};staticBins.set(key,b)}
  const {position:a,normal:n,uv}=geo.attributes,L=b.pos.length/3,u=surfaces[t][1],c=new T.Color(col);
  quat.setFromEuler(eu.set(rx,ry,rz));
- const slope=V(),k=ran(.91,1.07),self=t==='shine';
+ const slope=V(),k=ran(.93,1.06),self=t==='shine';
  for(let i=0;i<a.count;i++){
    vec.fromBufferAttribute(a,i).multiply({x:w,y:h,z:d}).applyQuaternion(quat);
    const X=x+vec.x,Y=y+vec.y,Z=z+vec.z;
    b.pos.push(X,Y,Z);
-   slope.fromBufferAttribute(n,i).applyQuaternion(quat);
+   slope.fromBufferAttribute(n,i).applyQuaternion(quat).normalize();
+   b.norm.push(slope.x,slope.y,slope.z);
    const ny=slope.y;
    if(atlas){
      const [row,offset,upper,width,height]=atlas;
      b.uv.push(offset+uv.getX(i)*width,1-(row+1)*.25+upper+uv.getY(i)*height);
    }else if(abs(ny)>.7)b.uv.push(X/u,Z/u);
    else b.uv.push((abs(slope.z)>.7?X:Z)/u,Y/u);
-   const ao=clamp(.21+Y*.345,.22,1.06),l=self?1:k*ao*clamp(.74+ny*.41-slope.x*.18+slope.z*.14,.27,1.22);
-   b.color.push(c.r*l*(self?1:.66),c.g*l*(self?1:.88),c.b*l*(self?1:1.09));
+   const ao=clamp(.52+Y*.22,.52,1.05),l=self?1:k*ao*clamp(.88+ny*.16,.70,1.12);
+   b.color.push(c.r*l,c.g*l,c.b*l);
  }
  if(geo.index){for(let i=0;i<geo.index.count;i++)b.idx.push(L+geo.index.array[i])}
  else for(let i=0;i<a.count;i++)b.idx.push(L+i);
@@ -90,6 +105,10 @@ function line(a,b,w,c,t='dry'){
  box(t,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,w,a.distanceTo(b),w,c,rot.x,rot.y,rot.z)
 }
 function bake(parent,dim=1){
+ if(typeof BlackRainPBR!=='undefined'&&BlackRainPBR.bakeStaticBinsPBR){
+  BlackRainPBR.bakeStaticBinsPBR(parent,staticBins,dim);
+  return;
+ }
  for(const b of staticBins.values()){
    const geo=new T.BufferGeometry();
    geo.setAttribute('position',new T.Float32BufferAttribute(b.pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));geo.setAttribute('color',new T.Float32BufferAttribute(b.color,3));geo.setIndex(b.idx);
@@ -228,6 +247,8 @@ function makeRain(){
 }
 function animateWeather(){
  const isMK=typeof isMountainKing==='function'&&isMountainKing();
+ if(window._cinemaRig&&p)window._cinemaRig.updateShadowTarget(p.x,p.y,p.z);
+ if(window._cinemaVFX)window._cinemaVFX.tick(dt);
  clouds.position.copy(camera.position);clouds.material.uniforms.time.value=now;
  if(isMK){
   lightning=0;
@@ -269,20 +290,60 @@ function resize(){
  renderer.setPixelRatio(min(devicePixelRatio||1,1.5,(prefs.low?850:1380)/w,(prefs.low?490:780)/h));
  renderer.setSize(w,h,false);
 }
+function applyCinemaMissionPreset(isMK){
+ if(typeof BlackRainCinema==='undefined'||!renderer||!city)return;
+ const pr=isMK?BlackRainCinema.PRESETS.mountainKing:BlackRainCinema.PRESETS.cityStorm;
+ renderer.toneMappingExposure=pr.exposure;
+ const env=isMK?window._envMapMK:window._envMapCity;
+ if(env){
+  if(stage)stage.environment=env;
+  if(typeof BlackRainPBR!=='undefined')BlackRainPBR.applyEnvMap(env);
+ }
+ if(window._cinemaRig){
+  const rig=window._cinemaRig;
+  rig.preset=pr;
+  rig.hemi.color.setHex(pr.hemiSky);
+  rig.hemi.groundColor.setHex(pr.hemiGround);
+  rig.hemi.intensity=pr.hemiInt;
+  rig.key.color.setHex(pr.keyHex);
+  rig.key.intensity=pr.keyInt;
+  rig.rim.color.setHex(pr.rimHex);
+  rig.rim.intensity=pr.rimInt;
+  rig.rim.position.set(pr.rimPos[0],pr.rimPos[1],pr.rimPos[2]);
+ }
+ if(typeof BlackRainPBR!=='undefined')BlackRainPBR.setRainWetness(pr.wetness);
+}
 function setupWorld(){
  renderer=new T.WebGLRenderer({canvas:$('world'),antialias:!prefs.low,alpha:false,powerPreference:'high-performance'});
+ if(typeof BlackRainCinema!=='undefined')BlackRainCinema.setupCinematicRenderer(renderer,prefs.low);
  camera=new T.PerspectiveCamera(66,1,.045,220);camera.rotation.order='YXZ';
  city=new T.Scene();stage=new T.Scene();
  cellar=new T.Group();cellar.position.y=SEWER_Y;city.add(cellar);
- city.background=new T.Color(0x8298ab);
- city.fog=new T.FogExp2(0x859bad,.0302);
+ city.background=new T.Color(0x6f8496);
+ city.fog=new T.FogExp2(0x6b7f91,.0255);
  shadowTex=glow([[0,1],[.35,.75],[.75,.21],[1,0]]);
  glowTex=glow([[0,1],[.075,.88],[.22,.33],[.53,.09],[1,0]]);
- for(let s of [city,stage]){
+ const _isMKInit=typeof isMountainKing==='function'&&isMountainKing();
+ if(typeof BlackRainCinema!=='undefined'){
+  window._envMapCity=BlackRainCinema.buildStormPMREM(renderer,false);
+  window._envMapMK=BlackRainCinema.buildStormPMREM(renderer,true);
+  const env=_isMKInit?window._envMapMK:window._envMapCity;
+  if(env){stage.environment=env;if(typeof BlackRainPBR!=='undefined')BlackRainPBR.applyEnvMap(env);}
+  window._cinemaRig=BlackRainCinema.setupCinematicLighting(city,_isMKInit,prefs.low);
+  streetLight=window._cinemaRig.hemi;
+  viewSun=window._cinemaRig.key;
+  window._cinemaVFX=new BlackRainCinema.CinematicVFXPool(city);
+  // Stage (first-person weapon) lighting
+  const sHemi=new T.HemisphereLight(0xcde6ff,0x585046,1.35);stage.add(sHemi);
+  const sKey=new T.DirectionalLight(0xe4f3ff,2.1);sKey.position.set(-3,7,-4);stage.add(sKey);
+  const sRim=new T.DirectionalLight(0x9ec5e6,0.65);sRim.position.set(4,3,5);stage.add(sRim);
+ }else{
+  for(let s of [city,stage]){
    const hemi=new T.HemisphereLight(0xcde6ff,0x706150,1.75);
    s.add(hemi);if(s===city)streetLight=hemi;
    let l=new T.DirectionalLight(0xe0f3ff,2);l.position.set(-3,7,-4);s.add(l);
    if(s===city)viewSun=l;
+  }
  }
  tunnelLight=new T.HemisphereLight(0x8aa4b2,0x3c4347,1.35);tunnelLight.visible=false;city.add(tunnelLight);
  makeSky();makeRoad();makeRain();

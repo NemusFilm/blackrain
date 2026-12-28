@@ -232,17 +232,21 @@ function draw(){
  cellar.visible=!isMK&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
  if(depthBlend<0.85)animateWeather();
  if(isMK){
-  city.background.copy(_bgMK);
-  city.fog.color.copy(_fogMK);
-  city.fog.density=.0235;
-  if(streetLight){streetLight.color.copy(_skyMK);streetLight.groundColor.copy(_gndMK);streetLight.intensity=1.85;}
-  if(viewSun)viewSun.intensity=1.35;
+  const pr=window._cinemaRig?window._cinemaRig.preset:null;
+  city.background.setHex(pr?pr.skyHex:0x9ab0bc);
+  city.fog.color.setHex(pr?pr.fogHex:0x96a9b2);
+  city.fog.density=pr?pr.fogDensity:.0115;
+  if(streetLight){streetLight.color.setHex(pr?pr.hemiSky:0xcfe2ee);streetLight.groundColor.setHex(pr?pr.hemiGround:0x5c5344);streetLight.intensity=pr?pr.hemiInt:1.25;}
+  if(viewSun)viewSun.intensity=pr?pr.keyInt:2.65;
+  if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=pr?pr.rimInt:0.65;
  }else{
-  city.background.copy(_bgCity).lerp(_bgSewer,depthBlend);
-  city.fog.color.copy(_fogCity).lerp(_fogSewer,depthBlend);
-  city.fog.density=mix(.0302,.088,depthBlend);
-  if(streetLight){streetLight.color.copy(_skyCity);streetLight.groundColor.copy(_gndCity);streetLight.intensity=mix(1.75,.35,depthBlend);}
-  if(viewSun)viewSun.intensity=mix(2+lightning*3,.18,depthBlend);
+  const pr=window._cinemaRig?window._cinemaRig.preset:null;
+  city.background.setHex(pr?pr.skyHex:0x6f8496).lerp(_bgSewer,depthBlend);
+  city.fog.color.setHex(pr?pr.fogHex:0x6b7f91).lerp(_fogSewer,depthBlend);
+  city.fog.density=mix(pr?pr.fogDensity:.0255,.088,depthBlend);
+  if(streetLight){streetLight.color.setHex(pr?pr.hemiSky:0x9ec0dc);streetLight.groundColor.setHex(pr?pr.hemiGround:0x3b3530);streetLight.intensity=mix(pr?pr.hemiInt:1.15,.35,depthBlend);}
+  if(viewSun)viewSun.intensity=mix((pr?pr.keyInt:2.35)+lightning*3.2,.18,depthBlend);
+  if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=mix(pr?pr.rimInt:0.72,.12,depthBlend);
  }
  if(tunnelLight){tunnelLight.visible=depthBlend>0.04;tunnelLight.intensity=1.45*depthBlend;}
  if(rain)rain.visible=!isMK&&depthBlend<0.32;

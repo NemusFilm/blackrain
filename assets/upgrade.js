@@ -1,23 +1,25 @@
 'use strict';
 // Interior upgrades for 0.5. The exterior, four doorways, cots and cache positions stay in place.
 const slabTop=3.12,stairs=[],spikes=[];
-let _doorGeo=null,_doorMat=null,_doorHandleGeo=null,_doorHandleMat=null;
+let _doorParts=null,_doorGeo=null,_doorMat=null,_doorHandleGeo=null,_doorHandleMat=null;
 function addDoor(x,y,z,rotY=0){
- if(!_doorGeo){
-  _doorGeo=new T.BoxGeometry(.96,2.14,.055);
-  _doorGeo.translate(.48,1.07,0);
-  _doorMat=new T.MeshPhongMaterial({color:0x57483a,map:tex('Wood049'),shininess:14});
-  _doorHandleGeo=new T.BoxGeometry(.12,.04,.11);
-  _doorHandleMat=new T.MeshPhongMaterial({color:0x8e8b82,shininess:40});
- }
  const pivot=new T.Group();
  pivot.position.set(x,y,z);
  pivot.rotation.y=rotY;
- const leaf=new T.Mesh(_doorGeo,_doorMat);
- const handle=new T.Mesh(_doorHandleGeo,_doorHandleMat);
- handle.position.set(.82,1.02,0);
- leaf.add(handle);
- pivot.add(leaf);
+ if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  if(!_doorParts)_doorParts=BlackRainModels.buildDoorLeaf();
+  pivot.add(partsToGroup(_doorParts,true,false));
+ }else{
+  if(!_doorGeo){
+   _doorGeo=new T.BoxGeometry(.96,2.14,.055);_doorGeo.translate(.48,1.07,0);
+   _doorMat=new T.MeshPhongMaterial({color:0x57483a,map:tex('Wood049'),shininess:14});
+   _doorHandleGeo=new T.BoxGeometry(.12,.04,.11);
+   _doorHandleMat=new T.MeshPhongMaterial({color:0x8e8b82,shininess:40});
+  }
+  const leaf=new T.Mesh(_doorGeo,_doorMat);
+  const handle=new T.Mesh(_doorHandleGeo,_doorHandleMat);handle.position.set(.82,1.02,0);
+  leaf.add(handle);pivot.add(leaf);
+ }
  (typeof worldRoot!=='undefined'&&worldRoot?worldRoot:city).add(pivot);
  doors.push({pivot,x:x+.48*cos(rotY),y,z:z-.48*sin(rotY),baseRot:rotY,open:0,target:0});
 }
@@ -35,18 +37,21 @@ function apartments(X,Z,id){
  slab(-1.26,0,9.48,13.80);slab(5.69,0,.62,13.8);
  for(let s of [-1,1])slab(4.43,s*4.8,1.90,4.2);
  const stair={x:X+4.43,z:Z};stairs.push(stair);
- // Solid stair treads, including bullet stops. Character contact uses a continuous slope.
- for(let k=0;k<18;k++){
-  let z=Z+2.55-.30*k,h=slabTop*(k+1)/18;
-  box('grit',stair.x,h*.5,z,1.79,h,.31,0xa2a6a6);
-  solid(stair.x,z,1.79,.30,h,0,'stair');
-  box('rust',stair.x,h-.012,z+.149,1.8,.024,.04,0xa88b5d);
-  if(k%3===0)for(let s of [-1,1])pole('rust',stair.x+s*.85,h+.42,z,.023,.87,0x51483d)
+ // High-poly stair flight with bullnose treads, anti-slip nosing, balusters & handrails + exact hitboxes
+ if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  if(!window._stairFlightParts)window._stairFlightParts=BlackRainModels.buildStairFlight(18,1.8,slabTop,5.4);
+  const stGrp=partsToGroup(window._stairFlightParts,true);
+  stGrp.position.set(stair.x,0,Z);
+  (window._distParent||window.worldRoot||city).add(stGrp);
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addStairFlightHitbox(stair.x,0,Z,18,1.8,slabTop,5.4,0,0);
+ }else{
+  for(let k=0;k<18;k++){
+   let z=Z+2.55-.30*k,h=slabTop*(k+1)/18;
+   box('grit',stair.x,h*.5,z,1.79,h,.31,0xa2a6a6);
+   solid(stair.x,z,1.79,.30,h,0,'stair');
+  }
  }
- for(let s of [-1,1]){
-  line(V(stair.x+s*.85,.92,Z+2.7),V(stair.x+s*.85,slabTop+.92,Z-2.7),.058,0x765841,'rust');
-  solid(stair.x+s*.88,Z,.08,5.34,slabTop+.94,0,'rail')
- }
+ for(let s of [-1,1])solid(stair.x+s*.88,Z,.08,5.34,slabTop+.94,0,'rail');
  // Guard the upper edge of the stairwell.
  for(let k=-3;k<=3;k++)pole('rust',X+3.51,3.61,Z+.895*k,.024,1,0x535759);
  line(V(X+3.51,4.08,Z+2.7),V(X+3.51,4.08,Z-2.7),.055,0x484440,'rust');
@@ -253,41 +258,33 @@ function stepMove(a,dx,dz,h){
  take(a.x+dx,a.z);take(a.x,a.z+dz)
 }
 // Patrol weapons have separate muzzle and ejection sockets. Cartridge profiles are cached.
+const _patrolWeaponParts={};
 function patrolWeapon(root,kind){
- const g=group(root),sn=kind==='sniper',mg=kind==='mg',steel=0x2e3436;
+ const g=group(root),sn=kind==='sniper',mg=kind==='mg';
  g.name=sn?'Снайперская винтовка':mg?'Пулемёт':'M16';
- const end=sn?-.91:mg?-.97:-.78;
- const tube=(z,len,r,y=.039,c=steel)=>rod(g,c,0,y,z,r,len,PI/2,0,0,31);
- tube((end-.04)/2,-end-.04,mg?.023:.013);
- tube(end+.025,.052,.018);tube(end,.003,.011,.039,0x090b0b);
- cube(g,steel,0,.011,-.079,.071,.096,.28);
- cube(g,0x15191b,0,-.082,.032,.043,.113,.055,-.31);
- cube(g,0x191e20,0,-.026,.192,.061,.084,.209,.14);
- cube(g,0x101416,0,-.04,.293,.072,.11,.018,.08);
- tube(-.373,.306,.036,.035,0x222526);
- for(let k=0;k<13;k++)tube(-.51+k*.022,.006,.0385,.035,0x141618);
- if(sn){
-  tube(-.13,.38,.029,.112);tube(-.318,.077,.045,.112);
-  cube(g,0x26292a,0,-.072,-.132,.048,.088,.089)
+ const end=sn?-.92:mg?-.98:-.78;
+ if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  const k=kind||'m16';
+  if(!_patrolWeaponParts[k])_patrolWeaponParts[k]=BlackRainModels.buildPatrolWeapon(k);
+  g.add(partsToGroup(_patrolWeaponParts[k],true,false));
  }else{
-  cube(g,0x404545,0,-.116,-.142,mg?.16:.054,.191,.092,.17);
-  for(let k=-1;k<=1;k++)cube(g,0x212427,0,-.117,-.142+k*.021,mg?.162:.058,.18,.008,.17);
-  if(!mg){
-   cube(g,steel,0,.116,-.082,.044,.021,.204);
-   for(let z of [-.17,0])cube(g,steel,0,.084,z,.041,.07,.032,.19);
-   for(let s of [-1,1])cube(g,steel,0,.071,-.531+.019*s,.016,.094,.016,s*.42)
-  }else for(let s of [-1,1])rod(g,steel,s*.077,-.12,-.61,.008,.35,0,0,s*.47)
+  const steel=0x2e3436;
+  rod(g,steel,0,.039,(end-.04)/2,mg?.023:.013,-end-.04,PI/2,0,0,31);
+  cube(g,steel,0,.011,-.079,.071,.096,.28);
+  combine(g);
  }
  g.userData.muzzle=group(g,0,.039,end);g.userData.port=group(g,.04,.043,-.054);
- combine(g);return g
+ return g;
 }
+let _stickGrenParts=null;
 function stickGrenade(){
+ if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  if(!_stickGrenParts)_stickGrenParts=BlackRainModels.buildStickGrenade();
+  const m=partsToGroup(_stickGrenParts,true);m.name='Stielhandgranate';return m;
+ }
  const m=new T.Group();m.name='Stielhandgranate';
- rod(m,0x9a6642,0,-.05,0,.018,.264);rod(m,0x47463e,0,-.177,0,.022,.032);
- rod(m,0x343b2f,0,.082,0,.027,.044);
- rod(m,0x525845,0,.146,0,.047,.108);
- for(let y of [.098,.194])rod(m,0x2a302a,0,y,0,.049,.01);
- combine(m);return m
+ rod(m,0x9a6642,0,-.05,0,.018,.264);rod(m,0x525845,0,.146,0,.047,.108);
+ combine(m);return m;
 }
 function patrolAmmo(type){
  if(!cartridgeCache.has(type)){
@@ -578,14 +575,14 @@ function fragments(pos){
   effects.push({mesh:m,t:isAdd?.18:ran(.62,1.45),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true,pooled:true,isAdd})
  }
 }
+let _bladeParts=null;
 function makeBlade(grip){
  const g=group(grip,0,.024,-.045);
- rod(g,0x41382e,0,0,0,.014,.142);
- cube(g,0x25282a,0,.071,0,.026,.016,.073);
- const shape=new T.Shape();
- shape.moveTo(-.02,0);shape.lineTo(-.02,.122);shape.lineTo(.016,.212);shape.lineTo(.017,0);shape.closePath();
- part(g,new T.ExtrudeGeometry(shape,{depth:.004,bevelSize:.001,bevelThickness:.001,bevelSegments:1}),0xb3bbc0,0,.079,0,1,1,1,0,PI/2,0,61);
- combine(g);return g
+ if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  if(!_bladeParts)_bladeParts=BlackRainModels.buildCombatBlade();
+  g.add(partsToGroup(_bladeParts,true));return g;
+ }
+ rod(g,0x41382e,0,0,0,.014,.142);combine(g);return g;
 }
 let pair=null;
 function pairPose(a){

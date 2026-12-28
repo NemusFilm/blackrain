@@ -451,22 +451,19 @@ function buildMountedMgRigs(){
   // local +Z of the pivot points along the mount's forward direction
   const baseYaw=m.kind==='mk'?m.yaw:(m.kind==='bld'?PI/2-m.yaw:m.yaw+PI); // pivot local +Z -> mount forward
   pivot.rotation.y=baseYaw;
-  const L=m.kind==='mk'?0.95:1.0;
-  const rec=new T.Mesh(new T.BoxGeometry(m.kind==='mk'?0.14:0.22,m.kind==='mk'?0.14:0.24,L*0.62),M.steel);
-  rec.position.set(0,0,-L*0.08);
-  const barrel=new T.Mesh(new T.CylinderGeometry(0.03,0.034,L*0.62,8),M.dark);
-  barrel.rotation.x=PI/2;barrel.position.set(0,0.02,L*0.45);
-  const jacket=new T.Mesh(new T.CylinderGeometry(0.046,0.046,L*0.28,8),M.steel);
-  jacket.rotation.x=PI/2;jacket.position.set(0,0.02,L*0.26);
-  // rear spade grips
-  for(const s of [-1,1]){
-   const grip=new T.Mesh(new T.BoxGeometry(0.035,0.11,0.05),M.dark);
-   grip.position.set(s*0.075,-0.02,-L*0.40);
-   pivot.add(grip);
+  const L=m.kind==='mk'?0.96:1.02;
+  if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+   window._mountedMgParts=window._mountedMgParts||{};
+   const mkKey=m.kind==='mk'?'mk':'city';
+   if(!window._mountedMgParts[mkKey])window._mountedMgParts[mkKey]=BlackRainModels.buildMountedMg(mkKey);
+   pivot.add(partsToGroup(window._mountedMgParts[mkKey],true,false));
+  }else{
+   const rec=new T.Mesh(new T.BoxGeometry(m.kind==='mk'?0.14:0.22,m.kind==='mk'?0.14:0.24,L*0.62),M.steel);
+   rec.position.set(0,0,-L*0.08);
+   const barrel=new T.Mesh(new T.CylinderGeometry(0.03,0.034,L*0.62,8),M.dark);
+   barrel.rotation.x=PI/2;barrel.position.set(0,0.02,L*0.45);
+   pivot.add(rec,barrel);
   }
-  const ammo=new T.Mesh(new T.BoxGeometry(0.16,0.13,0.12),M.ammo);
-  ammo.position.set(0.13,-0.05,-0.02);
-  pivot.add(rec,barrel,jacket,ammo);
   pivot.userData.mountedMgRig=true;
   parent.add(pivot);
   const fx=m.kind==='mk'?Math.sin(m.yaw):Math.sin(m.yaw), fz=m.kind==='mk'?Math.cos(m.yaw):-Math.cos(m.yaw); // bld: forward (sin b, -cos b)

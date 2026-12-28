@@ -463,11 +463,14 @@ function buildMountainKingTerrain(parent) {
  }
  geo.setAttribute('color', new T.BufferAttribute(cols, 3));
  geo.computeVertexNormals();
+ const _mudSet = (typeof BlackRainPBR !== 'undefined') ? BlackRainPBR.getTextureSet('mud', 909, 256) : null;
  const mat = new T.MeshStandardMaterial({
   map: mkDryGroundTexture(),
+  normalMap: _mudSet ? _mudSet.normalMap : null,
+  normalScale: new T.Vector2(0.85, 0.85),
   vertexColors: true,
-  roughness: 0.96,
-  metalness: 0.0
+  roughness: 0.92,
+  metalness: 0.02
  });
  mkTerrainMesh = new T.Mesh(geo, mat);
  mkTerrainMesh.receiveShadow = true;
@@ -475,26 +478,38 @@ function buildMountainKingTerrain(parent) {
  buildMountainKingMist(parent);
 }
 
+let _mkBatcher = null;
 function addSandbagNest(x, z, yaw, label) {
  const y = mkTerrainY(x, z);
- // Semi-circular sandbag breastwork + mounted heavy MG visual prop
- const segs = 3;
- for (let i = -1; i <= 1; i++) {
-  const a = yaw + i * 0.58;
-  const sx = x + sin(a) * 1.15;
-  const sz = z + cos(a) * 1.15;
-  const sy = mkTerrainY(sx, sz);
-  box('mud', sx, sy + 0.52, sz, 1.35, 1.04, 0.55, 0x8b7e66, 0, a, 0);
+ if (_mkBatcher) {
+  for (let row = 0; row < 4; row++) {
+   for (let i = -2; i <= 2; i++) {
+    const a = yaw + i * 0.34 + (row % 2) * 0.06;
+    const sx = x + sin(a) * 1.15;
+    const sz = z + cos(a) * 1.15;
+    const sy = mkTerrainY(sx, sz);
+    _mkBatcher.add('sandbag', { x: sx, y: sy + 0.13 + row * 0.24, z: sz, ry: a, sx: 1.05, sy: 1.02, sz: 1.05 });
+   }
+  }
+  if (typeof BlackRainHitboxes !== 'undefined') {
+   BlackRainHitboxes.addSandbagArcHitbox(x, y, z, yaw, 1.15, 3, 1.02, 0);
+  }
+  _mkBatcher.add('crate', { x: x - cos(yaw) * 0.75, y, z: z + sin(yaw) * 0.75, ry: yaw, sx: 0.9, sy: 0.85, sz: 0.9 });
+ } else {
+  for (let i = -1; i <= 1; i++) {
+   const a = yaw + i * 0.58;
+   const sx = x + sin(a) * 1.15;
+   const sz = z + cos(a) * 1.15;
+   const sy = mkTerrainY(sx, sz);
+   box('mud', sx, sy + 0.52, sz, 1.35, 1.04, 0.55, 0x8b7e66, 0, a, 0);
+  }
+  const fx = x + sin(yaw) * 1.15, fz = z + cos(yaw) * 1.15;
+  solid(fx, fz, 1.5, 1.5, y + 1.02, y - 0.5, 'vault', 0, 'concrete');
+  box('wood', x - cos(yaw) * 0.75, y + 0.25, z + sin(yaw) * 0.75, 0.55, 0.42, 0.36, 0x5c5138, 0, yaw, 0);
  }
- // Low waist collider in front of nest so gunner can shoot over it
- const fx = x + sin(yaw) * 1.15, fz = z + cos(yaw) * 1.15;
- solid(fx, fz, 1.5, 1.5, y + 1.02, y - 0.5, 'vault', 0, 'concrete');
- // Tripod + heavy MG receiver/barrel pointing toward yaw
  const mx = x + sin(yaw) * 0.95, mz = z + cos(yaw) * 0.95;
  pole('rust', mx, y + 0.85, mz, 0.04, 0.85, 0x2c3032);
- // v0.27: receiver + barrel are a dynamic rig that traverses with the gunner (see mountedMgRig)
  mkMgMounts.push({ x: mx, y: y + 1.24, z: mz, yaw, kind: 'mk' });
- box('wood', x - cos(yaw) * 0.75, y + 0.25, z + sin(yaw) * 0.75, 0.55, 0.42, 0.36, 0x5c5138, 0, yaw, 0);
  mkMgNests.push({ x, y, z, yaw, label });
 }
 
@@ -557,13 +572,42 @@ function buildDotFortress(parent) {
  block('wall', -3.6, -42.5, 3.4, 0.5, H, colDark, Y);
  block('wall', 3.6, -42.5, 3.4, 0.5, H, colDark, Y);
 
- // Command Room tactical table, radio crates, ammo stacks, warm interior lights
- block('wood', 0, -38.5, 2.8, 1.5, 0.92, 0x5c4632, Y, 'vault');
- box('dry', 0, Y + 0.96, -38.5, 2.1, 0.04, 1.1, 0xc8be9e); // Map on command table
- block('wood', -8.8, -34.5, 1.4, 1.2, 1.0, 0x4e4230, Y, 'vault');
- block('wood', 8.8, -34.5, 1.4, 1.2, 1.0, 0x4e4230, Y, 'vault');
- block('wood', -8.8, -42.5, 1.6, 1.2, 1.05, 0x4a402e, Y, 'vault');
- block('wood', 8.8, -42.5, 1.6, 1.2, 1.05, 0x4a402e, Y, 'vault');
+ // High-poly concrete firing embrasures at both front MG slits + volumetric doorway shafts
+ if (typeof BlackRainModels !== 'undefined' && typeof partsToGroup === 'function') {
+  for (const ex of [-6.0, 6.0]) {
+   const emb = partsToGroup(BlackRainModels.buildDotEmbrasure(4.8, 1.1, T_WALL + 0.08));
+   emb.position.set(ex, Y + 1.1, -28.0);
+   parent.add(emb);
+   if (typeof BlackRainHitboxes !== 'undefined') {
+    BlackRainHitboxes.addDotEmbrasureHitbox(ex, Y, -28.0, 4.8, H, T_WALL, 3.4, 0.9, 1.1, 0, 0);
+   }
+  }
+ }
+ if (typeof BlackRainCinema !== 'undefined' && BlackRainCinema.createVolumetricShaft) {
+  BlackRainCinema.createVolumetricShaft(parent, 0, Y + 3.1, -28.0, 3.3, 1.8, 0xffe4b2, 0.13);
+  BlackRainCinema.createVolumetricShaft(parent, 0, Y + 3.1, -48.0, 3.3, 1.6, 0xffe4b2, 0.11);
+  BlackRainCinema.createVolumetricShaft(parent, -12.0, Y + 3.1, -38.0, 3.3, 1.5, 0xdbeeff, 0.11);
+  BlackRainCinema.createVolumetricShaft(parent, 12.0, Y + 3.1, -38.0, 3.3, 1.5, 0xdbeeff, 0.11);
+ }
+
+ // Command Room tactical table, radio crates, ammo stacks
+ if (_mkBatcher) {
+  _mkBatcher.add('table', { x: 0, y: Y, z: -38.5, sx: 1.9, sy: 1.15, sz: 1.8 });
+  box('dry', 0, Y + 0.90, -38.5, 1.9, 0.025, 0.95, 0xc8be9e); // Map on command table
+  if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.addTableHitbox(0, Y, -38.5, 0, 0);
+  for (const [cx, cz] of [[-8.8, -34.5], [8.8, -34.5], [-8.8, -42.5], [8.8, -42.5]]) {
+   _mkBatcher.add('crate', { x: cx, y: Y, z: cz, sx: 1.6, sy: 1.7, sz: 1.5 });
+   _mkBatcher.add('crate', { x: cx + 0.1, y: Y + 0.80, z: cz - 0.08, ry: 0.14, sx: 1.15, sy: 1.15, sz: 1.15 });
+   if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.addAmmoCrateHitbox(cx, Y, cz, 0, 0);
+  }
+ } else {
+  block('wood', 0, -38.5, 2.8, 1.5, 0.92, 0x5c4632, Y, 'vault');
+  box('dry', 0, Y + 0.96, -38.5, 2.1, 0.04, 1.1, 0xc8be9e);
+  block('wood', -8.8, -34.5, 1.4, 1.2, 1.0, 0x4e4230, Y, 'vault');
+  block('wood', 8.8, -34.5, 1.4, 1.2, 1.0, 0x4e4230, Y, 'vault');
+  block('wood', -8.8, -42.5, 1.6, 1.2, 1.05, 0x4a402e, Y, 'vault');
+  block('wood', 8.8, -42.5, 1.6, 1.2, 1.05, 0x4a402e, Y, 'vault');
+ }
 
  // Warm bunker lanterns inside ДОТ
  lantern(parent, 0, Y + 3.1, -38.5, 0xffaa52, 5.5);
@@ -617,10 +661,23 @@ function buildHillDefenses(parent) {
  ];
  for (const [cx, cz, cw, cd] of coverLines) {
   const cy = mkTerrainY(cx, cz);
-  block('mud', cx, cz, cw, cd, 1.05, 0x82755d, cy - 0.35, 'vault');
+  if (_mkBatcher) {
+   const n = max(3, Math.round(cw / 0.78));
+   for (let row = 0; row < 4; row++) {
+    for (let i = 0; i < n; i++) {
+     const u = (i - (n - 1) * 0.5) * 0.78 + (row % 2) * 0.14;
+     const sx = cx + u;
+     const sy = mkTerrainY(sx, cz);
+     _mkBatcher.add('sandbag', { x: sx, y: sy + 0.12 + row * 0.23, z: cz, ry: (row % 2 ? 0.04 : -0.04), sx: 1.05, sy: 1.0, sz: 1.1 });
+    }
+   }
+   if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.addSandbagWallHitbox(cx, cy - 0.15, cz, cw, 0, 4, 0);
+  } else {
+   block('mud', cx, cz, cw, cd, 1.05, 0x82755d, cy - 0.35, 'vault');
+  }
  }
 
- // Boulders, felled logs, and wooden anti-infantry stakes for cover & silhouettes
+ // High-poly boulders (3 seeded archetypes) & felled bark logs — ZERO box rocks or logs!
  let s = 918273;
  const r01 = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
  for (let i = 0; i < 42; i++) {
@@ -630,14 +687,24 @@ function buildHillDefenses(parent) {
   if (hypot(bx - MK_SPAWN.x, bz - MK_SPAWN.z) < 8) continue;
   const by = mkTerrainY(bx, bz);
   if (i % 3 === 0) {
-   // Felled log / timber beam
    const len = 2.6 + r01() * 2.2;
    const yaw = r01() * PI;
-   box('wood', bx, by + 0.25, bz, len, 0.45, 0.45, 0x4b3c2d, 0, yaw, 0);
+   if (_mkBatcher) {
+    _mkBatcher.add('log', { x: bx, y: by + 0.18, z: bz, ry: yaw, sx: len / 3.4, sy: 1.0, sz: 1.0 });
+    if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.addFelledLogHitbox(bx, by + 0.18, bz, len, 0.24, yaw, 0);
+   } else {
+    box('wood', bx, by + 0.25, bz, len, 0.45, 0.45, 0x4b3c2d, 0, yaw, 0);
+   }
   } else {
-   // Hillside rock boulder (usable as solid cover!)
    const rw = 1.2 + r01() * 1.4, rh = 0.85 + r01() * 0.95;
-   block('grit', bx, bz, rw, rw * 0.85, rh, 0x626561, by - 0.25, 'vault');
+   const yaw = r01() * TAU;
+   if (_mkBatcher) {
+    const bName = 'boulder' + (i % 3);
+    _mkBatcher.add(bName, { x: bx, y: by + rh * 0.22, z: bz, ry: yaw, sx: rw * 0.55, sy: rh * 0.65, sz: rw * 0.48 });
+    if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.addBoulderHitbox(bx, by + rh * 0.22, bz, rw * 0.52, rh * 0.58, rw * 0.45, yaw, 0);
+   } else {
+    block('grit', bx, bz, rw, rw * 0.85, rh, 0x626561, by - 0.25, 'vault');
+   }
   }
  }
 
@@ -661,10 +728,23 @@ function buildMountainKing(parent) {
  mkMgMounts = [];
  mkTrenches = [];
  resetMountainKingRuntime();
+ if (typeof BlackRainModels !== 'undefined') {
+  _mkBatcher = new BlackRainModels.InstancedBatcher();
+  _mkBatcher.register('sandbag', BlackRainModels.buildSandbag());
+  _mkBatcher.register('crate', BlackRainModels.buildAmmoCrate());
+  _mkBatcher.register('table', BlackRainModels.buildTable());
+  _mkBatcher.register('boulder0', BlackRainModels.buildBoulder(101, 1.0, 0.78, 0.88));
+  _mkBatcher.register('boulder1', BlackRainModels.buildBoulder(202, 1.08, 0.72, 0.92));
+  _mkBatcher.register('boulder2', BlackRainModels.buildBoulder(303, 0.94, 0.84, 0.86));
+  _mkBatcher.register('log', BlackRainModels.buildFelledLog(3.4, 0.24, 404));
+ } else {
+  _mkBatcher = null;
+ }
  buildMountainKingTerrain(parent);
  buildDotFortress(parent);
  buildHillDefenses(parent);
  bake(parent);
+ if (_mkBatcher) { _mkBatcher.build(parent); _mkBatcher = null; }
  buildTallGrass(parent);
 }
 
@@ -785,11 +865,14 @@ function spawnArtilleryShell(tx, tz, yOverride = null) {
  ring.position.set(tx, ty + 0.08, tz);
  ring.scale.setScalar(1);
 
- // Incoming shell whistle audio telegraph
+ // Incoming shell whistle audio telegraph (Doppler cinematic audio + fallback)
  const d = dist(p, { x: tx, z: tz });
- if (d < 55) {
-  fx(920, 0.65, clamp(0.18 * (1 - d / 58), 0.03, 0.18), true);
-  fx(540, 0.55, clamp(0.16 * (1 - d / 58), 0.03, 0.16), true, 0.45);
+ if (d < 65) {
+  if (window._cinemaAudio) window._cinemaAudio.playArtilleryWhistle(1.25, { x: tx, y: ty, z: tz }, p, p.yaw);
+  else {
+   fx(920, 0.65, clamp(0.18 * (1 - d / 58), 0.03, 0.18), true);
+   fx(540, 0.55, clamp(0.16 * (1 - d / 58), 0.03, 0.16), true, 0.45);
+  }
  }
 
  mkArtillery.shells.push({
@@ -820,9 +903,11 @@ function detonateArtillery(s) {
  const d = dist(p, pos);
  mkArtillery.count++;
 
- // Pooled blast flash, shrapnel & smoke (ZERO new PointLight / zero freeze!)
+ // Pooled blast flash, shrapnel, volumetric smoke & dynamic light flash
+ if (window._cinemaVFX) window._cinemaVFX.spawnArtilleryBlast(pos, 7.5);
  if (typeof fragments === 'function') fragments(pos);
  if (typeof spark === 'function') spark(pos, null, true);
+ if (window._cinemaAudio) window._cinemaAudio.playExplosion(1.0, pos, p, p.yaw);
  sound('blast', clamp(15 / (d + 2), 0.16, 1.25), pos, 0.52, 0, true);
  fx(68, 1.5, clamp(0.55 * (1 - d / 60), 0.08, 0.55), true);
 
@@ -1192,9 +1277,10 @@ function drawMountainKingMap(map) {
 
 // Clear & rebuild static world for the requested mission
 function clearMissionWorldGroup() {
+ if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.clearAll();
  if (!missionWorldGroup) return;
  missionWorldGroup.traverse(o => {
-  if (o.isMesh && o.geometry && o.geometry !== unit && o.geometry !== ball && o.geometry !== pipe && o.geometry !== stone && o.geometry !== quad) {
+  if (o.isMesh && o.geometry && o.geometry !== unit && o.geometry !== ball && o.geometry !== pipe && o.geometry !== stone && o.geometry !== quad && !(o.geometry.userData && o.geometry.userData.shared)) {
    o.geometry.dispose();
   }
  });
@@ -1245,6 +1331,7 @@ function buildMissionWorld(missionId) {
  activeWorldId = missionId;
  window.worldRoot = missionWorldGroup;
 
+ if (typeof applyCinemaMissionPreset === 'function') applyCinemaMissionPreset(missionId === 'mountain_king');
  if (missionId === 'mountain_king') {
   if (road) road.visible = false;
   if (cellar) cellar.visible = false;
