@@ -379,10 +379,12 @@ function particles(){
   if(o.puff){m.scale.multiplyScalar(1+dt*1.1);m.position.addScaledVector(o.v,dt);o.v.multiplyScalar(1-dt*1.5)}else if(o.v){o.v.y-=9.81*dt;m.position.addScaledVector(o.v,dt);m.rotation.z+=dt*9}
   if(o.ring){m.scale.setScalar(.05+(.66-o.t)*.66);m.material.opacity=.62*o.t}else if(o.fade)m.material.opacity=o.puff?clamp(o.t*.52):clamp(o.t*7);
   if(o.t<=0||m.position.y<0){
-   detachObj(m);
-   if(o.pooled){const _sp=o.isAdd?_blastSpritePoolAdd:_blastSpritePoolNorm;if(_sp.length<24)_sp.push(m);}
-   else if(o.tracer&&typeof _cloneTracerPool!=='undefined'){if(_cloneTracerPool.length<40)_cloneTracerPool.push(m);}
-   else if(o.fade)m.material.dispose();
+   if(o.pooled){detachObj(m);const _sp=o.isAdd?_blastSpritePoolAdd:_blastSpritePoolNorm;if(_sp.length<24)_sp.push(m);}
+   else if(o.tracer&&typeof _cloneTracerPool!=='undefined'){detachObj(m);if(_cloneTracerPool.length<40)_cloneTracerPool.push(m);}
+   else if(o.ring&&typeof _recycleImpactMesh==='function'){_recycleImpactMesh(m);}
+   else if(m.isSprite&&typeof recycleGlowSprite==='function'){recycleGlowSprite(m);}
+   else {detachObj(m);}
+
    effects.splice(i,1)
   }
   if(typeof _blastLight!=='undefined'&&_blastLight&&_blastLight.intensity>0){
@@ -968,7 +970,9 @@ function tickPlayer(){
  else if(amount>.11||p.swing||p.dodge||p.vault)p.facing=turn(p.facing+turn(p.yaw-p.facing)*min(1,dt*12));
  p.running=!!run;p.strafe=amount>.05?dx/min(1,amount):0;p.forward=amount>.05?dz/min(1,amount):1;
  const _crawlBase=p.stance===2?(p.forward<-0.15?0.44:0.66):1;
- const _crawlStroke=p.stance===2?(0.76+0.48*Math.abs(Math.sin((player?._crawlDist||0)*(TAU/0.58)))):1;
+ const _crawlPh=(player?._crawlDist||0)*(TAU/0.62);
+ const _pull=Math.max(0,Math.sin(_crawlPh));
+ const _crawlStroke=p.stance===2?(0.28+1.15*_pull*_pull):1;
  let speed=mudDrag(p)*[run?3.91:2.41,1.48,_crawlBase*_crawlStroke][p.stance]*(1-p.injury[4]*.49)*(1-p.cold*.0024-p.pain*.0016-p.hunger*.001)*(p.aim?.62:1);
  if(player?.rise)speed*=0.25;
  if(goneLegs(p))speed*=(goneArms(p)===3?.45:goneArms(p)?.72:.95);

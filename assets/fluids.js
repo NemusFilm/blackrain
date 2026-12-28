@@ -379,12 +379,12 @@ function updateFluidOverlays(a, f) {
  const uDeg = clamp(Math.round(a.urine || 0), 0, 3);
  const dDeg = clamp(Math.round(a.diarrhea || 0), 0, 3);
 
- ov.uMesh.visible = !prefs.less && !bisected && uDeg > 0;
+ ov.uMesh.visible = !f.isIshimura && !prefs.less && !bisected && uDeg > 0;
  if (ov.uMesh.visible && ov.uDeg !== uDeg) {
   ov.uMesh.material = _getUrineOverlayMat(uDeg);
   ov.uDeg = uDeg;
  }
- ov.dMesh.visible = !prefs.less && !bisected && dDeg > 0;
+ ov.dMesh.visible = !f.isIshimura && !prefs.less && !bisected && dDeg > 0;
  if (ov.dMesh.visible && ov.dDeg !== dDeg) {
   ov.dMesh.material = _getDiarrheaOverlayMat(dDeg);
   ov.dDeg = dDeg;

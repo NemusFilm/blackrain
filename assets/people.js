@@ -50,7 +50,7 @@ function combine(g){
 let _heroRifleProto=null,_heroRifleParts=null;
 function rifle(parent,hero=true,fp=false){
  if(hero&&!fp&&_heroRifleProto){
-  let gun=_heroRifleProto.clone(true);gun.userData={};parent.add(gun);return gun;
+  let gun=_heroRifleProto.clone(true);gun.userData={};parent.add(gun);if(typeof buildReceiver==='function')buildReceiver(gun,false);return gun;
  }
  if(hero&&typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
   const gun=group(parent);
@@ -58,7 +58,7 @@ function rifle(parent,hero=true,fp=false){
   gun.add(partsToGroup(_heroRifleParts,true));
   if(typeof buildReceiver==='function')buildReceiver(gun,fp);
   gun.userData.muzzle=group(gun,0,.039,-.83);
-  if(!fp&&!_heroRifleProto){const tmp=gun.userData;gun.userData={};_heroRifleProto=gun.clone(true);gun.userData=tmp;}
+  if(!fp&&!_heroRifleProto){_heroRifleProto=gun.clone(true);}
   return gun;
  }
  let gun=group(parent),wood=hero?0x72432b:0x333935,steel=0x202429;

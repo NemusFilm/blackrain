@@ -831,6 +831,68 @@ function _coneDir(normal, spread) {
 }
 
 // Material-specific impact VFX + persistent bullet hole
+
+const _impactMeshPool = [];
+const _impactSpritePool = [];
+const _impactBasicPool = [];
+const _impactLambertPool = [];
+const _impactSpriteMatPool = [];
+function _takeImpactBasic(opts){
+ let mat = _impactBasicPool.pop();
+ if(!mat) mat = new T.MeshBasicMaterial(opts);
+ else {
+  if(opts.color!=null) mat.color.setHex(opts.color);
+  mat.transparent = !!opts.transparent;
+  mat.opacity = opts.opacity!=null?opts.opacity:1;
+  mat.blending = opts.blending!=null?opts.blending:T.NormalBlending;
+  mat.depthWrite = opts.depthWrite!=null?opts.depthWrite:true;
+  mat.side = opts.side!=null?opts.side:T.FrontSide;
+ }
+ return mat;
+}
+function _takeImpactLambert(color){
+ let mat = _impactLambertPool.pop();
+ if(!mat) mat = new T.MeshLambertMaterial({ color });
+ else mat.color.setHex(color);
+ return mat;
+}
+function _takeImpactMesh(geo, mat){
+ let m = _impactMeshPool.pop();
+ if(!m) m = new T.Mesh(geo, mat);
+ else { m.geometry = geo; m.material = mat; }
+ m.visible = true;
+ m.castShadow = false;
+ m.receiveShadow = false;
+ m.rotation.set(0,0,0);
+ return m;
+}
+function _takeImpactSprite(map, color, opacity){
+ let sm = _impactSpritePool.pop();
+ if(!sm){
+  const mat = new T.SpriteMaterial({ map, color, transparent:true, opacity, depthWrite:false });
+  sm = new T.Sprite(mat);
+ } else {
+  sm.material.map = map;
+  sm.material.color.setHex(color);
+  sm.material.opacity = opacity;
+  sm.visible = true;
+ }
+ sm.castShadow = false;
+ return sm;
+}
+function _recycleImpactMesh(m){
+ if(!m) return;
+ detachObj(m);
+ if(m.isSprite){
+  if(_impactSpritePool.length < 64) _impactSpritePool.push(m);
+ } else if(_impactMeshPool.length < 96) {
+  _impactMeshPool.push(m);
+  const mat = m.material;
+  if(mat && mat.isMeshLambertMaterial){ if(_impactLambertPool.length<96) _impactLambertPool.push(mat); }
+  else if(mat && mat.isMeshBasicMaterial){ if(_impactBasicPool.length<96) _impactBasicPool.push(mat); }
+ }
+}
+
 function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, noDecal = false) {
  if (_impactVfx.length >= 24) return;
  const world = u ? cellar : city;
@@ -859,21 +921,21 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   for (let i = 0; i < nSparks; i++) {
    const dir = _coneDir(normal, 1.35);
    const spd = ran(4.2, 11.5);
-   const mat = new T.MeshBasicMaterial({
+   const mat = _takeImpactBasic({
     color: i % 3 === 0 ? 0xfff3c4 : 0xff9a2e,
     transparent: true,
     opacity: 0.96,
     blending: T.AdditiveBlending,
     depthWrite: false
    });
-   const m = new T.Mesh(unit, mat);
+   const m = _takeImpactMesh(unit, mat);
    m.position.copy(point).addScaledVector(normal, 0.02);
    m.scale.set(0.014, 0.014, ran(0.11, 0.26));
    world.add(m);
    _impactVfx.push({ mesh: m, v: dir.multiplyScalar(spd), t: ran(0.22, 0.48), life: 0.48, grav: 11.5, streak: true, bounce: true, u });
   }
   // Faint metallic smoke wisp
-  const sm = new T.Sprite(new T.SpriteMaterial({ map: dustTex, color: 0x60666e, transparent: true, opacity: 0.42, depthWrite: false }));
+  const sm = _takeImpactSprite(dustTex, 0x60666e, 0.42);
   sm.position.copy(point).addScaledVector(normal, 0.05);
   sm.scale.setScalar(0.22);
   world.add(sm);
@@ -888,8 +950,8 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   const nSpl = fragment ? 4 : (low ? 6 : 11);
   for (let i = 0; i < nSpl; i++) {
    const dir = _coneDir(normal, 1.1);
-   const mat = new T.MeshLambertMaterial({ color: i % 2 ? 0x9c6d42 : 0x6e4727 });
-   const m = new T.Mesh(unit, mat);
+   const mat = _takeImpactLambert(i % 2 ? 0x9c6d42 : 0x6e4727);
+   const m = _takeImpactMesh(unit, mat);
    m.position.copy(point).addScaledVector(normal, 0.02);
    m.scale.set(ran(0.012, 0.024), ran(0.01, 0.02), ran(0.075, 0.17));
    world.add(m);
@@ -897,7 +959,7 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   }
   // Warm sawdust puffs
   for (let i = 0; i < (low ? 2 : 3); i++) {
-   const sm = new T.Sprite(new T.SpriteMaterial({ map: dustTex, color: 0xb8936a, transparent: true, opacity: 0.62, depthWrite: false }));
+   const sm = _takeImpactSprite(dustTex, 0xb8936a, 0.62);
    sm.position.copy(point).addScaledVector(normal, 0.04);
    sm.scale.setScalar(ran(0.24, 0.38));
    world.add(sm);
@@ -910,8 +972,8 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   for (let i = 0; i < nDrop; i++) {
    const a = (i / nDrop) * TAU + ran(-0.2, 0.2);
    const rSpd = ran(0.55, 1.85);
-   const mat = new T.MeshBasicMaterial({ color: i % 2 ? 0xdcf4ff : 0x9ecce0, transparent: true, opacity: 0.78, depthWrite: false });
-   const m = new T.Mesh(stone, mat);
+   const mat = _takeImpactBasic({ color: i % 2 ? 0xdcf4ff : 0x9ecce0, transparent: true, opacity: 0.78, depthWrite: false });
+   const m = _takeImpactMesh(stone, mat);
    m.position.copy(point).add(V(cos(a) * 0.04, 0.04, sin(a) * 0.04));
    m.scale.set(ran(0.018, 0.04), ran(0.035, 0.085), ran(0.018, 0.04));
    world.add(m);
@@ -919,7 +981,7 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   }
   // Vertical mist plume
   for (let i = 0; i < 2; i++) {
-   const pl = new T.Sprite(new T.SpriteMaterial({ map: dustTex, color: 0xe6f7ff, transparent: true, opacity: 0.68, depthWrite: false }));
+   const pl = _takeImpactSprite(dustTex, 0xe6f7ff, 0.68);
    pl.position.copy(point).add(V(ran(-0.04, 0.04), 0.14 + i * 0.12, ran(-0.04, 0.04)));
    pl.scale.set(0.28, 0.56, 1);
    world.add(pl);
@@ -927,13 +989,13 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   }
   // Two expanding concentric ripple rings
   for (let i = 0; i < 2; i++) {
-   const rMat = new T.MeshBasicMaterial({ color: 0xd8f1fa, transparent: true, opacity: 0.72 - i * 0.18, side: T.DoubleSide, depthWrite: false });
-   const ring = new T.Mesh(ringMesh, rMat);
+   const rMat = _takeImpactBasic({ color: 0xd8f1fa, transparent: true, opacity: 0.72 - i * 0.18, side: T.DoubleSide, depthWrite: false });
+   const ring = _takeImpactMesh(ringMesh, rMat);
    ring.position.set(point.x, point.y + 0.012, point.z);
    ring.rotation.x = -PI / 2;
    ring.scale.setScalar(0.06 + i * 0.08);
    world.add(ring);
-   effects.push({ mesh: ring, t: 0.62 + i * 0.16, ring: true, fade: true });
+   effects.push({ mesh: ring, t: 0.62 + i * 0.16, ring: true, fade: true, pooledImpact: true });
   }
   if (!fragment && dCam < 24) sound(rand() > 0.5 ? 'splash1' : 'splash2', 0.32 / max(1, dCam * 0.25), point, ran(0.95, 1.25));
 
@@ -942,15 +1004,15 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   const nChunks = fragment ? 4 : (low ? 6 : 11);
   for (let i = 0; i < nChunks; i++) {
    const dir = _coneDir(normal, 0.95);
-   const mat = new T.MeshLambertMaterial({ color: i % 2 ? 0x453a30 : 0x2c2825 });
-   const m = new T.Mesh(stone, mat);
+   const mat = _takeImpactLambert(i % 2 ? 0x453a30 : 0x2c2825);
+   const m = _takeImpactMesh(stone, mat);
    m.position.copy(point).addScaledVector(normal, 0.02);
    m.scale.setScalar(ran(0.016, 0.042));
    world.add(m);
    _impactVfx.push({ mesh: m, v: dir.multiplyScalar(ran(2.0, 5.4)), t: ran(0.35, 0.68), life: 0.68, grav: 10.5, spin: V(ran(-10, 10), ran(-10, 10), ran(-10, 10)), u });
   }
   for (let i = 0; i < (low ? 2 : 3); i++) {
-   const sm = new T.Sprite(new T.SpriteMaterial({ map: dustTex, color: 0x5c5349, transparent: true, opacity: 0.64, depthWrite: false }));
+   const sm = _takeImpactSprite(dustTex, 0x5c5349, 0.64);
    sm.position.copy(point).addScaledVector(normal, 0.05);
    sm.scale.setScalar(ran(0.26, 0.44));
    world.add(sm);
@@ -967,8 +1029,8 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   for (let i = 0; i < nChips; i++) {
    const dir = _coneDir(normal, 1.15);
    const col = isBrick ? (i % 2 ? 0x9c513e : 0x6b3a2e) : (i % 2 ? 0x9a9c98 : 0x5d6062);
-   const mat = new T.MeshLambertMaterial({ color: col });
-   const m = new T.Mesh(stone, mat);
+   const mat = _takeImpactLambert(col);
+   const m = _takeImpactMesh(stone, mat);
    m.position.copy(point).addScaledVector(normal, 0.025);
    m.scale.set(ran(0.016, 0.044), ran(0.012, 0.032), ran(0.016, 0.044));
    world.add(m);
@@ -977,7 +1039,7 @@ function spawnMaterialImpact(point, normal, matKind, u = 0, fragment = false, no
   // Billowing gray or brick-tinted dust puffs
   const nDust = low ? 2 : 4;
   for (let i = 0; i < nDust; i++) {
-   const sm = new T.Sprite(new T.SpriteMaterial({ map: dustTex, color: isBrick ? 0x945c4c : 0x7a8084, transparent: true, opacity: 0.46, depthWrite: false }));
+   const sm = _takeImpactSprite(dustTex, isBrick ? 0x945c4c : 0x7a8084, 0.46);
    sm.position.copy(point).addScaledVector(normal, 0.05 + i * 0.03);
    sm.scale.setScalar(ran(0.28, 0.52));
    world.add(sm);
@@ -991,8 +1053,7 @@ function tickImpactVFX() {
   const o = _impactVfx[i], m = o.mesh;
   o.t -= dt;
   if (o.t <= 0) {
-   detachObj(m);
-   if (m.material) m.material.dispose();
+   _recycleImpactMesh(m);
    _impactVfx.splice(i, 1);
    continue;
   }
@@ -1065,8 +1126,7 @@ function clearPersistentImpacts() {
  }
  for (let i = _impactVfx.length - 1; i >= 0; i--) {
   const m = _impactVfx[i].mesh;
-  detachObj(m);
-  if (m.material) m.material.dispose();
+  _recycleImpactMesh(m);
  }
  _impactVfx.length = 0;
  if (_bloodyBootPools[0]) { _bloodyBootPools[0].count = 0; _bloodyBootPools[0].mesh.count = 0; }

@@ -271,7 +271,7 @@ function draw(){
   if(viewSun)viewSun.intensity=mix((pr?pr.keyInt:2.35)+lightning*3.2,.18,depthBlend);
   if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=mix(pr?pr.rimInt:0.72,.12,depthBlend);
  }
- if(tunnelLight){tunnelLight.visible=depthBlend>0.04;tunnelLight.intensity=1.45*depthBlend;}
+ if(tunnelLight){tunnelLight.visible=true;tunnelLight.intensity=depthBlend>0.04?1.45*depthBlend:0;}
  if(rain)rain.visible=!isMK&&depthBlend<0.32;
  if(clouds)clouds.visible=depthBlend<0.65;
  flameTick();renderPuddles();
@@ -355,7 +355,7 @@ function ui(){
  $('hud').classList.toggle('afraid',p.flee>0);
 
  const text=(k,v)=>{if($(k).textContent!==String(v))$(k).textContent=v};
- text('danger',(typeof mkArtillery!=='undefined'&&mkArtillery.warn>0&&!p.under)?'АРТОБСТРЕЛ!':'');text('note','');text('sub','');
+ text('danger','');text('note','');text('sub','');
  if($('missionObj')&&!(typeof isMountainKing==='function'&&isMountainKing()))$('missionObj').hidden=true;
  $('aim').classList.toggle('on',p.aim);
  $('hud').classList.toggle('quiet',!!p.out||(!p.striding&&p.time>awakeHud&&!p.aim));

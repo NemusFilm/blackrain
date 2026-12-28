@@ -590,6 +590,143 @@ function prewarmWoundResources(){
  if(typeof initSkelRes==='function'){const sr=initSkelRes();if(sr?.boneMat)warm.push(new T.Mesh(quad,sr.boneMat));if(sr?.marrowMat)warm.push(new T.Mesh(quad,sr.marrowMat));if(sr?.stumpMat)warm.push(new T.Mesh(sr.stumpGeo,sr.stumpMat));}
  return warm;
 }
+
+let _conformWoundMat=null;
+function _getConformWoundMat(){
+ if(!_conformWoundMat)_conformWoundMat=new T.MeshBasicMaterial({
+  map:_getHeadWoundTex(),transparent:true,opacity:0.98,
+  depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8
+ });
+ return _conformWoundMat;
+}
+function _woundCenterOnMesh(mesh,h,face){
+ const pos=mesh.geometry.attributes.position;
+ const cands=[];
+ if(!face)cands.push([h.x,h.y,h.z]);
+ else {
+  if(h.face)cands.push(h.face);
+  cands.push([h.x,h.y,h.z]);
+  if(h.uv)cands.push([(.511-h.uv[0])/2.5,(h.uv[1]-.554)/2.58,-.092]);
+ }
+ let best=null,bestD=Infinity;
+ for(const c of cands){
+  if(!c||c.length<3)continue;
+  let d=Infinity;
+  const step=Math.max(1,Math.floor(pos.count/2500));
+  for(let i=0;i<pos.count;i+=step){
+   const dx=pos.getX(i)-c[0],dy=pos.getY(i)-c[1],dz=pos.getZ(i)-c[2];
+   const dd=dx*dx+dy*dy+dz*dz;
+   if(dd<d)d=dd;
+  }
+  if(d<bestD){bestD=d;best=c;}
+ }
+ return best||[h.x||0,h.y||0,h.z||0];
+}
+function _woundTriCache(geo){
+ if(geo.userData._woundTris)return geo.userData._woundTris;
+ const pos=geo.attributes.position,nrm=geo.attributes.normal,idx=geo.index;
+ const triCount=idx?idx.count/3:pos.count/3;
+ const tris=new Array(triCount);
+ for(let t=0;t<triCount;t++){
+  const ia=idx?idx.getX(t*3):t*3;
+  const ib=idx?idx.getX(t*3+1):t*3+1;
+  const ic=idx?idx.getX(t*3+2):t*3+2;
+  const ax=pos.getX(ia),ay=pos.getY(ia),az=pos.getZ(ia);
+  const bx=pos.getX(ib),by=pos.getY(ib),bz=pos.getZ(ib);
+  const cx=pos.getX(ic),cy=pos.getY(ic),cz=pos.getZ(ic);
+  const abx=bx-ax,aby=by-ay,abz=bz-az,acx=cx-ax,acy=cy-ay,acz=cz-az;
+  let nx=aby*acz-abz*acy, ny=abz*acx-abx*acz, nz=abx*acy-aby*acx;
+  const nl=Math.hypot(nx,ny,nz);
+  if(nl<1e-6){tris[t]=null;continue;}
+  nx/=nl;ny/=nl;nz/=nl;
+  tris[t]={ia,ib,ic,cx:(ax+bx+cx)/3,cy:(ay+by+cy)/3,cz:(az+bz+cz)/3,nx,ny,nz};
+ }
+ geo.userData._woundTris=tris;
+ return tris;
+}
+function _buildConformWoundPatch(srcMesh,wounds,face){
+ if(!srcMesh||!srcMesh.geometry||!wounds||!wounds.length)return null;
+ const geo=srcMesh.geometry;
+ const pos=geo.attributes.position,nrm=geo.attributes.normal;
+ const si=geo.attributes.skinIndex,sw=geo.attributes.skinWeight;
+ const idx=geo.index;
+ const triCount=idx?idx.count/3:pos.count/3;
+ const outP=[],outN=[],outUV=[],outSI=[],outSW=[];
+ const prepared=wounds.map(h=>{
+  const c=_woundCenterOnMesh(srcMesh,h,face);
+  const rad=Math.max(face?0.018:0.022,Math.min(face?0.055:0.085,h.r|| (face?0.034:0.042)));
+  return {c,rad,reach:rad*1.28};
+ });
+ const triCache=_woundTriCache(geo);
+ for(let t=0;t<triCache.length;t++){
+  const tri=triCache[t];
+  if(!tri)continue;
+  const ia=tri.ia,ib=tri.ib,ic=tri.ic;
+  const cx=tri.cx,cy=tri.cy,cz=tri.cz;
+  const fn={x:tri.nx,y:tri.ny,z:tri.nz};
+  let chosen=null,chosenD=Infinity;
+  for(const w of prepared){
+   const dx=cx-w.c[0],dy=cy-w.c[1],dz=cz-w.c[2];
+   const d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+   if(d>w.reach||d>=chosenD)continue;
+   // keep the patch on the struck side: reject triangles facing away from the wound centre
+   const ox=cx-w.c[0],oy=cy-w.c[1],oz=cz-w.c[2];
+   if(fn.x*ox+fn.y*oy+fn.z*oz< -0.002 && d>w.rad*0.35)continue;
+   chosen=w;chosenD=d;
+  }
+  if(!chosen)continue;
+  const c=chosen.c,rad=chosen.rad;
+  let nx=0,ny=0,nz=0;
+  if(nrm){nx=nrm.getX(ia)+nrm.getX(ib)+nrm.getX(ic);ny=nrm.getY(ia)+nrm.getY(ib)+nrm.getY(ic);nz=nrm.getZ(ia)+nrm.getZ(ib)+nrm.getZ(ic);}
+  else {nx=fn.x;ny=fn.y;nz=fn.z;}
+  const nl=Math.hypot(nx,ny,nz)||1;nx/=nl;ny/=nl;nz/=nl;
+  let tx=0,ty=1,tz=0;
+  if(Math.abs(ny)>0.92){tx=1;ty=0;tz=0;}
+  let bx=ny*tz-nz*ty, by=nz*tx-nx*tz, bz=nx*ty-ny*tx;
+  let bl=Math.hypot(bx,by,bz)||1;bx/=bl;by/=bl;bz/=bl;
+  let ux=by*nz-bz*ny, uy=bz*nx-bx*nz, uz=bx*ny-by*nx;
+  const ul=Math.hypot(ux,uy,uz)||1;ux/=ul;uy/=ul;uz/=ul;
+  const ids=[ia,ib,ic];
+  for(const vi of ids){
+   const px=pos.getX(vi),py=pos.getY(vi),pz=pos.getZ(vi);
+   const nnx=nrm?nrm.getX(vi):fn.x, nny=nrm?nrm.getY(vi):fn.y, nnz=nrm?nrm.getZ(vi):fn.z;
+   const lift=0.0016;
+   outP.push(px+nnx*lift, py+nny*lift, pz+nnz*lift);
+   outN.push(nnx,nny,nnz);
+   const dx=px-c[0],dy=py-c[1],dz=pz-c[2];
+   const span=rad*2.05;
+   outUV.push(0.5+(dx*bx+dy*by+dz*bz)/span, 0.5+(dx*ux+dy*uy+dz*uz)/span);
+   if(si&&sw){
+    outSI.push(si.getX(vi),si.getY(vi),si.getZ(vi),si.getW(vi));
+    outSW.push(sw.getX(vi),sw.getY(vi),sw.getZ(vi),sw.getW(vi));
+   }
+  }
+ }
+ if(outP.length<9)return null;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(outP,3));
+ g.setAttribute('normal',new T.Float32BufferAttribute(outN,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(outUV,2));
+ let mesh;
+ if(srcMesh.isSkinnedMesh&&si&&sw&&srcMesh.skeleton){
+  g.setAttribute('skinIndex',new T.Uint16BufferAttribute(outSI,4));
+  g.setAttribute('skinWeight',new T.Float32BufferAttribute(outSW,4));
+  mesh=new T.SkinnedMesh(g,_getConformWoundMat());
+  mesh.bind(srcMesh.skeleton,srcMesh.bindMatrix);
+ }else mesh=new T.Mesh(g,_getConformWoundMat());
+ mesh.position.copy(srcMesh.position);
+ mesh.quaternion.copy(srcMesh.quaternion);
+ mesh.scale.copy(srcMesh.scale);
+ mesh.frustumCulled=false;
+ mesh.renderOrder=6;
+ mesh.castShadow=false;
+ mesh.receiveShadow=false;
+ mesh.userData.conformWound=true;
+ mesh.userData.borrowedMat=true;
+ (srcMesh.parent||srcMesh).add(mesh);
+ return mesh;
+}
+
 function _attachWoundDecal(parent,posArr,normArr,radius,withStreak,f,isBody=false){
  const pos=V(posArr[0],posArr[1],posArr[2]);
  if(isBody){
@@ -692,30 +829,16 @@ function updateDamage(a,f){
    // Crisp 3D head & face wounds + blood streaks (up to 16) on Ethan, clones, AND Fuse soldiers
    const headMarks=marks.filter(h=>!h.edge&&(h.headHit||h.uv||h.face||h.bone===4)).slice(0,6);
    if(f.head.visible&&headMarks.length){
-    const hParent=f.isFuse?f.r[4]:f.head;
-    for(const h of headMarks){
-     let fp=h.face;
-     if(!fp){
-      if(f.hero&&!f.isClone&&h.ids&&h.weights&&h.uv&&f.faceBase){
-       const srcP=f.faceBase.attributes.position,q=V();
-       for(let k=0;k<3;k++)q.addScaledVector(V().fromBufferAttribute(srcP,h.ids[k]),h.weights[k]);
-       fp=[q.x,q.y,q.z];
-      }else{
-       const ref=rest[4]||V(0,1.50,0);
-       fp=[h.x-ref.x,h.y-ref.y,h.z-ref.z];
-      }
-     }
-     _attachWoundDecal(hParent,fp,h.faceN,h.r||0.034,true,f,false);
+    const headMesh=(f.isIshimura&&f.ishimuraMeshes&&f.ishimuraMeshes.head)||(f.head.userData.face&&f.head.userData.face.mesh)||null;
+    if(headMesh){
+     const patch=_buildConformWoundPatch(headMesh,headMarks,true);
+     if(patch)f.interior.push(patch);
     }
    }
    // v0.18: Crisp 3D body wounds + blood streaks on Fuse soldiers, Ethan clones, AND Ethan lower/body hits!
    if(f.isFuse||f.isClone||f.hero){
-    for(const h of bodyMarks.slice(0,10)){
-     const bIdx=clamp(h.bone||0,0,16);
-     const bParent=f.r[bIdx]||f.r[0];
-     const lp=h.boneLocal||[h.x-(rest[bIdx]?.x||0),h.y-(rest[bIdx]?.y||0),h.z-(rest[bIdx]?.z||0)];
-     _attachWoundDecal(bParent,lp,h.boneLocalN||null,h.r||0.042,true,f,true);
-    }
+    const bodyPatch=_buildConformWoundPatch(f.skin,bodyMarks.slice(0,10),false);
+    if(bodyPatch)f.interior.push(bodyPatch);
     // v0.18: Full evisceration / disembowelment ("потрошение") on Fuse soldiers too!
     if(f.isFuse&&evCount>0){
      const eviscDone=new Set();

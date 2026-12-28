@@ -320,9 +320,14 @@ function activeRifle(){
  return player.gun
 }
 function throwCase(){
- const gun=activeRifle(),u=p.under||0;
+ try{
+ const gun=typeof activeRifle==='function'?activeRifle():null,u=(typeof p!=='undefined'&&p&&p.under)||0;
+ if(!gun)return;
+ if(!gun.userData)gun.userData={};
+ if(!gun.userData.mechanism&&typeof buildReceiver==='function')buildReceiver(gun,!!(typeof hand!=='undefined'&&hand.visible&&hand.userData&&hand.userData.gun===gun));
+ const rail=gun.userData&&gun.userData.mechanism&&gun.userData.mechanism.rail;
+ if(!rail||typeof rail.getWorldQuaternion!=='function')return;
  const model=placeAmmo(u?cellar:city,'case',hand.visible?2.16:1.75);
- const rail=gun.userData.mechanism.rail;
  rail.getWorldQuaternion(model.quaternion);
  if(rail?.localToWorld)rail.localToWorld(model.position.set(0,.009,.006));
  // Start clear of the receiver. Movement and the orientation of the weapon carry over.
@@ -332,6 +337,7 @@ function throwCase(){
  const spin=V(23,ran(-14,14),ran(-17,17));
  looseCases.push({model,u,velocity,spin,age:0,bounces:0,resting:false});
  if(looseCases.length>12)detachObj(looseCases.shift().model)
+ }catch(e){}
 }
 function flyCase(c,h){
  let {model,velocity:v,spin,u}=c;

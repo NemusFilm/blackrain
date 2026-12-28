@@ -491,6 +491,97 @@ function suitCondition(a,f){
   const h=_bodyHoles[j];U.drain.value[j]=clamp((now-(h?.time??-10))*.44);if(h)U.damageP.value[j].set(h.x,h.y,h.z,h.r);else U.damageP.value[j].set(0,-2,0,.001)
  }
 }
+
+function applyStanceAndGaitFixes(a,f){
+ if(!f||!f.r||!a||a.hp<=0||a.dead||a.captive||f.rag)return;
+ if(a._rpManual)return;
+ const r=f.r;
+ const flat=f.fold||0, low=f.bend||0, walk=f.walk||0;
+ const moving=walk>0.08||!!a.striding;
+ // Half-sideways tactical walk: pelvis and torso yaw ~24 deg, head counter-rotates to look forward.
+ if(flat<0.35 && moving && (a.stance===0 || a.stance===1)){
+  const side=0.42*clamp(walk,0.15,1);
+  r[0].rotateY(side);
+  r[1].rotateY(-side*0.28);
+  r[2].rotateY(-side*0.34);
+  r[4].rotateY(-side*0.42);
+ }
+ // One-knee tactical crouch.
+ if(low>0.45 && flat<0.35 && a.stance===1){
+  const k=clamp((low-0.45)/0.55,0,1);
+  const pel=r[0].position;
+  pel.y=mix(pel.y,0.50,k);
+  pel.z=mix(pel.z,-0.02,k);
+  pel.x=mix(pel.x,-0.015,k);
+  r[0].rotateY(0.18*k);
+  r[0].rotateX(0.10*k);
+  r[1].rotateX(0.08*k);
+  r[2].rotateX(0.06*k);
+  r[4].rotateX(-0.06*k);
+  // Left leg planted forward, foot flat, knee ~90 deg.
+  follow(r,5,0);
+  r[6].position.set(-0.13,0.40,-0.22);
+  r[7].position.set(-0.14,0.075,-0.30);
+  aimLimb(r,5,6); aimLimb(r,6,7);
+  r[7].quaternion.copy(rotation(0.02,0.04,0));
+  // Right leg kneeling: knee close to ground, shin back, toes/ball planted.
+  follow(r,11,0);
+  r[12].position.set(0.13,0.115,0.16);
+  r[13].position.set(0.15,0.085,0.46);
+  aimLimb(r,11,12); aimLimb(r,12,13);
+  r[13].quaternion.copy(rotation(-1.15,0.05,0));
+  if(moving){
+   const ph=a.step||0;
+   const swing=sin(ph)*0.10*walk;
+   r[7].position.z+=swing;
+   r[13].position.z-=swing*0.6;
+   aimLimb(r,6,7); aimLimb(r,12,13);
+  }
+ }
+ // Prone: legs extended back, not frog-splayed. Crawl uses cross-body pull/push.
+ if(flat>0.35 && a.stance===2){
+  const k=clamp((flat-0.35)/0.65,0,1);
+  const phase=(f._crawlDist||0)*(TAU/0.62);
+  const crawl=moving?clamp(walk,0,1):0;
+  r[0].position.y=mix(r[0].position.y,0.20,k);
+  r[0].rotateZ(sin(phase)*0.10*crawl*k);
+  r[0].rotateY(sin(phase)*0.12*crawl*k);
+  r[1].rotateY(-sin(phase)*0.10*crawl*k);
+  r[2].rotateY(-sin(phase)*0.16*crawl*k);
+  r[4].rotateX(-0.18*k);
+  for(let side=0;side<2;side++){
+   const s=side?1:-1, i=side?11:5;
+   follow(r,i,0);
+   const legPh=phase+(side?PI:0);
+   const push=sin(legPh);
+   const recover=max(0,cos(legPh));
+   // idle: straight back. crawl: knee draws forward-outward only within anatomical range, then pushes back.
+   const kneeX=s*(0.11+crawl*0.045*recover);
+   const kneeY=0.115+crawl*0.025*recover;
+   const kneeZ=0.40-crawl*0.16*max(0,push);
+   const footX=s*(0.12+crawl*0.02*recover);
+   const footY=0.075;
+   const footZ=0.78-crawl*0.22*push;
+   r[i+1].position.lerp(V(kneeX,kneeY,kneeZ),k);
+   r[i+2].position.lerp(V(footX,footY,footZ),k);
+   aimLimb(r,i,i+1); aimLimb(r,i+1,i+2);
+   r[i+2].quaternion.copy(rotation(-0.15-crawl*0.25*max(0,-push), s*0.08, 0));
+  }
+  for(let side=0;side<2;side++){
+   const s=side?1:-1, h=side?14:8;
+   follow(r,h,2);
+   const armPh=phase+(side?0:PI);
+   const reach=sin(armPh);
+   const lift=max(0,cos(armPh));
+   const hand=V(s*(0.20+0.03*crawl), 0.10+crawl*0.05*lift, -0.42-crawl*0.16*reach);
+   const elbow=V(s*(0.24+crawl*0.03), 0.12+crawl*0.03*lift, -0.16-crawl*0.08*reach);
+   r[h+1].position.lerp(elbow,k);
+   r[h+2].position.lerp(hand,k*(crawl>0.05?1:0.85));
+   aimLimb(r,h,h+1); aimLimb(r,h+1,h+2);
+  }
+ }
+}
+
 function animate(a,f){
  const {root,hero,r,gun,head}=f;applyLoss(f,a.loss);
  let stand=hero?a.stance:(a.stance!=null?a.stance:(a.hold>now&&a.alert>0?1:0)),dead=a.hp<=0,phase=a.step;
@@ -822,8 +913,8 @@ function animate(a,f){
     const horiz=sqrt(max(0.0025,A*A-dy*dy));
     let dx=knee.x-hip.x,dz=knee.z-hip.z,dl=hypot(dx,dz);
     if(dl<1e-4){dx=side;dz=.2;dl=hypot(dx,dz);}
-    // bias outward so the knee never folds under the pelvis
-    if(dx*side<0.02)dx=side*max(0.02,abs(dx));
+    // keep the knee behind the hip instead of flaring it out like a frog
+    if(dz<0.04)dz=0.04;
     dl=hypot(dx,dz);
     knee.x=hip.x+dx/dl*horiz;knee.z=hip.z+dz/dl*horiz;
     const B=boneScale(li+1,li+2);
@@ -842,6 +933,7 @@ function animate(a,f){
   f.blade.visible=!!a.knife&&!dead&&goneArms(a)!==3;f.blade.rotation.y=.42+sin(push*TAU)*.67*strike
  }
  if(!dead&&!a.captive&&(a===p||a.kind)&&!pair)wallReach(a,f);
+ if(hero)applyStanceAndGaitFixes(a,f);
  if(hero)driveSkeleton(f,a,action,guard,load,strike,breathe,mood);
  if(hero&&typeof gripHands==='function'&&(!f.isClone||(typeof p!=='undefined'&&p&&dist(a,p)<15)))gripHands(a,f,guard,load);
  // v0.14: death pose is applied last so later pose code cannot stand Ethan back up

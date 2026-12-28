@@ -350,6 +350,64 @@ function makeIshimuraMaterial(primName, texSet, sharedVars) {
   return mat;
 }
 
+
+function reweightIshimuraExtras(meshes, bones) {
+  const index = Object.fromEntries(bones.map((b, i) => [b.name, i]));
+  const clavL = index['Clavicle.L'], clavR = index['Clavicle.R'];
+  const spineMid = index['SpineMid'], neckMid = index['NeckMid'];
+  const toeL = index['Toe.L'], toeR = index['Toe.R'];
+  const id = Object.fromEntries(bones.map((b, i) => [b.name, i]));
+  const body = meshes.body;
+  if (!body) return;
+  const g = body.geometry;
+  const pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  if (!si || !sw) return;
+  const chest = id['Chest'], spine = id['Spine'], hips = id['Hips'], neck = id['Neck'];
+  const ual = id['UpperArm.L'], uar = id['UpperArm.R'];
+  const fl = id['Foot.L'], fr = id['Foot.R'];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    let dom = si.getX(i), domW = sw.getX(i);
+    for (let k = 1; k < 4; k++) {
+      const w = sw.getComponent(i, k);
+      if (w > domW) { domW = w; dom = si.getComponent(i, k); }
+    }
+    const replaceWeakest = (bone, amount) => {
+      if (bone == null || amount <= 0.02) return;
+      let weak = 0, ww = sw.getX(i);
+      for (let k = 1; k < 4; k++) {
+        const w = sw.getComponent(i, k);
+        if (w < ww) { ww = w; weak = k; }
+      }
+      const take = Math.min(amount, domW * 0.55);
+      // reduce dominant
+      for (let k = 0; k < 4; k++) {
+        if (si.getComponent(i, k) === dom) {
+          sw.setComponent(i, k, Math.max(0, sw.getComponent(i, k) - take));
+          break;
+        }
+      }
+      si.setComponent(i, weak, bone);
+      sw.setComponent(i, weak, take + ww * 0.15);
+    };
+    if ((dom === ual || dom === chest) && y > 1.24 && y < 1.46 && x < -0.06 && x > -0.22) {
+      replaceWeakest(clavL, 0.45 * clamp((y - 1.24) / 0.12, 0, 1));
+    } else if ((dom === uar || dom === chest) && y > 1.24 && y < 1.46 && x > 0.06 && x < 0.22) {
+      replaceWeakest(clavR, 0.45 * clamp((y - 1.24) / 0.12, 0, 1));
+    } else if ((dom === spine || dom === hips) && y > 1.02 && y < 1.16 && Math.abs(x) < 0.12) {
+      replaceWeakest(spineMid, 0.42);
+    } else if ((dom === neck || dom === chest) && y > 1.34 && y < 1.50 && Math.abs(x) < 0.08) {
+      replaceWeakest(neckMid, 0.38);
+    } else if (dom === fl && z < -0.02 && y < 0.16) {
+      replaceWeakest(toeL, 0.62);
+    } else if (dom === fr && z < -0.02 && y < 0.16) {
+      replaceWeakest(toeR, 0.62);
+    }
+  }
+  si.needsUpdate = true; sw.needsUpdate = true;
+  body.normalizeSkinWeights();
+}
+
 function buildIshimuraHero(rootGrp, r, isClone) {
   const data = _ishimuraData;
   if (!data) return null;
@@ -366,6 +424,30 @@ function buildIshimuraHero(rootGrp, r, isClone) {
     const pIdx = sk.parents[i];
     (pIdx < 0 ? rootGrp : bones[pIdx]).add(bones[i]);
   }
+  // Extra anatomical bones (clavicles, mid-spine, mid-neck, toes) so Ishimura is driven
+  // with at least the same articulated chain Classic Ethan uses.
+  const extraBones = [];
+  const boneByName = Object.fromEntries(bones.map(b => [b.name, b]));
+  function addExtra(name, parentName, px, py, pz) {
+    const b = new T.Bone();
+    b.name = name;
+    b.position.set(px, py, pz);
+    const parent = boneByName[parentName] || rootGrp;
+    parent.add(b);
+    bones.push(b);
+    boneByName[name] = b;
+    extraBones.push(b);
+    return b;
+  }
+  const chestB = boneByName['Chest'], hipsB = boneByName['Hips'], neckB = boneByName['Neck'], headB = boneByName['Head'];
+  const uaL = boneByName['UpperArm.L'], uaR = boneByName['UpperArm.R'];
+  const ftL = boneByName['Foot.L'], ftR = boneByName['Foot.R'];
+  if (chestB && uaL) addExtra('Clavicle.L', 'Chest', (uaL.position.x) * 0.45, 0.08, 0.01);
+  if (chestB && uaR) addExtra('Clavicle.R', 'Chest', (uaR.position.x) * 0.45, 0.08, 0.01);
+  addExtra('SpineMid', 'Hips', 0, 0.08, -0.004);
+  addExtra('NeckMid', 'Neck', 0, 0.03, -0.01);
+  if (ftL) addExtra('Toe.L', 'Foot.L', 0, -0.02, -0.11);
+  if (ftR) addExtra('Toe.R', 'Foot.R', 0, -0.02, -0.11);
   rootGrp.updateMatrixWorld(true);
   const skeleton = new T.Skeleton(bones);
 
@@ -397,6 +479,7 @@ function buildIshimuraHero(rootGrp, r, isClone) {
     meshes[prim.name] = mesh;
     geos[prim.name] = g;
   }
+  reweightIshimuraExtras(meshes, bones);
 
   const morphIndex = {};
   for (const name of ['head', 'body', 'scalp']) {
@@ -417,6 +500,10 @@ function buildIshimuraHero(rootGrp, r, isClone) {
   };
   headAnchor.userData.face = { mesh: meshes.head, U: dummyU, isIshimura: true };
   if (typeof buildInternalSkull === 'function') buildInternalSkull(headAnchor);
+
+  const rootBone = bones.find(b => b.name === 'Root');
+  if (rootBone) rootBone.scale.setScalar(0.92);
+  rootGrp.userData.ishimuraScale = 0.92;
 
   const arm = {
     sk: skeleton,
@@ -548,6 +635,22 @@ function driveIshimuraRig(f, a, act, guard, load, hit, breathe, mood) {
     worldQuat[j].multiplyQuaternions(worldQuat[pIdx], b.quaternion);
     worldPos[j].copy(b.position).applyQuaternion(worldQuat[pIdx]).add(worldPos[pIdx]);
   }
+
+  // Drive added anatomical bones from neighbouring joints with delayed follow-through.
+  const byName = arm._boneByName || (arm._boneByName = Object.fromEntries(bones.map(b => [b.name, b])));
+  const gtw = f.gait;
+  const sway = (gtw && gtw.twist) || 0;
+  const clavL = byName['Clavicle.L'], clavR = byName['Clavicle.R'];
+  if (clavL) { clavL.rotation.z = -0.08 * sway; clavL.rotation.y = -0.06 * sway; }
+  if (clavR) { clavR.rotation.z = -0.08 * sway; clavR.rotation.y = 0.06 * sway; }
+  const spineMid = byName['SpineMid'];
+  if (spineMid) spineMid.rotation.y = 0.04 * sway;
+  const neckMid = byName['NeckMid'];
+  if (neckMid && r[4]) neckMid.rotation.y = r[4].rotation.y * 0.35;
+  const rollL = gtw && gtw.feet ? (gtw.feet[0].roll || 0) : 0;
+  const rollR = gtw && gtw.feet ? (gtw.feet[1].roll || 0) : 0;
+  if (byName['Toe.L']) byName['Toe.L'].rotation.x = rollL * 0.55;
+  if (byName['Toe.R']) byName['Toe.R'].rotation.x = rollR * 0.55;
 }
 root.driveIshimuraRig = driveIshimuraRig;
 
@@ -591,6 +694,10 @@ function emoteIshimura(a, f) {
     mesh.morphTargetInfluences[idx] = mix(mesh.morphTargetInfluences[idx] || 0, clamp(val, 0, 1), lerpK);
   };
 
+  const blinkCycle = (tNow % 4.6);
+  const blink = deadSlack ? 1 : (blinkCycle > 4.28 && blinkCycle < 4.46 ? Math.sin((blinkCycle - 4.28) / 0.18 * Math.PI) : 0);
+  const lid = Math.max(blink, deadSlack ? 0.92 : 0, ache ? 0.28 : 0, cry ? 0.22 : 0);
+  setM(headM, mapH, 'blink', lid);
   setM(headM, mapH, 'jaw_open', jaw);
   setM(headM, mapH, 'mouth_O', mouthO);
   setM(headM, mapH, 'grimace', grimace);

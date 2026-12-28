@@ -483,6 +483,7 @@ function nearestBody(owner,A,B,fragment=false){
 function ordnance(m,owner,A,B,u,speed,fragment=false){
  const dir=delta(B,A).normalize(),world=u?cellar:city;
  world.add(m);m.position.copy(A);m.quaternion.copy(poseDir(V(0,0,-1),dir));
+ if(fragment){m.visible=false;m.castShadow=false;}
  inFlight.push({owner,m,dir,u,start:A.clone(),aimPoint:B.clone(),t:0,travel:max(.001,A.distanceTo(B)/speed),fragment})
 }
 function flyRounds(){
@@ -534,13 +535,41 @@ function flyRounds(){
   if(fragment&&_fragPool.length<64)_fragPool.push(m);
   inFlight.splice(j,1)
  }
+ _syncFragInstances();
 }
 const _fragPool=[],_blastSpritePoolAdd=[],_blastSpritePoolNorm=[];
 let _blastLight=null,_fragSharedMat=null;
+let _fragInst=null;
+function _syncFragInstances(){
+ if(typeof T==='undefined')return;
+ if(!_fragInst){
+  if(!_fragSharedMat)_fragSharedMat=material(0x434343);
+  _fragInst=new T.InstancedMesh(stone,_fragSharedMat,96);
+  _fragInst.frustumCulled=false;
+  _fragInst.castShadow=false;
+  _fragInst.receiveShadow=false;
+  _fragInst.count=0;
+  city.add(_fragInst);
+ }
+ const dummy=_fragInst.userData.dummy || (_fragInst.userData.dummy=new T.Object3D());
+ let n=0;
+ for(let i=0;i<inFlight.length && n<96;i++){
+  const b=inFlight[i];
+  if(!b.fragment||!b.m)continue;
+  b.m.visible=false;
+  dummy.position.copy(b.m.position);
+  dummy.quaternion.copy(b.m.quaternion);
+  dummy.scale.copy(b.m.scale);
+  dummy.updateMatrix();
+  _fragInst.setMatrixAt(n++, dummy.matrix);
+ }
+ _fragInst.count=n;
+ _fragInst.instanceMatrix.needsUpdate=true;
+}
 function _fragMesh(){
  if(!_fragSharedMat)_fragSharedMat=material(0x434343);
  const o=_fragPool.pop()||new T.Mesh(stone,_fragSharedMat);
- o.visible=true;o.scale.set(.031,.018,.062);
+ o.visible=true;o.castShadow=false;o.receiveShadow=false;o.scale.set(.031,.018,.062);
  return o;
 }
 function _blastSprite(col,blend){
@@ -564,15 +593,21 @@ function fragments(pos){
  }
  const count=prefs.low?4:6;
  for(let k=0;k<count;k++){
-  const yaw=k*2.39996,h=ran(-.21,.77),dir=V(cos(yaw),h,sin(yaw)).normalize();
+  const yaw=k*2.39996,h=ran(.08,.92),dir=V(cos(yaw),h,sin(yaw)).normalize();
   const o=_fragMesh();
   ordnance(o,null,pos,pos.clone().addScaledVector(dir,ran(4,10)),0,ran(35,88),true)
  }
+ _syncFragInstances();
+ let livePuffs=0;
+ for(let i=0;i<effects.length;i++) if(effects[i].puff) livePuffs++;
  for(let k=0;k<5;k++){
+  if(livePuffs>=8) break;
   const isAdd=k<3;
   const m=_blastSprite(isAdd?0xffad56:0x312e28,isAdd?T.AdditiveBlending:T.NormalBlending);
   m.position.set(pos.x,pos.y+.1,pos.z);m.scale.setScalar(ran(.9,2.4));
-  effects.push({mesh:m,t:isAdd?.18:ran(.62,1.45),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true,pooled:true,isAdd})
+  m.castShadow=false;
+  effects.push({mesh:m,t:isAdd?.18:ran(.62,1.45),puff:true,v:V(ran(-2.6,2.6),ran(1.6,4.8),ran(-2.6,2.6)),fade:true,pooled:true,isAdd});
+  livePuffs++;
  }
 }
 let _bladeParts=null;
@@ -607,4 +642,40 @@ function prewarmBlast(){
  while(_blastSpritePoolAdd.length<8){const m=sprite(city,0,-999,0,.01,0xffad56);m.material.blending=T.AdditiveBlending;m.userData.isAdd=true;_blastSpritePoolAdd.push(m);}
  while(_blastSpritePoolNorm.length<10){const m=sprite(city,0,-999,0,.01,0x312e28);m.material.blending=T.NormalBlending;m.userData.isAdd=false;_blastSpritePoolNorm.push(m);}
  if(typeof prewarmFire==='function')prewarmFire();
+}
+
+
+function applyShrapnelContact(d){
+ if(!d||typeof p==='undefined'||!p)return false;
+ const actors=[p,...(typeof enemy!=='undefined'?enemy:[]),...(typeof clones!=='undefined'?clones:[])];
+ const here=V(d.x,d.y,d.z);
+ const origin=V(d.ox??d.x,d.oy??d.y,d.oz??d.z);
+ for(const a of actors){
+  if(!a||a.captive||a.hp<=0)continue;
+  const f=typeof liveRig==='function'?liveRig(a):(a===p?player:a.model);
+  if(!f||!f.r)continue;
+  let best=1e9, bone=2, pt=null;
+  for(const bi of [0,1,2,4,5,6,7,8,11,12,14]){
+   if(!f.r[bi])continue;
+   const w=f.r[bi].getWorldPosition(V());
+   const dd=w.distanceTo(here);
+   if(dd<best){best=dd;bone=bi;pt=w;}
+  }
+  const rad=bone===4?0.22:0.34;
+  if(best>rad||!pt)continue;
+  const los=typeof trace==='function'?trace(origin,pt,a.under||0):1;
+  if(los<0.985)continue;
+  const dir=delta(pt,origin); if(dir.lengthSq()<1e-6)dir.set(0,0,-1); dir.normalize();
+  a.impulseX=dir.x*1.6; a.impulseZ=dir.z*1.6;
+  const region=bone===4?0:bone===2?1:bone===0||bone===1?2:3;
+  const local=f.r[bone].worldToLocal(pt.clone());
+  const rb=rest[bone]||V();
+  const mark={x:rb.x+clamp(local.x,-.16,.16),y:rb.y+clamp(local.y,-.2,.2),z:rb.z+clamp(local.z,-.14,.14),bone,small:true,r:0.03};
+  if(bone===4){mark.headHit=true;mark.face=[mark.x,mark.y-1.50,mark.z];}
+  if(typeof wound==='function')wound(a,region,false,mark);
+  if(typeof hit==='function')hit(a,region,ran(7,16),true,false,mark,null);
+  if(typeof addBleed==='function')addBleed(a,region,0.35); else a.bleed=min(5,(a.bleed||0)+0.35);
+  return true;
+ }
+ return false;
 }

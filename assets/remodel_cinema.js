@@ -287,6 +287,7 @@
       for (let i = 0; i < N; i++) {
         if (this.debris.length >= this.maxDebris) this.debris.shift();
         this.debris.push({
+          ox: pos.x, oy: pos.y, oz: pos.z, hitDone: false,
           x: pos.x, y: pos.y, z: pos.z,
           vx: normal.x * 3.5 + (Math.random() - 0.5) * 4.5,
           vy: Math.max(1.2, normal.y * 4.2 + Math.random() * 3.4),
@@ -370,6 +371,9 @@
         d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
         if (d.y < d.groundY) { d.y = d.groundY; d.vy *= -0.32; d.vx *= 0.65; d.vz *= 0.65; }
         d.rx += d.vrx * dt; d.ry += d.vry * dt;
+        if (!d.hitDone && typeof applyShrapnelContact === 'function') {
+          if (applyShrapnelContact(d)) d.hitDone = true;
+        }
       }
       if (this.debrisMesh) {
         this.debrisMesh.count = this.debris.length;

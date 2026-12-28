@@ -65,9 +65,30 @@ function toGeometry(T, prim) {
     g.morphTargetsRelative = true;
     g.morphAttributes.position = prim.morphs.map(m => {
       const arr = new Float32Array(n * 3);
-      for (let k = 0; k < m.ids.length; k++) { const i = m.ids[k]; arr[i*3] = m.delta[k*3]; arr[i*3+1] = m.delta[k*3+1]; arr[i*3+2] = m.delta[k*3+2]; }
+      const amp = m.name === 'jaw_open' ? 7.5 : 6.2;
+      for (let k = 0; k < m.ids.length; k++) { const i = m.ids[k]; arr[i*3] = m.delta[k*3]*amp; arr[i*3+1] = m.delta[k*3+1]*amp; arr[i*3+2] = m.delta[k*3+2]*amp; }
       const a = new T.Float32BufferAttribute(arr, 3); a.name = m.name; return a;
     });
+    if (prim.name === 'head') {
+      const blink = new Float32Array(n * 3);
+      const pos = prim.position;
+      for (let i = 0; i < n; i++) {
+        const x = pos[i*3], y = pos[i*3+1], z = pos[i*3+2];
+        const eyeY = 1.568, eyeZ = -0.078;
+        const side = Math.min(Math.abs(x - 0.032), Math.abs(x + 0.032));
+        if (z > -0.02 || y < 1.535 || y > 1.605 || side > 0.028) continue;
+        const wy = Math.exp(-(((y - eyeY) / 0.016) ** 2));
+        const wz = Math.exp(-(((z - eyeZ) / 0.028) ** 2));
+        const wx = Math.exp(-((side / 0.018) ** 2));
+        const w = wy * wz * wx;
+        if (w < 0.08) continue;
+        // upper lid drops, lower lid rises slightly
+        blink[i*3+1] = (y >= eyeY ? -0.011 : 0.004) * w;
+        blink[i*3+2] = 0.002 * w;
+      }
+      const ba = new T.Float32BufferAttribute(blink, 3); ba.name = 'blink';
+      g.morphAttributes.position.push(ba);
+    }
   }
   g.computeBoundingSphere();
   return g;

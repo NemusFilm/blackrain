@@ -47,9 +47,25 @@ function glow(alpha){
  alpha.forEach(([i,a])=>g.addColorStop(i,'rgba(255,255,255,'+a+')'));c.fillStyle=g;c.fillRect(0,0,128,128)
  });
 }
+const _glowSpritePool=[];
 function sprite(parent,x,y,z,size,col,opacity=1){
- let m=new T.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending});
- let o=new T.Sprite(m);o.position.set(x,y,z);o.scale.setScalar(size);parent.add(o);return o;
+ let o=_glowSpritePool.pop();
+ if(!o){
+  let m=new T.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending});
+  o=new T.Sprite(m);
+ }else{
+  o.material.color.setHex(col);
+  o.material.opacity=opacity;
+  o.material.blending=T.AdditiveBlending;
+  o.visible=true;
+ }
+ o.position.set(x,y,z);o.scale.setScalar(size);parent.add(o);return o;
+}
+function recycleGlowSprite(o){
+ if(!o||!o.isSprite)return false;
+ detachObj(o);
+ if(_glowSpritePool.length<48)_glowSpritePool.push(o);
+ return true;
 }
 let quad=new T.PlaneGeometry(1,1);
 function decal(parent,x,y,z,w,h,col=0x000000,opacity=.85,map=shadowTex){
@@ -345,7 +361,7 @@ function setupWorld(){
    if(s===city)viewSun=l;
   }
  }
- tunnelLight=new T.HemisphereLight(0x8aa4b2,0x3c4347,1.35);tunnelLight.visible=false;city.add(tunnelLight);
+ tunnelLight=new T.HemisphereLight(0x8aa4b2,0x3c4347,1.35);tunnelLight.visible=true;tunnelLight.intensity=0;city.add(tunnelLight);
  makeSky();makeRoad();makeRain();
  if(typeof buildMissionWorld==='function')buildMissionWorld(currentMission);else{buildDistrict();buildTunnels();}
  player=person(true);city.add(player.root);hand=firstGun();stage.add(hand);resize();

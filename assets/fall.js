@@ -12,10 +12,24 @@ function startRag(a,f){
  if(f.rag)return;
  animate(a,f);f.root.updateMatrixWorld(true);
  let n=f.r.map(b=>b.getWorldPosition(V()));
- const impulse=V(a.impulseX??ran(-.72,.72),0,a.impulseZ??ran(.67,1.58));
+ let ix=a.impulseX, iz=a.impulseZ;
+ if(ix==null&&iz==null){ix=a.vx||0; iz=a.vz||0;}
+ if(Math.hypot(ix||0,iz||0)<0.08){
+  const yaw=a.facing??a.yaw??0;
+  // no stored hit: inherit facing only as a tiny drift, never a forced face-down pitch
+  ix=Math.sin(yaw)*0.12+ran(-.18,.18);
+  iz=-Math.cos(yaw)*0.12+ran(-.18,.18);
+ }
+ const impulse=V(ix||0,0,iz||0);
+ const hitHigh=(a.lastRegion===0||a.lastRegion===1||a.lastRegion===4);
+ const hitLeg=(a.lastRegion===3||a.lastRegion===4&&false);
  let prev=n.map((x,i)=>{
   // v0.20: Never impart upward velocity on death — collapse naturally downward under gravity with real weight
-  let v=V(ran(-.28,.28),ran(-.42,-.06),ran(-.34,.34)).addScaledVector(impulse,i<=4?(.62+.28*i):i===7||i===13?-.22:.32);
+  const upper=i<=4||i===8||i===9||i===10||i===14||i===15||i===16;
+  const legs=i===5||i===6||i===7||i===11||i===12||i===13;
+  let scale=upper?(hitHigh?1.05:0.72):legs?(a.lastRegion===3?0.35:0.55):0.6;
+  let v=V(ran(-.16,.16),ran(-.36,-.04),ran(-.16,.16)).addScaledVector(impulse,scale);
+  if(a.lastRegion===3&&legs)v.y-=0.15;
   v.y=min(0,v.y);
   return x.clone().addScaledVector(v,-fixedStep)
  });

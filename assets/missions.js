@@ -126,7 +126,7 @@ let mkArtillery = {
 };
 const _mkShellPool = [];
 const _mkRingPool = [];
-const MK_MAX_CRATERS = 28;
+const MK_MAX_CRATERS = 10;
 let _mkCraterTex = null;
 
 function mkCraterTexture() {
@@ -861,7 +861,7 @@ function spawnArtilleryShell(tx, tz, yOverride = null) {
   ring = new T.Mesh(rgeo, rmat);
   city.add(ring);
  }
- ring.visible = true;
+ ring.visible = false;
  ring.position.set(tx, ty + 0.08, tz);
  ring.scale.setScalar(1);
 
@@ -890,6 +890,7 @@ function addArtilleryCrater(tx, ty, tz) {
  let c = mkArtillery.craters[idx];
  if (!c) {
   c = decal(missionWorldGroup || city, tx, ty + 0.05, tz, 4.4, 4.4, 0xffffff, 0.88, mkCraterTexture());
+  c.castShadow = false; c.receiveShadow = false;
   mkArtillery.craters[idx] = c;
  } else {
   c.position.set(tx, ty + 0.05, tz);
@@ -936,15 +937,9 @@ function tickArtillery() {
   let tx, tz, ok = false;
   for (let tries = 0; tries < 10; tries++) {
    // 55% weighted in broad combat corridor around player (10..34m away), 45% across hillside slopes
-   if (rand() < 0.55 && p) {
-    const ang = rand() * TAU;
-    const rad = ran(10.5, 32);
-    tx = clamp(p.x + cos(ang) * rad, -48, 48);
-    tz = clamp(p.z + sin(ang) * rad, -52, 56);
-   } else {
-    tx = ran(-44, 44);
-    tz = ran(-24, 52);
-   }
+   tx = ran(-44, 44);
+   tz = ran(-28, 52);
+   if (p && hypot(tx - p.x, tz - p.z) < 9.0 && rand() < 0.7) continue;
    // Don't drop directly onto the concrete roof of the ДОТ interior
    if (abs(tx - MK_DOT_X) < 13 && abs(tz - MK_DOT_Z) < 11) continue;
    // Protect player from frame-0 spawn one-shot during first 6 seconds
@@ -968,10 +963,7 @@ function tickArtillery() {
     mix(s.tz - 3.5, s.tz, u)
    );
   }
-  if (s.ring) {
-   s.ring.scale.setScalar(0.7 + u * 2.2);
-   s.ring.material.opacity = 0.2 + 0.35 * sin(u * PI);
-  }
+  if (s.ring) s.ring.visible = false;
   const dp = dist(p, { x: s.tx, z: s.tz });
   if (dp < 12) nearestWarn = min(nearestWarn, dp);
   if (s.t <= 0) {
@@ -1008,22 +1000,12 @@ function tickCityArtillery() {
   mkArtillery.timer = ran(4.4, 7.2);
   let tx = 0, tz = 0, ty = 0, ok = false;
   for (let tries = 0; tries < 14; tries++) {
-   if (rand() < 0.60 && p) {
-    const ang = rand() * TAU;
-    const rad = ran(11.0, 30.0);
-    tx = clamp(p.x + cos(ang) * rad, -26, 26);
-    tz = clamp(p.z + sin(ang) * rad, -66, 62);
-   } else {
-    tx = ran(-24, 24);
-    tz = ran(-56, 48);
-   }
-   if (p && p.time < 7.0 && hypot(tx - p.x, tz - p.z) < 14.0) continue;
-   if (typeof insideRoom === 'function' && insideRoom(tx, tz)) {
-    if (tries < 11) continue;
-    ty = (typeof slabTop !== 'undefined' ? slabTop : 3.2) + 0.45;
-    ok = true;
-    break;
-   }
+   // Barrage across outdoor streets and courtyards, not a ring locked to the player or a doorway.
+   tx = ran(-24, 24);
+   tz = ran(-58, 52);
+   if (p && hypot(tx - p.x, tz - p.z) < 8.0 && rand() < 0.72) continue;
+   if (p && p.time < 7.0 && hypot(tx - p.x, tz - p.z) < 16.0) continue;
+   if (typeof insideRoom === 'function' && insideRoom(tx, tz)) continue;
    ty = levelAt(tx, tz, 0, 0);
    ok = true;
    break;
@@ -1043,10 +1025,7 @@ function tickCityArtillery() {
     mix(s.tz - 3.5, s.tz, u)
    );
   }
-  if (s.ring) {
-   s.ring.scale.setScalar(0.7 + u * 2.2);
-   s.ring.material.opacity = 0.2 + 0.35 * sin(u * PI);
-  }
+  if (s.ring) s.ring.visible = false;
   const dp = dist(p, { x: s.tx, z: s.tz });
   if (dp < 12 && !p.under) nearestWarn = min(nearestWarn, dp);
   if (s.t <= 0) {
