@@ -123,8 +123,9 @@ function breatheTick(){
 function startSim(save){
  hush();exhaleAt=vocalUntil=voiceTimer=0;voiceCue=-1;
  const _isMK=typeof isMountainKing==='function'&&isMountainKing();
- const _sx=_isMK?MK_SPAWN.x:-20.5, _sz=_isMK?MK_SPAWN.z:64.0, _sy=_isMK?terrainY(_sx,_sz):0;
- p={nextUid:1,mission:typeof currentMission!=='undefined'?currentMission:'city',brush:[0,0,0],loss:0,x:_sx,y:_sy,z:_sz,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:_isMK?0:.026,pitch:_isMK?.06:-.017,under:0,v:0,step:0,striding:0,hp:250,maxHp:250,cold:_isMK?4:8,stress:10,fear:0,panic:0,pain:0,belly:0,wet:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:_isMK?5:3,water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],mk:{totalCmd:4,killedCmd:0,rallyUnlocked:false,rallyReached:false},looted:{},lootCooldown:0,voice:0};
+ const _isLab=typeof isTestLab==='function'&&isTestLab();
+ const _sx=_isLab?0:(_isMK?MK_SPAWN.x:-20.5), _sz=_isLab?0:(_isMK?MK_SPAWN.z:64.0), _sy=_isMK?terrainY(_sx,_sz):0;
+ p={nextUid:1,mission:typeof currentMission!=='undefined'?currentMission:'city',brush:[0,0,0],loss:0,x:_sx,y:_sy,z:_sz,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:(_isLab||_isMK)?0:.026,pitch:_isLab?0:(_isMK?.06:-.017),under:0,v:0,step:0,striding:0,hp:250,maxHp:250,cold:_isLab?0:(_isMK?4:8),stress:_isLab?0:10,fear:0,panic:0,pain:0,belly:0,wet:_isLab?0:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:_isLab?10:(_isMK?5:3),water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:_isLab?0:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],mk:{totalCmd:4,killedCmd:0,rallyUnlocked:false,rallyReached:false},looted:{},lootCooldown:0,voice:0};
  if(save){
   Object.assign(p,save.p);p.maxHp=250;if(save.p&&(save.p.maxHp||100)<250&&p.hp>0)p.hp=Math.min(250,p.hp*250/(save.p.maxHp||100));p.press=0;p.striding=0;p.dodge=0;
   if(p.bleedMinor==null&&p.bleedSerious==null){p.bleedMinor=p.bleed||0;p.bleedSerious=0}if(p.urine==null)p.urine=0;if(p.diarrhea==null)p.diarrhea=0;
@@ -132,6 +133,8 @@ function startSim(save){
   if(goneLegs(p))p.stance=2;
   for(let a of save.enemies)spawn(a.kind,a.x,a.z,a.y,a);
   for(let v of save.stains||[])stain(...v)
+ }else if(_isLab){
+  // Test Lab starts clean with zero automatic enemies
  }else if(_isMK){
   if(typeof spawnMountainKingEnemies==='function')spawnMountainKingEnemies();
  }else{
@@ -422,7 +425,7 @@ function enemyArmorZone(a,region,mark){
 window.enemyArmorZone=enemyArmorZone;
 function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  let dmg=power*dmgScale[i],me=a===p,isCl=!!a.isClone;
- if(a.hp<=0||me&&(p.out>0||p.guard>0))return;
+ if(a.hp<=0||me&&(p.out>0||p.guard>0||window._labGodMode))return;
  // v0.18: Armor ricochet for Ethan & clone weapons (rifle, knife, fists) against military helmet/vest/knees
  if(!me&&!isCl&&bloody&&(!attacker||attacker===p||attacker.isClone)){
   const armorZ=enemyArmorZone(a,i,mark);
@@ -1041,7 +1044,8 @@ function tick(){
  hitMark-=dt;voiceTimer-=dt;chatterTimer-=dt;beat-=dt;stepTime-=dt;nextStorm-=dt;reminder-=dt;
  seen=0;warn='';
  const _isMKTick=typeof isMountainKing==='function'&&isMountainKing();
- if(!_isMKTick&&nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
+ const _isLabTick=typeof isTestLab==='function'&&isTestLab();
+ if(!_isMKTick&&!_isLabTick&&nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
  if(pair)advancePair();else if(!p.out)tickPlayer();scenarioTick();
  for(let i=enemy.length-1;i>=0;i--){
   let a=enemy[i];npc(a);dirtTick(a);if(!a.dead){advanceGait(a,a.model,dt)}
@@ -1052,15 +1056,16 @@ function tick(){
  if(typeof tickRpAnims==='function')tickRpAnims();
  if(typeof tickHeadFragments==='function')tickHeadFragments();
  tickDoors();
- dirtTick(p);advanceGait(p,player,dt);breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
- if(typeof isMountainKing==='function'&&isMountainKing()){if(typeof tickMountainKing==='function')tickMountainKing();}else if(typeof tickCityArtillery==='function'){tickCityArtillery();}
+ dirtTick(p);if(!window._labPaused)advanceGait(p,player,dt*(window._labTimeScale||1));breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();physicsTick();
+ if(_isLabTick){if(typeof tickTestLab==='function')tickTestLab();}
+ else if(_isMKTick){if(typeof tickMountainKing==='function')tickMountainKing();}else if(typeof tickCityArtillery==='function'){tickCityArtillery();}
  else{p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}}
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
  if(notice>0&&(notice-=dt)<=0)$('note').textContent='';
  if(caption>0&&(caption-=dt)<=0)$('sub').textContent='';
- if(wind)wind.gain.setTargetAtTime(_isMKTick?0:(p.out?.055:p.under?.067:insideRoom(p.x,p.z)?.18:.47),audio.currentTime,.28);
+ if(wind)wind.gain.setTargetAtTime((_isMKTick||_isLabTick)?0:(p.out?.055:p.under?.067:insideRoom(p.x,p.z)?.18:.47),audio.currentTime,.28);
  if(window._cinemaAudio){
-  window._cinemaAudio.setEnvironment((p.under||insideRoom(p.x,p.z))?'indoor_concrete':(_isMKTick?'mountain_valley':'outdoor_city'));
+  window._cinemaAudio.setEnvironment((_isLabTick||p.under||insideRoom(p.x,p.z))?'indoor_concrete':(_isMKTick?'mountain_valley':'outdoor_city'));
   window._cinemaAudio.setMuted(!!prefs.mute);
  }
 }

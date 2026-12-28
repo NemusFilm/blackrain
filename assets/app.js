@@ -247,14 +247,23 @@ function cameraTrace(from,to,floor=0,pad=0.16){
 const _bgCity=new T.Color(0x8298ab),_bgSewer=new T.Color(0x0b1820),_fogCity=new T.Color(0x859bad),_fogSewer=new T.Color(0x101e25),_bgMK=new T.Color(0x9ea9a8),_fogMK=new T.Color(0x9aa6a4);
 const _skyCity=new T.Color(0xcde6ff),_gndCity=new T.Color(0x706150),_skyMK=new T.Color(0xd6e0df),_gndMK=new T.Color(0x6e6454);
 function draw(){
- updateCoat();cameraTick();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
+ updateCoat();cameraTick();if(typeof isTestLab==='function'&&isTestLab()&&typeof applyTestLabCamera==='function')applyTestLabCamera();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
  scene=city;
  const isMK=typeof isMountainKing==='function'&&isMountainKing();
- const depthBlend=isMK?0:clamp((-camera.position.y+0.15)/1.85,0,1);
- const nearVent=!isMK&&!p.under&&(vents.some(v=>hypot(v.x-p.x,v.z-p.z)<7)||(typeof sewerBreaches!=='undefined'&&sewerBreaches.some(b=>hypot(b.x-p.x,b.z-p.z)<9)));
- cellar.visible=!isMK&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
- if(depthBlend<0.85)animateWeather();
- if(isMK){
+ const isLab=typeof isTestLab==='function'&&isTestLab();
+ const depthBlend=(isMK||isLab)?0:clamp((-camera.position.y+0.15)/1.85,0,1);
+ const nearVent=!isMK&&!isLab&&!p.under&&(vents.some(v=>hypot(v.x-p.x,v.z-p.z)<7)||(typeof sewerBreaches!=='undefined'&&sewerBreaches.some(b=>hypot(b.x-p.x,b.z-p.z)<9)));
+ cellar.visible=!isMK&&!isLab&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
+ if(depthBlend<0.85&&(!isLab||window._labRainOn))animateWeather();
+ if(isLab){
+  const pr=window._cinemaRig?window._cinemaRig.preset:null;
+  city.background.setHex(pr?pr.skyHex:0xf0f2f5);
+  city.fog.color.setHex(pr?pr.fogHex:0xf0f2f5);
+  city.fog.density=pr?pr.fogDensity:.0022;
+  if(streetLight){streetLight.color.setHex(pr?pr.hemiSky:0xffffff);streetLight.groundColor.setHex(pr?pr.hemiGround:0xc8d0da);streetLight.intensity=pr?pr.hemiInt:1.48;}
+  if(viewSun)viewSun.intensity=(pr?pr.keyInt:1.25)+lightning*1.8;
+  if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=pr?pr.rimInt:0.45;
+ }else if(isMK){
   const pr=window._cinemaRig?window._cinemaRig.preset:null;
   city.background.setHex(pr?pr.skyHex:0x9ab0bc);
   city.fog.color.setHex(pr?pr.fogHex:0x96a9b2);
@@ -272,8 +281,8 @@ function draw(){
   if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=mix(pr?pr.rimInt:0.72,.12,depthBlend);
  }
  if(tunnelLight){tunnelLight.visible=true;tunnelLight.intensity=depthBlend>0.04?1.45*depthBlend:0;}
- if(rain)rain.visible=!isMK&&depthBlend<0.32;
- if(clouds)clouds.visible=depthBlend<0.65;
+ if(rain)rain.visible=(isLab?!!window._labRainOn:(!isMK&&depthBlend<0.32));
+ if(clouds)clouds.visible=!isLab&&depthBlend<0.65;
  flameTick();renderPuddles();
  // v0.26: Fast camera-frustum & fog-distance culling for SkinnedMesh NPCs (skin.frustumCulled=false)
  // Eliminates 200-500 wasted draw calls for off-screen / behind-camera / fog-hidden soldiers!
@@ -514,7 +523,7 @@ function play(){
   switchMissionInGame(currentMission,false);return;
  }
  saveData=typeof readMissionSave==='function'?readMissionSave(currentMission):saveData;
- loading=true;$('load').textContent=currentMission==='mountain_king'?'ЗАГРУЗКА ВЫСОТЫ 142…':'ЗАГРУЗКА КВАРТАЛА…';
+ loading=true;$('load').textContent=currentMission==='test_lab'?'ЗАГРУЗКА ТЕСТ-ПОЛИГОНА…':(currentMission==='mountain_king'?'ЗАГРУЗКА ВЫСОТЫ 142…':'ЗАГРУЗКА КВАРТАЛА…');
  setTimeout(()=>{
   try{setupWorld();if(typeof prewarmCloneMaterials==='function')prewarmCloneMaterials();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);
    // Pre-warm shaders for imprints, puddle splashes/rings, and persistent impact pools so first step/shot has zero stall
@@ -608,6 +617,7 @@ document.oncontextmenu=e=>e.preventDefault();
 
 function mapDraw(){
  let map=$('chart');
+ if(typeof isTestLab==='function'&&isTestLab()&&typeof drawTestLabMap==='function'){drawTestLabMap(map);return;}
  if(typeof isMountainKing==='function'&&isMountainKing()&&typeof drawMountainKingMap==='function'){drawMountainKingMap(map);return;}
  let c=map.getContext('2d');
  // v0.25: Horizontal landscape projection for trimmed City + BOTH L-shaped Alley Bases (z +82 -> -82, x -40..+40)
@@ -794,7 +804,7 @@ function panel(tab){
 }
 function menu(){
  if(p&&started)saveGame();
- $('title').hidden=false;$('hud').hidden=$('panel').hidden=true;controlMode='menu';
+ $('title').hidden=false;$('hud').hidden=$('panel').hidden=true;controlMode='menu';if(typeof hideTestLabUi==='function')hideTestLabUi();
  $('load').textContent='';
  if(typeof renderTitleMissionSelector==='function')renderTitleMissionSelector();
  else if(started){$('play').firstChild.textContent='ПРОДОЛЖИТЬ'}

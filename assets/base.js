@@ -306,11 +306,14 @@ function resize(){
  renderer.setPixelRatio(min(devicePixelRatio||1,1.5,(prefs.low?850:1380)/w,(prefs.low?490:780)/h));
  renderer.setSize(w,h,false);
 }
-function applyCinemaMissionPreset(isMK){
+function applyCinemaMissionPreset(mode){
  if(typeof BlackRainCinema==='undefined'||!renderer||!city)return;
- const pr=isMK?BlackRainCinema.PRESETS.mountainKing:BlackRainCinema.PRESETS.cityStorm;
+ const isLab=mode==='test_lab';
+ const isMK=mode===true||mode==='mountain_king';
+ const pr=isLab?BlackRainCinema.PRESETS.testLab:(isMK?BlackRainCinema.PRESETS.mountainKing:BlackRainCinema.PRESETS.cityStorm);
  renderer.toneMappingExposure=pr.exposure;
- const env=isMK?window._envMapMK:window._envMapCity;
+ if(isLab&&!window._envMapLab)window._envMapLab=BlackRainCinema.buildStormPMREM(renderer,'test_lab');
+ const env=isLab?window._envMapLab:(isMK?window._envMapMK:window._envMapCity);
  if(env){
   if(stage)stage.environment=env;
   if(typeof BlackRainPBR!=='undefined')BlackRainPBR.applyEnvMap(env);

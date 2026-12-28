@@ -545,6 +545,7 @@
     traceHitExact,
     collidesExact,
     clearAll,
+    getShapes: (floor) => getStore(floor || 0).shapes,
     getStats,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -351,3 +351,25 @@ meter::-webkit-meter-even-less-good-value{background:#f77963}
 .errLoc{color:#9ab6c9;font-size:1.8rem;margin-left:auto}
 .errMsg{color:#f3f7fa;font-size:2rem;line-height:1.4;white-space:pre-wrap;word-break:break-word}
 .errStack{margin-top:.8rem;padding:.9rem 1.1rem;border-radius:6px;background:rgba(0,0,0,0.38);color:#a7becf;font-size:1.7rem;line-height:1.38;white-space:pre-wrap;word-break:break-word}
+
+/* v0.31 White Test Location ("ТЕСТ-ПОЛИГОН") Touch Control Panel */
+#testLabRoot{position:fixed;top:1.2rem;left:1.4rem;z-index:45;display:flex;flex-direction:column;gap:0.6rem;max-width:min(68vw,66rem);pointer-events:none}
+#testLabBar{display:flex;flex-wrap:wrap;align-items:center;gap:0.7rem;padding:0.7rem 1rem;border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.35);backdrop-filter:blur(8px);pointer-events:auto;box-shadow:0 6px 20px rgba(15,23,42,0.22)}
+#testLabRoomBadge{padding:0.45rem 1.1rem;border-radius:6px;border-left:4px solid #3b82f6;background:rgba(30,41,59,0.92);color:#f8fafc;font:700 1.9rem/1.1 os,Arial,sans-serif;letter-spacing:.06em;white-space:nowrap}
+#testLabTp{display:flex;gap:0.45rem}
+#testLabTp button,#testLabToggle{min-height:4.2rem;padding:0 1.1rem;border-radius:6px;border:1px solid rgba(148,163,184,0.32);background:rgba(30,41,59,0.86);color:#e2e8f0;font:700 1.75rem/1 os,Arial,sans-serif;cursor:pointer}
+#testLabTp button.active,#testLabToggle.active{background:#2563eb;border-color:#60a5fa;color:#ffffff}
+#testLabPanel{padding:0.9rem 1rem;border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.34);backdrop-filter:blur(8px);pointer-events:auto;max-height:36vh;overflow-y:auto;box-shadow:0 8px 24px rgba(15,23,42,0.24)}
+#testLabBody{display:flex;flex-direction:column;gap:0.65rem}
+.labRow{display:flex;flex-wrap:wrap;gap:0.55rem}
+.labRow button{min-height:4.3rem;padding:0.45rem 1.15rem;border-radius:6px;border:1px solid rgba(148,163,184,0.32);background:rgba(30,41,59,0.92);color:#f1f5f9;font:600 1.7rem/1.1 Arial,sans-serif;cursor:pointer;white-space:nowrap}
+.labRow button.on{background:#0284c7;border-color:#38bdf8;color:#ffffff}
+.labRow button.pri{background:#059669;border-color:#34d399;color:#ffffff}
+#testLabRpHud{display:flex;flex-direction:column;gap:0.55rem;pointer-events:none}
+.rpMis,.rpCard{padding:0.8rem 1.1rem;border-radius:8px;background:rgba(15,23,42,0.90);border:1px solid rgba(148,163,184,0.35);color:#f8fafc;font:500 1.7rem/1.3 Arial,sans-serif}
+.rpMis{border-left:4px solid #f59e0b}
+.rpMis.done{border-left-color:#10b981;background:rgba(6,78,59,0.92)}
+.rpMis b,.rpHead b{display:block;font-size:1.85rem;color:#ffffff;margin-bottom:0.2rem}
+.rpHead em{font-style:normal;color:#38bdf8;font-weight:700}
+.rpBars{display:flex;gap:1.4rem;margin:0.35rem 0;color:#cbd5e1;font-weight:600}
+.rpLine{color:#fde68a;font-style:italic}

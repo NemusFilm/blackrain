@@ -331,6 +331,11 @@ function npc(a){
  if(pair?.foe===a)return;
  // v0.15: corpses NEVER despawn
  if(a.hp<=0||a.dead){return}
+ if(a._labAiMode==='frozen'||a._labAiMode==='stand'||a._labAiMode==='peaceful'||a._labAiMode==='rp_captive'||a._labAiMode==='rp_rest'||a._labAiMode==='rp_escort'||a._labAiMode==='rp_flee'){
+  a.alert=0;a.see=false;a.wind=0;a.glint=0;
+  if(a._labAiMode!=='rp_escort'&&a._labAiMode!=='rp_flee')a.striding=0;
+  return;
+ }
  // v0.15: enemies NEVER heal or clot bleeding
  a._minHp=min(a._minHp??a.hp,a.hp);
  a.hp=a._minHp;

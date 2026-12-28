@@ -39,6 +39,22 @@
       rimPos: [20, 12, -24],
       wetness: 0.25,
     },
+    testLab: {
+      exposure: 1.06,
+      skyHex: 0xf0f2f5,
+      fogHex: 0xf0f2f5,
+      fogDensity: 0.0022,
+      hemiSky: 0xffffff,
+      hemiGround: 0xc8d0da,
+      hemiInt: 1.48,
+      keyHex: 0xfffdf8,
+      keyInt: 1.25,
+      keyPos: [-12, 26, 14],
+      rimHex: 0xdce6f2,
+      rimInt: 0.45,
+      rimPos: [14, 14, -16],
+      wetness: 0.0,
+    },
   };
 
   function setupCinematicRenderer(renderer, lowMode) {
@@ -58,7 +74,7 @@
     const pmrem = new T.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new T.Scene();
-    const p = isMountainKing ? PRESETS.mountainKing : PRESETS.cityStorm;
+    const p = isMountainKing === 'test_lab' ? PRESETS.testLab : (isMountainKing ? PRESETS.mountainKing : PRESETS.cityStorm);
     envScene.background = new T.Color(p.skyHex);
 
     // Upper overcast sky dome + bright cloud break + dark wet ground bounce

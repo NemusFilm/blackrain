@@ -226,6 +226,8 @@ function emote(a,f){
  if(f.isIshimura&&typeof emoteIshimura==='function'){emoteIshimura(a,f);return;}
  if(f.isClone||!f.head?.userData?.face?.mesh?.morphTargetInfluences)return;
  let {U,mesh}=f.head.userData.face,i=expression();
+ const _fo=a===p?window._labFaceOverride:null;
+ if(_fo==='calm')i=0;else if(_fo==='pain')i=3;else if(_fo==='angry')i=1;else if(_fo==='fear')i=5;else if(_fo==='tired')i=8;else if(_fo==='blink')i=7;
  U.bruises.value.fromArray(a.brush||[0,0,0]);
  const at=!prefs.less&&a.holes?.find(h=>h.uv);U.faceHit.value.set(...(at?.uv||[-1,-1]));
  const panic=i===5,cry=i===4,ache=i===3||i===6,shock=panic||i===2,resting=i===8;

@@ -663,7 +663,9 @@ function emoteIshimura(a, f) {
   const mapB = f.arm?.morphIndex?.body || {};
   const mapS = f.arm?.morphIndex?.scalp || {};
 
-  const i = typeof expression === 'function' ? expression() : 0;
+  let i = typeof expression === 'function' ? expression() : 0;
+  const _fo = (a === p && typeof window !== 'undefined') ? window._labFaceOverride : null;
+  if (_fo === 'calm') i = 0; else if (_fo === 'pain') i = 3; else if (_fo === 'angry') i = 1; else if (_fo === 'fear') i = 5; else if (_fo === 'tired') i = 8; else if (_fo === 'blink') i = 7;
   const panic = i === 5, cry = i === 4, ache = i === 3 || i === 6, shock = panic || i === 2, resting = i === 8;
   const tNow = typeof now !== 'undefined' ? now : 0;
   const sob = 0.5 + 0.5 * Math.sin(tNow * 7 + Math.sin(tNow * 3));

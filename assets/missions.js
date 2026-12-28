@@ -21,6 +21,16 @@ const MISSIONS = [
   weather: '+7 °C  /  ТУМАН · АРТОБСТРЕЛ',
   desc: 'Холмистая местность, высокая трава, постоянный артобстрел. Штурм ДОТа с пулемётными гнёздами, ликвидация командиров и выход к точке сбора.',
   startBtn: 'НАЧАТЬ ШТУРМ'
+ },
+ {
+  id: 'test_lab',
+  num: '03',
+  name: 'ТЕСТ-ПОЛИГОН',
+  sector: 'ЛАБОРАТОРИЯ 00',
+  sub: 'БЕЛЫЙ ПОЛИГОН · 6 КОМНАТ',
+  weather: '+20 °C  /  СТУДИЯ',
+  desc: 'Белая тестовая локация: все объекты, эффекты, спавн НПС, краш-тест урона, РП и плен, проверка анимаций.',
+  startBtn: 'ВОЙТИ НА ПОЛИГОН'
  }
 ];
 
@@ -30,6 +40,10 @@ let missionWorldGroup = null;
 
 function isMountainKing() {
  return currentMission === 'mountain_king';
+}
+
+function isTestLab() {
+ return currentMission === 'test_lab';
 }
 
 function getMissionDef(id = currentMission) {
@@ -1298,6 +1312,7 @@ function clearMissionWorldGroup() {
  mkMistGroup = null;
  mkMistWisps.length = 0;
  resetMountainKingRuntime();
+ if (typeof clearTestLab === 'function') clearTestLab();
 }
 
 function buildMissionWorld(missionId) {
@@ -1310,8 +1325,12 @@ function buildMissionWorld(missionId) {
  activeWorldId = missionId;
  window.worldRoot = missionWorldGroup;
 
- if (typeof applyCinemaMissionPreset === 'function') applyCinemaMissionPreset(missionId === 'mountain_king');
- if (missionId === 'mountain_king') {
+ if (typeof applyCinemaMissionPreset === 'function') applyCinemaMissionPreset(missionId === 'test_lab' ? 'test_lab' : (missionId === 'mountain_king'));
+ if (missionId === 'test_lab') {
+  if (road) road.visible = false;
+  if (cellar) cellar.visible = false;
+  if (typeof buildTestLab === 'function') buildTestLab(missionWorldGroup);
+ } else if (missionId === 'mountain_king') {
   if (road) road.visible = false;
   if (cellar) cellar.visible = false;
   buildMountainKing(missionWorldGroup);
@@ -1347,7 +1366,7 @@ function updateTitleHeaderForMission() {
  const wx = $('weather');
  if (wx) wx.innerHTML = '<i data-i="rain">' + icon('rain') + '</i> ' + m.weather;
  const tr = $('titleRain');
- if (tr) tr.style.opacity = currentMission === 'mountain_king' ? '0' : '';
+ if (tr) tr.style.opacity = (currentMission === 'mountain_king' || currentMission === 'test_lab') ? '0' : '';
  const playBtn = $('play');
  if (playBtn) {
   const hasSave = hasMissionSave(currentMission) || (started && activeWorldId === currentMission);
@@ -1409,7 +1428,9 @@ function _switchMissionInGame(targetId, forceFresh = false) {
  renderTitleMissionSelector();
  resume();
  if (!saveData) {
-  if (targetId === 'mountain_king') {
+  if (targetId === 'test_lab') {
+   say('Тест-полигон · 6 комнат: Объекты, Эффекты, Спавн НПС, Краш-тест, РП и плен, Анимации', 5);
+  } else if (targetId === 'mountain_king') {
    say('Штурм высоты 142 · Убейте всех командиров в ДОТе и выйдите к точке сбора', 6);
   } else {
    voice(0);
@@ -1421,6 +1442,7 @@ window.MISSIONS = MISSIONS;
 window.terrainY = terrainY;
 window.mkTerrainY = mkTerrainY;
 window.isMountainKing = isMountainKing;
+window.isTestLab = isTestLab;
 window.selectMission = selectMission;
 window.switchMissionInGame = switchMissionInGame;
 window.hasMissionSave = hasMissionSave;
