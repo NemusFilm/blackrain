@@ -40,8 +40,8 @@ function apartments(X,Z,id){
  // High-poly stair flight with bullnose treads, anti-slip nosing, balusters & handrails + exact hitboxes
  if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
   if(!window._stairFlightParts)window._stairFlightParts=BlackRainModels.buildStairFlight(18,1.8,slabTop,5.4);
-  const stGrp=partsToGroup(window._stairFlightParts,true);
-  stGrp.position.set(stair.x,0,Z);
+  const stGrp=partsToGroup(window._stairFlightParts,true,false);
+  stGrp.position.set(stair.x,0,Z);stair.mesh=stGrp;
   (window._distParent||window.worldRoot||city).add(stGrp);
   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addStairFlightHitbox(stair.x,0,Z,18,1.8,slabTop,5.4,0,0);
  }else{

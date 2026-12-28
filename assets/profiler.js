@@ -124,19 +124,12 @@
   const banner = document.createElement('div'); banner.id = 'fpsBanner';
   document.body.appendChild(pill); document.body.appendChild(card); document.body.appendChild(banner);
 
-  const diagBtn = document.createElement('button'); diagBtn.id = 'fpsDiagBtn'; diagBtn.type = 'button';
-  const footer = document.getElementById('footer');
-  if (footer) footer.appendChild(diagBtn);
-
   let expanded = false;
-  function syncDiagBtn() { diagBtn.textContent = 'ДИАГНОСТИКА FPS: ' + (enabled ? 'ВКЛ' : 'ВЫКЛ'); diagBtn.classList.toggle('on', enabled); }
-  syncDiagBtn();
-  diagBtn.addEventListener('click', () => {
-    enabled = !enabled;
+  function setProfilerEnabled(v) {
+    enabled = !!v;
     try { localStorage.setItem('brFpsDiag', enabled ? '1' : '0'); } catch (e) {}
-    syncDiagBtn();
     if (!enabled) { expanded = false; pill.classList.remove('on'); card.classList.remove('on'); banner.classList.remove('on'); bannerUntil = 0; }
-  });
+  }
   pill.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); expanded = !expanded; card.classList.toggle('on', expanded && enabled); if (expanded) { cardDirty = true; refreshCard(now()); } });
 
   // ---- state --------------------------------------------------------------------
@@ -163,6 +156,10 @@
   }
 
   function showBanner(text, kind, t) {
+    if (typeof window.__reportProfilerAlert === 'function') {
+      var detail = 'FPS: ' + Math.round(fpsAvg) + ', frame: ' + fmt1(msAvg) + ' мс, calls: ' + lastCalls + ', tris: ' + lastTris + ', shaders: ' + lastProgs;
+      window.__reportProfilerAlert('FREEZE', text, detail);
+    }
     if (!enabled) return;
     if (banner.textContent !== text) banner.textContent = text;
     banner.classList.add('on');
@@ -311,6 +308,7 @@
 
     window.__fpsProf = {
     get enabled() { return enabled; },
+    setEnabled: setProfilerEnabled,
     snapshot() {
       const o = { fps: +fpsAvg.toFixed(1), ms: +msAvg.toFixed(2), frames, calls: lastCalls, tris: lastTris, programs: lastProgs, shaderCompiles: shaderTotal, clones: cloneCount(), enemies: enemyCount(), fluids: fluidCount(), buckets: {}, spikes: [] };
       for (let i = 0; i < NB; i++) o.buckets[NAMES[i]] = +smooth[i].toFixed(2);

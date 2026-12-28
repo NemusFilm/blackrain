@@ -47,8 +47,9 @@
     renderer.toneMappingExposure = 1.18;
     if (T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = lowMode ? T.PCFShadowMap : T.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.type = T.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
   }
 
   // Zero-per-frame-cost procedural PMREM environment map for wet steel, puddles, gunmetal & glass

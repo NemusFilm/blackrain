@@ -7,6 +7,70 @@ function surfaceShader(shader){
  shader.vertexShader='attribute vec2 scar;varying vec2 scarShade;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nscarShade=scar;');
  shader.fragmentShader='varying vec2 scarShade;\n'+shader.fragmentShader
 }
+
+const _vertGridCache = new WeakMap();
+function _getVertGrid(base) {
+ let g = _vertGridCache.get(base);
+ if (g) return g;
+ const pos = base.attributes.position.array;
+ const n = base.attributes.position.count;
+ const cell = 0.12, inv = 1 / cell;
+ let minX = Infinity, minY = Infinity, minZ = Infinity;
+ let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+ for (let i = 0; i < n; i++) {
+  const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+  if (x < minX) minX = x; if (x > maxX) maxX = x;
+  if (y < minY) minY = y; if (y > maxY) maxY = y;
+  if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+ }
+ const nx = Math.max(1, Math.floor((maxX - minX) * inv) + 1);
+ const ny = Math.max(1, Math.floor((maxY - minY) * inv) + 1);
+ const nz = Math.max(1, Math.floor((maxZ - minZ) * inv) + 1);
+ const total = nx * ny * nz;
+ const counts = new Int32Array(total);
+ const cellOf = new Int32Array(n);
+ for (let i = 0; i < n; i++) {
+  const ix = Math.floor((pos[i * 3] - minX) * inv);
+  const iy = Math.floor((pos[i * 3 + 1] - minY) * inv);
+  const iz = Math.floor((pos[i * 3 + 2] - minZ) * inv);
+  const c = (ix * ny + iy) * nz + iz;
+  cellOf[i] = c;
+  counts[c]++;
+ }
+ const offsets = new Int32Array(total + 1);
+ for (let c = 0; c < total; c++) offsets[c + 1] = offsets[c] + counts[c];
+ const verts = new Int32Array(n);
+ const cursor = offsets.slice(0, total);
+ for (let i = 0; i < n; i++) verts[cursor[cellOf[i]]++] = i;
+ g = { minX, minY, minZ, inv, nx, ny, nz, offsets, verts };
+ _vertGridCache.set(base, g);
+ return g;
+}
+function _shallowShareGeo(base, mutablePosScar) {
+ const geo = new T.BufferGeometry();
+ const src = base.attributes;
+ for (const k in src) {
+  if (mutablePosScar && (k === 'position' || k === 'scar')) continue;
+  geo.setAttribute(k, src[k]);
+ }
+ if (mutablePosScar) {
+  const pArr = new Float32Array(src.position.array);
+  geo.setAttribute('position', new T.BufferAttribute(pArr, 3));
+  const sArr = src.scar ? new Float32Array(src.scar.array.length) : new Float32Array(src.position.count * 2);
+  geo.setAttribute('scar', new T.Float32BufferAttribute(sArr, 2));
+  if (src.position.count <= 12000 && src.normal) {
+   geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(src.normal.array), 3));
+  }
+ }
+ if (base.index) geo.setIndex(base.index);
+ if (base.morphAttributes) {
+  geo.morphAttributes = base.morphAttributes;
+  geo.morphTargetsRelative = base.morphTargetsRelative;
+ }
+ if (base.boundingSphere) geo.boundingSphere = base.boundingSphere.clone();
+ if (base.boundingBox) geo.boundingBox = base.boundingBox.clone();
+ return geo;
+}
 function releaseWounds(f){
  for(const m of f.interior||[]){
   detachObj(m);
@@ -14,11 +78,11 @@ function releaseWounds(f){
  }
  f.interior=[];f.trailKey=null;
  const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
- if(f.skin.geometry!==base)f.skin.geometry.dispose();
+ if(f.skin.geometry!==base&&f.skin.geometry!==f._woundGeo&&f.skin.geometry!==f._lossGeo)f.skin.geometry.dispose();
  f.skin.geometry=base;
  if(f.faceBase){
   const face=f.head.userData.face.mesh;
-  if(face.geometry!==f.faceBase)face.geometry.dispose();
+  if(face.geometry!==f.faceBase&&face.geometry!==f._faceWoundGeo)face.geometry.dispose();
   face.geometry=f.faceBase
  }
 }
@@ -33,7 +97,7 @@ function applyLoss(f,flags=0){
  if(!flags){if(typeof updateInternalSkeleton==='function')updateInternalSkeleton(null,f);return}
  const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
  const {inside,rim}=partition(base,f.hero,flags,false);
- const geo=base.clone();
+ const geo=(f._lossGeo&&f._lossGeoBase===base)?f._lossGeo:(f._lossGeo=_shallowShareGeo(base,false),f._lossGeoBase=base,f._lossGeo);
  if(base.groups&&base.groups.length){
   const mask=cutRegions(base,f.hero),srcIdx=base.index.array,newIdx=[];
   geo.clearGroups();
@@ -48,7 +112,6 @@ function applyLoss(f,flags=0){
   geo.setIndex(newIdx);
  }else geo.setIndex(inside);
  f.skin.geometry=geo;
- if(base.attributes.clay)geo.setAttribute('clay',base.attributes.clay);
  const ctr=V(),nrm=V(),p0=V(),p1=V(),a0=V(),b0=V();
  for(const [flag,edge] of Object.entries(rim)){
   const regFlag=Number(flag);
@@ -315,12 +378,28 @@ function exposeAbdomen(f,id){exposeEviscZone(f,'abdomen_mid',id)}
 
 function woundMesh(f,base,skin,history,face){
  if(!history.length)return;
- const src=base.attributes,geo=base.clone(),g=geo.attributes;
- if(src.clay)geo.setAttribute('clay',src.clay);
+ const src=base.attributes,nVerts=src.position.count;
+ const cacheKey=face?'_faceWoundGeo':'_woundGeo';
+ const baseKey=face?'_faceWoundGeoBase':'_woundGeoBase';
+ let geo=f[cacheKey];
+ if(!geo||f[baseKey]!==base){
+  geo=_shallowShareGeo(base,true);
+  f[cacheKey]=geo;f[baseKey]=base;
+ }
+ const g=geo.attributes;
+ const srcPos=src.position.array,dstPos=g.position.array;
+ const srcNrm=src.normal?src.normal.array:null;
+ const dstScar=g.scar.array;
+ dstPos.set(srcPos);
+ dstScar.fill(0);
  const mask=face?null:cutRegions(base,f.hero);
- const cuts=new Int32Array(src.position.count),pits=[];
+ const grid=_getVertGrid(base);
+ const cuts=(!f._cutsBuf||f._cutsBuf.length<nVerts)?(f._cutsBuf=new Int32Array(nVerts)):f._cutsBuf;
+ cuts.fill(0);
+ const pits=[];
  const eviscHits=new Map();
- const p0=V(),pt=V(),normal=V(),deformed=V();
+ const p0=V(),pt=V();
+ const lossBits=f.loss||0;
  for(const h of history){
   if(face){
    if(h.ids&&h.weights){
@@ -329,29 +408,67 @@ function woundMesh(f,base,skin,history,face){
    }else p0.set((.511-h.uv[0])/2.5,(h.uv[1]-.554)/2.58,-.092)
   }else p0.set(h.x,h.y,h.z);
   const deep=!!h.deep||!!h.open||!!h.evisc||h.r>.092,rad=face?min(.048,h.r*.62):h.r;
-  let best=Infinity,nearest=-1;
+  const rCut=rad*1.36,rCut2=rCut*rCut,rSearch=rad*1.65,rSearch2=rSearch*rSearch;
+  let best2=Infinity,nearest=-1;
   const gap=deep&&!face&&rad>=.036;
   if(gap)pits.push(rad);
-  for(let i=0;i<src.position.count;i++){
-   if(mask&&f.loss&mask[i])continue;
-   pt.fromBufferAttribute(src.position,i);
-   if(h.rejoined&&(abs(pt.x)>.18||mask[i]&4095))continue;
-   const d=h.rejoined?abs(pt.y-p0.y):pt.distanceTo(p0);
-   if(d<best){best=d;nearest=i}
-   if(d>rad*1.36)continue;
-   const ratio=d/max(.001,rad)+.15*(randomDetail(i)-.5),intensity=clamp(1.2-ratio);
-   g.scar.setXY(i,max(g.scar.getX(i),intensity),max(g.scar.getY(i),deep?intensity:0));
+  const invRad=1/max(.001,rad);
+  const maxDepth=deep?min(face?.019:.040,.54*rad):min(.006,rad*.114);
+  const px=p0.x,py=p0.y,pz=p0.z;
+  const processVert=(i)=>{
+   if(mask&&(lossBits&mask[i]))return;
+   const i3=i*3;
+   const vx=srcPos[i3],vy=srcPos[i3+1],vz=srcPos[i3+2];
+   if(h.rejoined&&(abs(vx)>.18||(mask&&mask[i]&4095)))return;
+   let d2;
+   if(h.rejoined){const dy=vy-py;d2=dy*dy;}
+   else{const dx=vx-px,dy=vy-py,dz=vz-pz;d2=dx*dx+dy*dy+dz*dz;}
+   if(d2<best2){best2=d2;nearest=i}
+   if(d2>rCut2)return;
+   const d=Math.sqrt(d2);
+   const ratio=d*invRad+.15*(randomDetail(i)-.5),intensity=clamp(1.2-ratio);
+   const i2=i*2;
+   if(intensity>dstScar[i2])dstScar[i2]=intensity;
+   if(deep&&intensity>dstScar[i2+1])dstScar[i2+1]=intensity;
    if(gap&&ratio<.52)cuts[i]=pits.length;
-   const depth=(deep?min(face?.019:.040,.54*rad):min(.006,rad*.114))*intensity*intensity;
-   const delta0=pt.distanceTo(deformed.fromBufferAttribute(g.position,i));
-   if(depth>delta0){
-    normal.fromBufferAttribute(src.normal,i);
-    pt.fromBufferAttribute(src.position,i).addScaledVector(normal,-depth);
-    g.position.setXYZ(i,pt.x,pt.y,pt.z)
+   const depth=maxDepth*intensity*intensity;
+   const ddx=vx-dstPos[i3],ddy=vy-dstPos[i3+1],ddz=vz-dstPos[i3+2];
+   if(depth*depth>ddx*ddx+ddy*ddy+ddz*ddz&&srcNrm){
+    dstPos[i3]=vx-srcNrm[i3]*depth;
+    dstPos[i3+1]=vy-srcNrm[i3+1]*depth;
+    dstPos[i3+2]=vz-srcNrm[i3+2]*depth;
+   }
+  };
+  if(h.rejoined){
+   const iy0=max(0,Math.floor((py-rSearch-grid.minY)*grid.inv));
+   const iy1=min(grid.ny-1,Math.floor((py+rSearch-grid.minY)*grid.inv));
+   for(let ix=0;ix<grid.nx;ix++){
+    for(let iy=iy0;iy<=iy1;iy++){
+     for(let iz=0;iz<grid.nz;iz++){
+      const c=(ix*grid.ny+iy)*grid.nz+iz;
+      for(let k=grid.offsets[c],ke=grid.offsets[c+1];k<ke;k++)processVert(grid.verts[k]);
+     }
+    }
+   }
+  }else{
+   const ix0=max(0,Math.floor((px-rSearch-grid.minX)*grid.inv));
+   const ix1=min(grid.nx-1,Math.floor((px+rSearch-grid.minX)*grid.inv));
+   const iy0=max(0,Math.floor((py-rSearch-grid.minY)*grid.inv));
+   const iy1=min(grid.ny-1,Math.floor((py+rSearch-grid.minY)*grid.inv));
+   const iz0=max(0,Math.floor((pz-rSearch-grid.minZ)*grid.inv));
+   const iz1=min(grid.nz-1,Math.floor((pz+rSearch-grid.minZ)*grid.inv));
+   for(let ix=ix0;ix<=ix1;ix++){
+    for(let iy=iy0;iy<=iy1;iy++){
+     for(let iz=iz0;iz<=iz1;iz++){
+      const c=(ix*grid.ny+iy)*grid.nz+iz;
+      for(let k=grid.offsets[c],ke=grid.offsets[c+1];k<ke;k++)processVert(grid.verts[k]);
+     }
+    }
    }
   }
-  if(nearest>=0&&best<rad*1.65){
-   g.scar.setX(nearest,max(.77,g.scar.getX(nearest)));
+  if(nearest>=0&&best2<rSearch2){
+   const n2=nearest*2;
+   if(dstScar[n2]<.77)dstScar[n2]=.77;
    if(gap)cuts[nearest]=pits.length;
    if(!face&&(h.evisc||h.open)){
     let ek=h.evisc;
@@ -363,22 +480,32 @@ function woundMesh(f,base,skin,history,face){
    }
   }
  }
+ g.position.needsUpdate=true;
+ g.scar.needsUpdate=true;
  if(!face){
-  const input=f.loss?partition(base,f.hero,f.loss,false).inside:base.index.array;
-  const tri=[],rings=pits.map(()=>[]);
-  for(let j=0;j<input.length;j+=3){
-   let a=input[j],b=input[j+1],c=input[j+2],A=cuts[a],B=cuts[b],C=cuts[c];
-   if(!A&&!B&&!C)tri.push(a,b,c);
-   else if(A&&!B&&!C)rings[A-1].push(b,c);
-   else if(!A&&B&&!C)rings[B-1].push(c,a);
-   else if(!A&&!B&&C)rings[C-1].push(a,b)
+  if(pits.length>0){
+   const input=lossBits?partition(base,f.hero,lossBits,false).inside:base.index.array;
+   const len=input.length;
+   const triBuf=(!f._triBuf||f._triBuf.length<len)?(f._triBuf=new Uint32Array(len)):f._triBuf;
+   let tLen=0;
+   const rings=pits.map(()=>[]);
+   for(let j=0;j<len;j+=3){
+    const a=input[j],b=input[j+1],c=input[j+2],A=cuts[a],B=cuts[b],C=cuts[c];
+    if(!A&&!B&&!C){triBuf[tLen++]=a;triBuf[tLen++]=b;triBuf[tLen++]=c;}
+    else if(A&&!B&&!C)rings[A-1].push(b,c);
+    else if(!A&&B&&!C)rings[B-1].push(c,a);
+    else if(!A&&!B&&C)rings[C-1].push(a,b);
+   }
+   geo.setIndex(new T.BufferAttribute(triBuf.subarray(0,tLen),1));
+   for(let i=0;i<pits.length;i++)if(rings[i].length>=6)cavity(f,skin,rings[i],pits[i]);
+  }else if(lossBits){
+   geo.setIndex(partition(base,f.hero,lossBits,false).inside);
+  }else if(geo.index!==base.index){
+   geo.setIndex(base.index);
   }
-  geo.setIndex(tri);
-  for(let i=0;i<pits.length;i++)if(rings[i].length>=6)cavity(f,skin,rings[i],pits[i]);
   for(const [zoneKey,vertId] of eviscHits.entries())exposeEviscZone(f,zoneKey,vertId)
  }
- geo.computeVertexNormals();geo.computeBoundingSphere();
- if(skin.geometry!==base)skin.geometry.dispose();
+ if(nVerts<=12000){geo.computeVertexNormals();g.normal.needsUpdate=true;}
  skin.geometry=geo
 }
 
@@ -545,7 +672,8 @@ function updateDamage(a,f){
  const key=[marks.length,f.loss,+!!prefs.less,first?.r,first?.time,+!!first?.deep,+!!first?.open,evCount,frCount].join('/');
  if(f.trailKey!==key||f.lastMark!==first){
   if(f.trailKey!==null&&f.trailKey!==undefined){
-   f.covered=null;applyLoss(f,a.loss)
+   if((f.loss||0)!==(a.loss||0)||f.covered!==!!prefs.less){f.covered=null;applyLoss(f,a.loss);}
+   else releaseWounds(f);
   }
   f.lastMark=first;f.trailKey=key;f.interior??=[];
   if(!prefs.less&&marks.length){
@@ -685,3 +813,13 @@ function clearTissueFrags(){
  _tissueFrags.length=0;
  for(let fl=0;fl<2;fl++)if(_tissueFragMeshes[fl]){_tissueFragMeshes[fl].count=0;_tissueFragMeshes[fl].instanceMatrix.needsUpdate=true;}
 }
+
+function prewarmHeroWoundCache(f){
+ if(!f)return;
+ const base=f.baseGeo||(f.hero?mainSuit:skinGeo);
+ if(!base||!base.attributes?.position)return;
+ _getVertGrid(base);
+ if(typeof cutRegions==='function')cutRegions(base,!!f.hero);
+ if(!f._woundGeo||f._woundGeoBase!==base){f._woundGeo=_shallowShareGeo(base,true);f._woundGeoBase=base;}
+}
+window.prewarmHeroWoundCache=prewarmHeroWoundCache;

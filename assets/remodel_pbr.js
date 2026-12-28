@@ -562,7 +562,7 @@
 
       const mat = getMaterial(b.t, { dim: d, vertexColors: !!(b.color && b.color.length) });
       const mesh = new T.Mesh(geo, mat);
-      mesh.castShadow = b.t !== 'shine';
+      mesh.castShadow = b.t !== 'shine' && b.t !== 'asphalt' && b.t !== 'road' && b.t !== 'earth' && b.t !== 'mud';
       mesh.receiveShadow = true;
       mesh.userData.pbrBaked = true;
       mesh.userData.surfaceType = b.t;

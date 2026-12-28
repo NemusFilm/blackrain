@@ -74,12 +74,12 @@ function _loadTex(url, isColor) {
 function _getIshimuraTextures() {
   if (_ishimuraTex) return _ishimuraTex;
   _ishimuraTex = {
-    bodyBase: _loadTex('ishimura/textures/user_basecolor_v14.png', true),
-    bodyNormal: _loadTex('ishimura/textures/user_normal_v14.png', false),
-    bodyMR: _loadTex('ishimura/textures/user_metal_rough_v14.png', false),
-    headBase: _loadTex('ishimura/textures/head_basecolor.png', true),
-    headMR: _loadTex('ishimura/textures/head_metal_rough.png', false),
-    hairBase: _loadTex('ishimura/textures/ethan_hair_strands.png', true)
+    bodyBase: _loadTex('ishimura_body_base.png', true),
+    bodyNormal: _loadTex('ishimura_body_normal.png', false),
+    bodyMR: _loadTex('ishimura_body_mr.png', false),
+    headBase: _loadTex('ishimura_head_base.png', true),
+    headMR: _loadTex('ishimura_head_mr.png', false),
+    hairBase: _loadTex('ishimura_hair_strands.png', true)
   };
   return _ishimuraTex;
 }
@@ -126,7 +126,7 @@ function loadIshimuraAssets() {
   if (_ishimuraPromise) return _ishimuraPromise;
   if (typeof IshimuraModel === 'undefined') return Promise.reject(new Error('IshimuraModel loader missing'));
   _ishimuraPromise = Promise.all([
-    IshimuraModel.load('ishimura/'),
+    IshimuraModel.load(''),
     fetch('ishimura_source_locals.bin').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)
   ]).then(([model, localsBuf]) => {
     if (localsBuf) _ishimuraSourceLocals = new Int16Array(localsBuf);
@@ -205,7 +205,7 @@ function loadIshimuraAssets() {
     };
     root._ishimuraData = _ishimuraData;
     return _ishimuraData;
-  });
+  }).catch(err => { _ishimuraPromise = null; console.error('Ishimura asset load failed:', err); throw err; });
   return _ishimuraPromise;
 }
 root.loadIshimuraAssets = loadIshimuraAssets;

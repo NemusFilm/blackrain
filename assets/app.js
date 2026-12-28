@@ -27,6 +27,24 @@ try{
 }catch(e){}
 if(typeof renderTitleMissionSelector==='function')renderTitleMissionSelector();
 else if(saveData)$('play').firstChild.textContent='ПРОДОЛЖИТЬ';
+function _cleanActorForSave(a){
+ if(!a||typeof a!=='object')return a;
+ const out={};
+ for(const k in a){
+  if(k==='model'||k==='_mgRig'||k==='_glintMesh'||k==='_pressTarget'||k==='gait'||k==='rag')continue;
+  const v=a[k];
+  if(v&&typeof v==='object'&&(v.isObject3D||v.isBufferGeometry||v.isMaterial||v.isTexture||v.isBone||v.gunner))continue;
+  if(k==='holes'&&Array.isArray(v)){
+   out.holes=v.map(h=>{
+    if(!h||typeof h!=='object')return h;
+    const c={};
+    for(const hk in h){if(hk!=='path'&&hk!=='mesh')c[hk]=h[hk];}
+    return c;
+   });
+  }else out[k]=v;
+ }
+ return out;
+}
 function saveGame(){
  if(!p)return;
  const mId=(typeof activeWorldId!=='undefined'&&activeWorldId)||p.mission||(typeof currentMission!=='undefined'?currentMission:'city');
@@ -35,29 +53,34 @@ function saveGame(){
   if(typeof clearMissionSave==='function')clearMissionSave(mId);else try{localStorage.removeItem(key)}catch(e){}
   saveData=null;saved=false;return;
  }
+ const cleanP=_cleanActorForSave(p);
+ const cleanEnemies=enemy.map(_cleanActorForSave);
+ const poses=enemy.map(a=>savePose(a.model));
+ const heroPose=savePose(player);
+ const clonesState=typeof saveClonesState==='function'?saveClonesState():[];
+ const bloodState=typeof saveBloodState==='function'?saveBloodState():[];
+ const impactsState=typeof saveImpactsState==='function'?saveImpactsState():null;
  try{
   const payload={
    mission:mId,
-   p,
+   p:cleanP,
    mud:mId==='city'?saveMud():null,
-   pose:savePose(player),
-   bodies:enemy.map(a=>savePose(a.model)),
+   pose:heroPose,
+   bodies:poses,
    tracks:steps.slice(-400),
-   enemies:enemy.map(({model,...a})=>a),
+   enemies:cleanEnemies,
    stains:marks.slice(-120).map(a=>a.v),
-   clones:typeof saveClonesState==='function'?saveClonesState():[],
-   bloodPuddles:typeof saveBloodState==='function'?saveBloodState():[],
-   impacts:typeof saveImpactsState==='function'?saveImpactsState():null
+   clones:clonesState,
+   bloodPuddles:bloodState,
+   impacts:impactsState
   };
   localStorage.setItem(key,JSON.stringify(payload));saved=true
  }catch(e){
   try{
    localStorage.setItem(key,JSON.stringify({
-    mission:mId,p,pose:savePose(player),bodies:enemy.map(a=>savePose(a.model)),
-    tracks:steps.slice(-200),enemies:enemy.map(({model,...a})=>a),
-    clones:typeof saveClonesState==='function'?saveClonesState():[],
-    bloodPuddles:typeof saveBloodState==='function'?saveBloodState():[],
-    impacts:typeof saveImpactsState==='function'?saveImpactsState():null
+    mission:mId,p:cleanP,pose:heroPose,bodies:poses,
+    tracks:steps.slice(-200),enemies:cleanEnemies,
+    clones:clonesState,bloodPuddles:bloodState,impacts:impactsState
    }));saved=true
   }catch(e2){saved=false}
  }
@@ -307,6 +330,22 @@ function draw(){
    }
   }
  }
+ if(camera){
+  const _px=camera.position.x,_pz=camera.position.z;
+  const _doorMax2=(isMK?55:36)**2,_stairMax2=(isMK?60:38)**2,_mgMax2=(isMK?65:44)**2;
+  if(typeof doors!=='undefined'){for(let i=0;i<doors.length;i++){const d=doors[i];if(d&&d.pivot){const dx=d.x-_px,dz=d.z-_pz;d.pivot.visible=(dx*dx+dz*dz)<_doorMax2;}}}
+  if(typeof stairs!=='undefined'){for(let i=0;i<stairs.length;i++){const st=stairs[i];if(st&&st.mesh){const dx=st.x-_px,dz=st.z-_pz;st.mesh.visible=(dx*dx+dz*dz)<_stairMax2;}}}
+  if(typeof mountedMgRigs!=='undefined'){for(let i=0;i<mountedMgRigs.length;i++){const mg=mountedMgRigs[i];if(mg&&mg.root){const dx=mg.x-_px,dz=mg.z-_pz;mg.root.visible=(dx*dx+dz*dz)<_mgMax2;}}}
+  if(typeof loot!=='undefined'){for(let i=0;i<loot.length;i++){const b=loot[i];if(b&&b.obj){const dx=b.x-_px,dz=b.z-_pz;b.obj.visible=!p.looted?.[b.id]&&((dx*dx+dz*dz)<_doorMax2);}}}
+ }
+ if(renderer.shadowMap&&renderer.shadowMap.enabled){
+  const _shMove=window._lastShadowPos?(hypot(p.x-window._lastShadowPos.x,p.z-window._lastShadowPos.z)>0.35):true;
+  if(_shMove||(frame%3===0)){
+   if(window._cinemaRig&&window._cinemaRig.updateShadowTarget)window._cinemaRig.updateShadowTarget(p.x,p.y,p.z);
+   renderer.shadowMap.needsUpdate=true;
+   window._lastShadowPos={x:p.x,z:p.z};
+  }
+ }
  renderer.render(scene,camera);
  if(hand.visible){renderer.autoClear=false;renderer.clearDepth();stage.position.copy(camera.position);stage.quaternion.copy(camera.quaternion);renderer.render(stage,camera);renderer.autoClear=true}
  frame++;
@@ -490,6 +529,7 @@ function play(){
    if(typeof prewarmBlast==='function')prewarmBlast();
    else if(typeof _blastLight!=='undefined'&&!_blastLight){_blastLight=new T.PointLight(0xffa24a,0,16);city.add(_blastLight);}
    const _warmFluids=typeof prewarmFluidResources==='function'?prewarmFluidResources():[];
+   if(typeof prewarmHeroWoundCache==='function'&&player)prewarmHeroWoundCache(player);
    renderer.compile(city,camera);
    if(typeof endPrewarmFluidResources==='function')endPrewarmFluidResources(_warmFluids);
    if(_ov){_ov.uMesh.visible=false;_ov.dMesh.visible=false;}
@@ -517,7 +557,7 @@ function toggleHands(){
 function toggleAim(){
  if(!pair&&!p.lostGun&&!goneArms(p)&&!p.out&&!p.hands&&!p.reload&&!p.cycle&&!p.press){faceForward();p.aim=!p.aim;buttons()}
 }
-function toggleView(){faceForward();p.third=!p.third;p.aim=false;buttons()}
+function toggleView(){faceForward();p.third=!p.third;prefs.third=p.third;p.aim=false;preferences();buttons()}
 function stickMove(e,t){
  let x=e.clientX-t.x,z=t.y-e.clientY,m=1/max(t.r,hypot(x,z));
  stick.x=x*m;stick.z=z*m;$('knob').style.transform='translate('+stick.x*t.r+'px,'+(-stick.z*t.r)+'px)'
@@ -536,7 +576,7 @@ window.addEventListener('pointermove',e=>{
  let t=touches.get(e.pointerId);if(!t||!playing)return;
  if(t.left){if(p.flee>0){p.flee=0;buttons();}stickMove(e,t)}
  else{
-  let k=(p.aim?.92:2.32)/innerHeight;
+  let k=((p.aim?.92:2.32)/innerHeight)*(prefs.sens||1);
   p.yaw=turn(p.yaw+(e.clientX-t.x)*k);
   p.pitch=clamp(p.pitch-(e.clientY-t.y)*k,-1.13,1.18);
   t.x=e.clientX;t.y=e.clientY
@@ -668,16 +708,20 @@ function mapDraw(){
  c.restore();
 }
 function preferences(){
+ if(typeof prefs.sens!=='number'||!Number.isFinite(prefs.sens))prefs.sens=1.0;
+ if(typeof prefs.third!=='boolean')prefs.third=true;
  try{localStorage.prefs=JSON.stringify(prefs)}catch(e){}
- $('sound').innerHTML=icon(prefs.mute?'mute':'sound')+' ЗВУК '+(prefs.mute?'ВЫКЛ':'ВКЛ');
- $('mute').textContent='ЗВУК '+(prefs.mute?'ВЫКЛ':'ВКЛ');
- $('quality').textContent=prefs.low?'ГРАФИКА · НИЗКАЯ':'ГРАФИКА · ВЫСОКАЯ';
- $('gore').textContent=prefs.less?'КРОВЬ · МИН.':'КРОВЬ · ПОЛНАЯ';
+ if($('sound'))$('sound').innerHTML=icon(prefs.mute?'mute':'sound')+' ЗВУК '+(prefs.mute?'ВЫКЛ':'ВКЛ');
+ if($('mute'))$('mute').textContent='ЗВУК '+(prefs.mute?'ВЫКЛ':'ВКЛ');
+ if($('quality'))$('quality').textContent=prefs.low?'ГРАФИКА · НИЗКАЯ':'ГРАФИКА · ВЫСОКАЯ';
+ if($('gore'))$('gore').textContent=prefs.less?'КРОВЬ · МИН.':'КРОВЬ · ПОЛНАЯ';
  const _emLabel=prefs.ethanModel==='ishimura'?'МОДЕЛЬ ИТАНА · ИШИМУРА':'МОДЕЛЬ ИТАНА · КЛАССИЧЕСКИЙ';
  if($('ethanModel'))$('ethanModel').textContent=_emLabel;
  if($('ethanModelTitle'))$('ethanModelTitle').textContent=_emLabel;
  if(volume)volume.gain.value=prefs.mute?0:.78;
+ if(window._cinemaAudio&&window._cinemaAudio.setMuted)window._cinemaAudio.setMuted(!!prefs.mute);
  if(prefs.mute)hush();
+ if(typeof syncSettingsUI==='function')syncSettingsUI();
 }
 function panel(tab){
  controlMode='panel';playing=false;clearTouch();
@@ -756,7 +800,104 @@ function menu(){
  else if(started){$('play').firstChild.textContent='ПРОДОЛЖИТЬ'}
 }
 function pauseGame(){if(playing)panel('map')}
+let _errFilter='all',_settingsReturnMode='title';
+function syncSettingsUI(){
+ const isIshi=prefs.ethanModel==='ishimura';
+ if($('setEthanClassic'))$('setEthanClassic').classList.toggle('active',!isIshi);
+ if($('setEthanIshimura'))$('setEthanIshimura').classList.toggle('active',isIshi);
+ if($('setQualHigh'))$('setQualHigh').classList.toggle('active',!prefs.low);
+ if($('setQualLow'))$('setQualLow').classList.toggle('active',!!prefs.low);
+ if($('setGoreFull'))$('setGoreFull').classList.toggle('active',!prefs.less);
+ if($('setGoreMin'))$('setGoreMin').classList.toggle('active',!!prefs.less);
+ const thirdOn=typeof p!=='undefined'&&p?!!p.third:(prefs.third!==false);
+ if($('setCam3'))$('setCam3').classList.toggle('active',thirdOn);
+ if($('setCam1'))$('setCam1').classList.toggle('active',!thirdOn);
+ const sens=Number(prefs.sens||1.0);
+ if($('setSens'))$('setSens').value=String(sens.toFixed(1));
+ if($('setSensVal'))$('setSensVal').textContent=sens.toFixed(1)+'×';
+ if($('setSoundOn'))$('setSoundOn').classList.toggle('active',!prefs.mute);
+ if($('setSoundOff'))$('setSoundOff').classList.toggle('active',!!prefs.mute);
+ const profOn=window.__fpsProf?!!window.__fpsProf.enabled:(localStorage.getItem('brFpsDiag')!=='0');
+ if($('setProfOn'))$('setProfOn').classList.toggle('active',profOn);
+ if($('setProfOff'))$('setProfOff').classList.toggle('active',!profOn);
+ updateErrorBadges();
+}
+function _escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function updateErrorBadges(){
+ const n=window.__errorHistory?window.__errorHistory.count():0;
+ for(const id of ['settingsErrBadgeTitle','settingsErrBadgePause']){
+  const el=$(id);if(!el)continue;
+  el.textContent=String(n);el.hidden=n===0;
+ }
+ if($('settingsErrTabCount'))$('settingsErrTabCount').textContent='('+n+')';
+ if($('setOpenErrHist'))$('setOpenErrHist').textContent='ИСТОРИЯ ОШИБОК ('+n+')';
+}
+function renderErrorHistory(){
+ const list=$('errHistList'),meta=$('errHistMeta');
+ if(!list||!window.__errorHistory)return;
+ const all=window.__errorHistory.getAll();
+ const filtered=all.filter(e=>{
+  if(_errFilter==='all')return true;
+  if(_errFilter==='err')return e.cat==='ERROR'||e.cat==='REJECTION'||e.cat==='ASSET';
+  if(_errFilter==='freeze')return e.cat==='FREEZE';
+  if(_errFilter==='warn')return e.cat==='WARN';
+  return true;
+ });
+ if(meta)meta.textContent='Показано: '+filtered.length+' из '+all.length+' (всего записано за сессию)';
+ if(!filtered.length){
+  list.innerHTML='<div class="errEmpty">Записей в этой категории пока нет. Все ошибки, предупреждения, сбои загрузки и фризы будут автоматически сохраняться здесь.</div>';
+  return;
+ }
+ let html='';
+ for(let i=filtered.length-1;i>=0;i--){
+  const e=filtered[i];
+  html+='<div class="errItem"><div class="errHead"><span class="errTs">'+_escHtml(e.ts)+'</span><span class="errCat '+_escHtml(e.cat)+'">'+_escHtml(e.cat)+'</span>'+(e.count>1?'<span class="errRep">×'+e.count+'</span>':'')+(e.loc?'<span class="errLoc">'+_escHtml(e.loc)+'</span>':'')+'</div><div class="errMsg">'+_escHtml(e.msg)+'</div>'+(e.stack?'<pre class="errStack">'+_escHtml(e.stack)+'</pre>':'')+'</div>';
+ }
+ list.innerHTML=html;
+}
+function switchSettingsTab(tab){
+ const isErr=tab==='errors';
+ if($('settingsBody'))$('settingsBody').hidden=isErr;
+ if($('errHistBody'))$('errHistBody').hidden=!isErr;
+ document.querySelectorAll('#settingsTabs button').forEach(b=>b.classList.toggle('active',b.dataset.st===(isErr?'errors':'general')));
+ if(isErr)renderErrorHistory();else syncSettingsUI();
+}
+function openSettingsMenu(tab='general'){
+ _settingsReturnMode=playing?'game':(!$('panel').hidden?'panel':'title');
+ if(playing){playing=false;clearTouch();}
+ $('settingsModal').hidden=false;
+ switchSettingsTab(tab);
+}
+function closeSettingsMenu(){
+ if($('settingsModal').hidden)return;
+ $('settingsModal').hidden=true;
+ if(_settingsReturnMode==='game'){resume();}
+}
+window.openSettingsMenu=openSettingsMenu;
+window.closeSettingsMenu=closeSettingsMenu;
+
+async function selectEthanModel(mode){
+ const want=mode==='ishimura'?'ishimura':'classic';
+ const statusEl=$('setEthanStatus');
+ prefs.ethanModel=want;
+ preferences();
+ if(statusEl)statusEl.textContent=want==='ishimura'?'Загрузка модели Итана (Ишимура)…':'Переключение на классическую модель…';
+ if(typeof rebuildHeroModel==='function'){
+  const ok=await rebuildHeroModel();
+  if(ok){
+   if(typeof renderer!=='undefined'&&renderer&&typeof city!=='undefined'&&city&&typeof camera!=='undefined'&&camera){
+    try{if(typeof prewarmHeroWoundCache==='function'&&player)prewarmHeroWoundCache(player);renderer.compile(city,camera);renderer.shadowMap.needsUpdate=true;}catch(e){}
+   }
+   if(statusEl)statusEl.textContent=want==='ishimura'?'Выбрана модель: Итан (Ишимура, 144 кости)':'Выбрана модель: Итан (Классический)';
+  }else{
+   if(statusEl)statusEl.textContent='Ошибка загрузки модели Ишимуры — подробности в «Истории ошибок»';
+  }
+ }
+ syncSettingsUI();
+}
+
 function goBack(){
+ if($('settingsModal')&&!$('settingsModal').hidden){closeSettingsMenu();return true}
  if(controlMode==='end'){afterEnd(false);return true}
  if(!$('facePanel').hidden){$('facePanel').hidden=true;return true}
  if(controlMode==='ammunition'){closeAmmunition();return true}
@@ -766,12 +907,42 @@ function goBack(){
  return false
 }
 $('faceBack').onclick=closeHead;
-$('mute').onclick=$('sound').onclick=()=>{prefs.mute=!prefs.mute;preferences()};
-$('quality').onclick=()=>{prefs.low=!prefs.low;preferences();resize();switchTextures()};
-$('gore').onclick=()=>{prefs.less=!prefs.less;preferences();for(let m of marks)m.spot.visible=!prefs.less};
-const _toggleEthanModel=async()=>{prefs.ethanModel=prefs.ethanModel==='ishimura'?'classic':'ishimura';preferences();if(typeof rebuildHeroModel==='function')await rebuildHeroModel();};
-if($('ethanModel'))$('ethanModel').onclick=_toggleEthanModel;
-if($('ethanModelTitle'))$('ethanModelTitle').onclick=_toggleEthanModel;
+if($('openSettingsTitle'))$('openSettingsTitle').onclick=()=>openSettingsMenu('general');
+if($('openSettingsPause'))$('openSettingsPause').onclick=()=>openSettingsMenu('general');
+if($('settingsClose'))$('settingsClose').onclick=closeSettingsMenu;
+if($('settingsDone'))$('settingsDone').onclick=closeSettingsMenu;
+document.querySelectorAll('#settingsTabs button').forEach(b=>b.onclick=()=>switchSettingsTab(b.dataset.st));
+if($('setOpenErrHist'))$('setOpenErrHist').onclick=()=>switchSettingsTab('errors');
+if($('setEthanClassic'))$('setEthanClassic').onclick=()=>selectEthanModel('classic');
+if($('setEthanIshimura'))$('setEthanIshimura').onclick=()=>selectEthanModel('ishimura');
+if($('setQualHigh'))$('setQualHigh').onclick=()=>{prefs.low=false;preferences();resize();switchTextures()};
+if($('setQualLow'))$('setQualLow').onclick=()=>{prefs.low=true;preferences();resize();switchTextures()};
+if($('setGoreFull'))$('setGoreFull').onclick=()=>{prefs.less=false;preferences();for(let m of marks)m.spot.visible=true};
+if($('setGoreMin'))$('setGoreMin').onclick=()=>{prefs.less=true;preferences();for(let m of marks)m.spot.visible=false};
+if($('setCam3'))$('setCam3').onclick=()=>{prefs.third=true;if(typeof p!=='undefined'&&p){p.third=true;p.aim=false;buttons();}preferences()};
+if($('setCam1'))$('setCam1').onclick=()=>{prefs.third=false;if(typeof p!=='undefined'&&p){p.third=false;p.aim=false;buttons();}preferences()};
+if($('setSens'))$('setSens').oninput=e=>{prefs.sens=clamp(parseFloat(e.target.value)||1.0,0.5,2.0);preferences()};
+if($('setSoundOn'))$('setSoundOn').onclick=()=>{prefs.mute=false;preferences()};
+if($('setSoundOff'))$('setSoundOff').onclick=()=>{prefs.mute=true;preferences()};
+if($('setProfOn'))$('setProfOn').onclick=()=>{if(window.__fpsProf&&window.__fpsProf.setEnabled)window.__fpsProf.setEnabled(true);else try{localStorage.setItem('brFpsDiag','1')}catch(e){}syncSettingsUI()};
+if($('setProfOff'))$('setProfOff').onclick=()=>{if(window.__fpsProf&&window.__fpsProf.setEnabled)window.__fpsProf.setEnabled(false);else try{localStorage.setItem('brFpsDiag','0')}catch(e){}syncSettingsUI()};
+document.querySelectorAll('#errFilters button').forEach(b=>b.onclick=()=>{
+ _errFilter=b.dataset.ef||'all';
+ document.querySelectorAll('#errFilters button').forEach(x=>x.classList.toggle('active',x===b));
+ renderErrorHistory();
+});
+if($('errCopyAll'))$('errCopyAll').onclick=async()=>{
+ const txt=window.__errorHistory?window.__errorHistory.formatText():'';
+ let ok=false;
+ try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(txt);ok=true;}}catch(e){}
+ if(!ok){
+  try{const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);ok=true;}catch(e){}
+ }
+ const btn=$('errCopyAll');
+ if(btn){const prev=btn.textContent;btn.textContent=ok?'СКОПИРОВАНО!':'НЕТ ДОСТУПА';setTimeout(()=>{btn.textContent=prev;},1500);}
+};
+if($('errClearAll'))$('errClearAll').onclick=()=>{if(window.__errorHistory)window.__errorHistory.clear();renderErrorHistory();updateErrorBadges();};
+if(window.__errorHistory)window.__errorHistory.onChange(()=>{updateErrorBadges();if($('settingsModal')&&!$('settingsModal').hidden&&$('errHistBody')&&!$('errHistBody').hidden)renderErrorHistory();});
 $('help').onclick=()=>panel('manual');$('pause').onclick=pauseGame;$('exit').onclick=menu;
 $('resume').onclick=$('close').onclick=goBack;
 document.querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>panel(el.dataset.p));

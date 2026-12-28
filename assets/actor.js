@@ -391,6 +391,8 @@ function applyNpcMudTier(a,f,tier){
 window.applyNpcMudTier=applyNpcMudTier;
 function person(hero,kind='soldier',isClone=false){
  const root=new T.Group(),r=rest.map(c=>{let b=hero?new T.Object3D():new T.Bone();b.position.copy(c);root.add(b);return b});
+ if(!skinGeo)skinGeo=makeSuit();
+ if(hero&&!mainSuit)mainSuit=makeSuit(mh);
  if(hero&&!isClone&&prefs.ethanModel==='ishimura'&&window._ishimuraData&&typeof buildIshimuraHero==='function'){
   const ishi=buildIshimuraHero(root,r,isClone);
   if(ishi){

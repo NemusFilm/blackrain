@@ -1,26 +1,105 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Чёрный ливень</title>
-<link rel="stylesheet" href="ui.css"></head><body>
-<div id="errOverlay" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99999;max-width:min(92vw,520px);background:rgba(48,8,10,0.92);border:1px solid rgba(255,95,95,0.55);border-radius:8px;padding:8px 34px 8px 12px;color:#ffd6d6;font:12px/1.35 monospace;box-shadow:0 4px 18px rgba(0,0,0,0.55);pointer-events:none;white-space:pre-wrap;word-break:break-word"><button id="errDismiss" type="button" aria-label="Закрыть" style="position:absolute;top:4px;right:6px;width:24px;height:24px;border:0;background:transparent;color:#ff9b9b;font:bold 16px/24px sans-serif;cursor:pointer;pointer-events:auto">×</button><div id="errList"></div></div>
 <script>(function(){
-var box=document.getElementById('errOverlay'),list=document.getElementById('errList'),btn=document.getElementById('errDismiss'),items=[];
+var KEY='brErrorHistory_v1',MAX=500,entries=[],listeners=[];
+try{var raw=sessionStorage.getItem(KEY);if(raw){var parsed=JSON.parse(raw);if(Array.isArray(parsed))entries=parsed.slice(-MAX);}}catch(e){}
+function pad(n,w){var s=String(n);while(s.length<w)s='0'+s;return s;}
+function stamp(){var d=new Date();return pad(d.getHours(),2)+':'+pad(d.getMinutes(),2)+':'+pad(d.getSeconds(),2)+'.'+pad(d.getMilliseconds(),3);}
+function persist(){try{sessionStorage.setItem(KEY,JSON.stringify(entries.slice(-MAX)));}catch(e){}}
+function notify(){for(var i=0;i<listeners.length;i++){try{listeners[i](entries);}catch(e){}}}
+function addEntry(cat,msg,loc,stack){
+ var m=String(msg||'Неизвестная ошибка');
+ var l=loc?String(loc):'';
+ var st=stack?String(stack):'';
+ var last=entries.length?entries[entries.length-1]:null;
+ if(last&&last.cat===cat&&last.msg===m&&last.loc===l){
+  last.count=(last.count||1)+1;
+  last.ts=stamp();
+  if(st&&!last.stack)last.stack=st;
+ }else{
+  entries.push({ts:stamp(),cat:cat||'ERROR',msg:m,loc:l,stack:st,count:1});
+  if(entries.length>MAX)entries.shift();
+ }
+ persist();
+ notify();
+}
+function fmtArgs(args){
+ var out=[];
+ for(var i=0;i<args.length;i++){
+  var a=args[i];
+  if(a instanceof Error)out.push((a.message||String(a))+(a.stack?'\n'+a.stack:''));
+  else if(typeof a==='object'&&a!==null){try{out.push(JSON.stringify(a));}catch(e){out.push(String(a));}}
+  else out.push(String(a));
+ }
+ return out.join(' ');
+}
+var _origErr=console.error,_origWarn=console.warn;
+console.error=function(){
+ try{
+  var st='';
+  for(var i=0;i<arguments.length;i++){if(arguments[i]&&arguments[i].stack){st=String(arguments[i].stack);break;}}
+  addEntry('ERROR',fmtArgs(arguments),'console.error',st);
+ }catch(e){}
+ if(_origErr)return _origErr.apply(console,arguments);
+};
+console.warn=function(){
+ try{addEntry('WARN',fmtArgs(arguments),'console.warn','');}catch(e){}
+ if(_origWarn)return _origWarn.apply(console,arguments);
+};
+window.addEventListener('error',function(e){
+ if(e&&e.target&&e.target!==window&&(e.target.src||e.target.href)){
+  var u=e.target.src||e.target.href;
+  addEntry('ASSET','Не удалось загрузить ресурс: '+u,e.target.tagName||'RESOURCE','');
+  if(window.__showErrToast)window.__showErrToast('Ресурс не загружен: '+u.split('/').pop(),'ASSET');
+  return;
+ }
+ var loc=e.filename?(e.filename.split('/').pop()+':'+(e.lineno||0)+(e.colno?':'+e.colno:'')):'';
+ var msg=(e&&e.message)||(e&&e.error&&e.error.message)||'Runtime error';
+ var st=(e&&e.error&&e.error.stack)?String(e.error.stack):'';
+ addEntry('ERROR',msg,loc,st);
+ if(window.__showErrToast)window.__showErrToast(msg,loc);
+},true);
+window.addEventListener('unhandledrejection',function(e){
+ var r=e&&e.reason;
+ var msg=(r&&r.message)?r.message:String(r||'Unhandled promise rejection');
+ var st=(r&&r.stack)?String(r.stack):'';
+ addEntry('REJECTION',msg,'promise',st);
+ if(window.__showErrToast)window.__showErrToast(msg,'promise');
+});
+window.__reportRuntimeError=function(msg,loc,stack){
+ addEntry('ERROR',msg,loc||'',stack||'');
+ if(window.__showErrToast)window.__showErrToast(msg,loc||'');
+};
+window.__reportProfilerAlert=function(cat,msg,detail){
+ addEntry(cat||'FREEZE',msg,'profiler',detail||'');
+};
+window.__errorHistory={
+ getAll:function(){return entries;},
+ count:function(){return entries.length;},
+ clear:function(){entries.length=0;persist();notify();},
+ push:addEntry,
+ onChange:function(fn){if(typeof fn==='function')listeners.push(fn);},
+ formatText:function(){
+  if(!entries.length)return 'История ошибок пуста.';
+  return entries.map(function(e){
+   return '['+e.ts+'] ['+e.cat+']'+(e.count>1?' (×'+e.count+')':'')+' '+e.msg+(e.loc?' ['+e.loc+']':'')+(e.stack?'\n'+e.stack:'');
+  }).join('\n---\n');
+ }
+};
+})();</script>
+<link rel="stylesheet" href="ui.css"></head><body>
+<div id="errOverlay" style="display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99999;max-width:min(92vw,540px);background:rgba(48,8,10,0.94);border:1px solid rgba(255,95,95,0.58);border-radius:8px;padding:8px 98px 8px 12px;color:#ffd6d6;font:12px/1.35 monospace;box-shadow:0 4px 18px rgba(0,0,0,0.55);pointer-events:auto;white-space:pre-wrap;word-break:break-word"><button id="errOpenHist" type="button" style="position:absolute;top:5px;right:36px;height:26px;padding:0 8px;border:1px solid rgba(255,140,140,0.45);border-radius:5px;background:rgba(120,24,28,0.72);color:#ffe4e4;font:600 11px/24px sans-serif;cursor:pointer">ИСТОРИЯ</button><button id="errDismiss" type="button" aria-label="Закрыть" style="position:absolute;top:0;right:0;width:36px;height:36px;border:0;background:transparent;color:#ff9b9b;font:bold 18px/36px sans-serif;cursor:pointer">×</button><div id="errList"></div></div>
+<script>(function(){
+var box=document.getElementById('errOverlay'),list=document.getElementById('errList'),btn=document.getElementById('errDismiss'),histBtn=document.getElementById('errOpenHist'),items=[];
 function show(msg,loc){
  var line=String(msg||'Ошибка')+(loc?' ['+loc+']':'');
- if(items.indexOf(line)===-1){items.push(line);if(items.length>5)items.shift();}
+ if(items.indexOf(line)===-1){items.push(line);if(items.length>4)items.shift();}
  list.textContent=items.join('\n');box.style.display='block';
 }
 function dismissErr(ev){if(ev){ev.preventDefault();ev.stopPropagation();}items.length=0;list.textContent='';box.style.display='none';}
 btn.onclick=dismissErr;
 btn.addEventListener('pointerup',dismissErr);
-btn.addEventListener('touchend',dismissErr,{passive:false});
-btn.style.width='40px';btn.style.height='40px';btn.style.top='0';btn.style.right='0';
-window.__reportRuntimeError=show;
-window.addEventListener('error',function(e){
- var loc=e.filename?e.filename.split('/').pop()+':'+(e.lineno||0):'';
- show(e.message||(e.error&&e.error.message)||'Runtime error',loc);
-});
-window.addEventListener('unhandledrejection',function(e){
- var r=e.reason;show((r&&r.message)?r.message:String(r||'Unhandled rejection'),'promise');
-});
+histBtn.onclick=function(ev){if(ev){ev.preventDefault();ev.stopPropagation();}dismissErr();if(typeof window.openSettingsMenu==='function')window.openSettingsMenu('errors');};
+window.__showErrToast=show;
 })();</script>
 <img src="portrait.png" hidden alt=""><canvas id="world"></canvas><div id="glass"></div><div id="hurt"></div><div id="frost"></div>
 <section id="title">
@@ -32,9 +111,9 @@ window.addEventListener('unhandledrejection',function(e){
 <div id="level"><em></em> РЕАЛИЗМ &nbsp; / &nbsp; ОЧЕНЬ СЛОЖНО</div>
 <div id="missionSelect"></div>
 <button id="play" class="primary"><span>ВОЙТИ В ГОРОД</span><i data-i="arrow"></i></button>
-<div id="links"><button id="help"><i data-i="book"></i> ПАМЯТКА</button><button id="sound"><i data-i="sound"></i> ЗВУК ВКЛ</button><button id="ethanModelTitle">МОДЕЛЬ ИТАНА · КЛАССИЧЕСКИЙ</button><button id="photoTitle">ЛИЦО С ФОТО</button><button id="removeFace" hidden>ВЕРНУТЬ 0.5</button></div>
+<div id="links"><button id="openSettingsTitle" class="settingsTrigger">НАСТРОЙКИ <span id="settingsErrBadgeTitle" class="errCountPill" hidden>0</span></button><button id="help"><i data-i="book"></i> ПАМЯТКА</button></div>
 </main>
-<div id="load"></div><span id="ver">0.29 &nbsp; / &nbsp; АЛЬФА</span></section>
+<div id="load"></div><span id="ver">0.30 &nbsp; / &nbsp; АЛЬФА</span></section>
 <section id="hud" hidden>
 <div id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
 <button id="cloneBtn" aria-label="Призвать клона">+ КЛОН 0/30</button>
@@ -67,7 +146,115 @@ window.addEventListener('unhandledrejection',function(e){
 <section id="panel" hidden>
 <div id="bar"><h2 id="name"></h2><div id="tabs"><button data-p="map">КАРТА</button><button data-p="missions">МИССИИ</button><button data-p="health">ИТАН</button><button data-p="manual">ПАМЯТКА</button></div><button id="close" data-i="close"></button></div>
 <div id="content"></div>
-<div id="footer"><button id="resume" class="primary">К ИГРЕ <i data-i="arrow"></i></button><button id="exit">В МЕНЮ</button><button id="mute"></button><button id="gore"></button><button id="quality"></button><button id="ethanModel"></button></div>
+<div id="footer"><button id="resume" class="primary">К ИГРЕ <i data-i="arrow"></i></button><button id="openSettingsPause" class="settingsTrigger">НАСТРОЙКИ <span id="settingsErrBadgePause" class="errCountPill" hidden>0</span></button><button id="exit">В МЕНЮ</button></div>
+</section>
+<section id="settingsModal" hidden>
+ <div id="settingsBar">
+  <h2>НАСТРОЙКИ</h2>
+  <div id="settingsTabs">
+   <button type="button" data-st="general" class="active">ОБЩИЕ</button>
+   <button type="button" data-st="errors">ИСТОРИЯ ОШИБОК <span id="settingsErrTabCount">(0)</span></button>
+  </div>
+  <button id="settingsClose" type="button" data-i="close" aria-label="Закрыть"></button>
+ </div>
+ <div id="settingsBody">
+  <div class="setSection">
+   <h3>ПЕРСОНАЖ И МОДЕЛЬ</h3>
+   <div class="setRow">
+    <div class="setLabel"><b>Модель Итана</b><small id="setEthanStatus">Переключается на лету, сохраняется автоматически</small></div>
+    <div class="segGroup">
+     <button type="button" id="setEthanClassic" class="segBtn">КЛАССИЧЕСКИЙ</button>
+     <button type="button" id="setEthanIshimura" class="segBtn">ИШИМУРА</button>
+    </div>
+   </div>
+   <div class="setRow">
+    <div class="setLabel"><b>Лицо Итана с фото</b><small>Фото остаётся локально на устройстве</small></div>
+    <div class="segGroup">
+     <button type="button" id="photoTitle" class="segBtn">ЛИЦО С ФОТО</button>
+     <button type="button" id="removeFace" class="segBtn" hidden>ВЕРНУТЬ 0.5</button>
+    </div>
+   </div>
+  </div>
+  <div class="setSection">
+   <h3>ГРАФИКА И ЭФФЕКТЫ</h3>
+   <div class="setRow">
+    <div class="setLabel"><b>Качество графики</b><small>Разрешение, тени и детализация текстур</small></div>
+    <div class="segGroup">
+     <button type="button" id="setQualHigh" class="segBtn">ВЫСОКАЯ</button>
+     <button type="button" id="setQualLow" class="segBtn">НИЗКАЯ</button>
+    </div>
+   </div>
+   <div class="setRow">
+    <div class="setLabel"><b>Кровь и расчленёнка</b><small>Полная анатомия ран или минимальные эффекты</small></div>
+    <div class="segGroup">
+     <button type="button" id="setGoreFull" class="segBtn">ПОЛНАЯ</button>
+     <button type="button" id="setGoreMin" class="segBtn">МИН.</button>
+    </div>
+   </div>
+  </div>
+  <div class="setSection">
+   <h3>УПРАВЛЕНИЕ И КАМЕРА</h3>
+   <div class="setRow">
+    <div class="setLabel"><b>Вид камеры</b><small>От третьего (3Л) или от первого лица (1Л)</small></div>
+    <div class="segGroup">
+     <button type="button" id="setCam3" class="segBtn">3-Е ЛИЦО (3Л)</button>
+     <button type="button" id="setCam1" class="segBtn">1-Е ЛИЦО (1Л)</button>
+    </div>
+   </div>
+   <div class="setRow">
+    <div class="setLabel"><b>Чувствительность обзора</b><small>Скорость поворота камеры касанием</small></div>
+    <div class="sliderGroup">
+     <input type="range" id="setSens" min="0.5" max="2.0" step="0.1" value="1.0">
+     <span id="setSensVal">1.0×</span>
+    </div>
+   </div>
+  </div>
+  <div class="setSection">
+   <h3>ЗВУК</h3>
+   <div class="setRow">
+    <div class="setLabel"><b>Звук в игре</b><small>Выстрелы, погода, реверберация и голос</small></div>
+    <div class="segGroup">
+     <button type="button" id="setSoundOn" class="segBtn">ВКЛ</button>
+     <button type="button" id="setSoundOff" class="segBtn">ВЫКЛ</button>
+    </div>
+   </div>
+  </div>
+  <div class="setSection">
+   <h3>ДИАГНОСТИКА</h3>
+   <div class="setRow">
+    <div class="setLabel"><b>Счётчик FPS и профайлер</b><small>Показывает FPS, вызовы отрисовки и причины фризов</small></div>
+    <div class="segGroup">
+     <button type="button" id="setProfOn" class="segBtn">ВКЛ</button>
+     <button type="button" id="setProfOff" class="segBtn">ВЫКЛ</button>
+    </div>
+   </div>
+   <div class="setRow">
+    <div class="setLabel"><b>Журнал ошибок и фризов</b><small>Все JS-ошибки, предупреждения, ресурсы и просадки FPS</small></div>
+    <div class="segGroup">
+     <button type="button" id="setOpenErrHist" class="segBtn accent">ИСТОРИЯ ОШИБОК (0)</button>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div id="errHistBody" hidden>
+  <div id="errHistToolbar">
+   <div id="errFilters">
+    <button type="button" data-ef="all" class="active">Все</button>
+    <button type="button" data-ef="err">Ошибки</button>
+    <button type="button" data-ef="freeze">Фризы</button>
+    <button type="button" data-ef="warn">Предупреждения</button>
+   </div>
+   <div id="errActions">
+    <button type="button" id="errCopyAll">СКОПИРОВАТЬ ВСЁ</button>
+    <button type="button" id="errClearAll">ОЧИСТИТЬ</button>
+   </div>
+  </div>
+  <div id="errHistMeta">Всего записей: 0</div>
+  <div id="errHistList"></div>
+ </div>
+ <div id="settingsFooter">
+  <button type="button" id="settingsDone" class="primary">ГОТОВО</button>
+ </div>
 </section>
 <section id="rack" hidden>
 <button id="ammoBack" data-i="close" aria-label="Закрыть"></button>

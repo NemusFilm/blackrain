@@ -88,7 +88,7 @@
       shape.quadraticCurveTo(-hw - b, hh + b, -hw - b, hh);
       shape.lineTo(-hw - b, -hh);
       shape.quadraticCurveTo(-hw - b, -hh - b, -hw, -hh - b);
-      const g = new T.ExtrudeGeometry(shape, { depth: Math.max(0.005, d - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1 });
+      const g = new T.ExtrudeGeometry(shape, { depth: Math.max(0.005, d - 2 * b), curveSegments: 2, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1 });
       g.center();
       this.addGeo(matKey, g, { x, y, z, color, rx, ry, rz });
     }
@@ -107,7 +107,7 @@
       for (let i = 1; i < pts2d.length; i++) s.lineTo(pts2d[i][0], pts2d[i][1]);
       s.closePath();
       const b = bevel || 0;
-      const g = new T.ExtrudeGeometry(s, { depth, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: 1 });
+      const g = new T.ExtrudeGeometry(s, { depth, curveSegments: 2, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: 1 });
       g.translate(0, 0, -depth * 0.5);
       this.addGeo(matKey, g, { x, y, z, color, rx, ry, rz });
     }
@@ -200,7 +200,7 @@
         if (!parts || !list.length) continue;
         for (const [matKey, geo] of Object.entries(parts)) {
           const im = new T.InstancedMesh(geo, resolve(matKey), list.length);
-          const _shadowArch = (name === 'wreck' || name === 'kiosk' || name === 'barricade' || name === 'jersey' || name === 'beacon' || name === 'log' || name === 'drum' || name === 'drumDent' || name.startsWith('boulder'));
+          const _shadowArch = (name === 'wreck' || name === 'kiosk' || name === 'barricade' || name === 'jersey' || name === 'beacon');
           im.castShadow = _shadowArch && matKey !== 'shine' && matKey !== 'glass';
           im.receiveShadow = true;
           for (let i = 0; i < list.length; i++) {
@@ -375,7 +375,7 @@
 
   function buildSandbag() {
     const pc = new PartCollector();
-    const g = new T.SphereGeometry(0.5, 20, 14);
+    const g = new T.SphereGeometry(0.5, 12, 8);
     const pa = g.attributes.position;
     for (let i = 0; i < pa.count; i++) {
       let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
@@ -580,7 +580,7 @@
       pc.bevelBox('dry', s * 0.40, 0.84, -0.35, 0.52, 0.56, 0.16, 0.03, 0x302927, -0.16);
     }
     // Steering wheel
-    pc.addGeo('dry', new T.TorusGeometry(0.16, 0.018, 8, 18), { x: -0.40, y: 0.92, z: 0.38, color: 0x1d1f21, rx: 0.45 });
+    pc.addGeo('dry', new T.TorusGeometry(0.16, 0.018, 6, 12), { x: -0.40, y: 0.92, z: 0.38, color: 0x1d1f21, rx: 0.45 });
     // Front grille slats + recessed headlights + steel bumpers
     pc.box('dry', 0, 0.56, 2.13, 1.04, 0.24, 0.05, 0x1c1e1f);
     for (let k = 0; k < 5; k++) pc.box('steel', 0, 0.48 + k * 0.04, 2.16, 0.96, 0.014, 0.02, 0x625d56);
@@ -593,7 +593,7 @@
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const wx = sx * 0.90, wz = sz * 1.38;
-        pc.addGeo('dry', new T.TorusGeometry(0.28, 0.115, 10, 20), { x: wx, y: 0.38, z: wz, color: 0x1b1d1f, ry: PI / 2 });
+        pc.addGeo('dry', new T.TorusGeometry(0.28, 0.115, 7, 14), { x: wx, y: 0.38, z: wz, color: 0x1b1d1f, ry: PI / 2 });
         pc.cyl('steel', wx + sx * 0.04, 0.38, wz, 0.21, 0.21, 0.06, 14, 0x5c5750, 0, 0, PI / 2);
         pc.cyl('rust', wx + sx * 0.07, 0.38, wz, 0.07, 0.07, 0.04, 10, 0x3c3732, 0, 0, PI / 2);
       }
@@ -804,7 +804,7 @@
       for (let b = 0; b < 5; b++) {
         const bx = -0.40 + b * 0.19;
         const bh = 0.20 + ((k + b) % 3) * 0.035;
-        pc.bevelBox('dry', bx, sy + 0.02 + bh * 0.5, 0.01, 0.055, bh, 0.21, 0.004, bookColors[(k * 3 + b) % bookColors.length], 0, 0, b === 4 ? -0.18 : 0);
+        pc.box('dry', bx, sy + 0.02 + bh * 0.5, 0.01, 0.055, bh, 0.21, bookColors[(k * 3 + b) % bookColors.length], 0, 0, b === 4 ? -0.18 : 0);
       }
     }
     return pc.toParts();

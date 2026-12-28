@@ -34,8 +34,8 @@ async function load(base) {
   base = base || '';
   if (typeof fetch === 'function' && typeof window !== 'undefined') {
     const [manifest, bin] = await Promise.all([
-      fetch(base + 'ishimura_model.json').then(r => r.json()),
-      fetch(base + 'ishimura_model.bin').then(r => r.arrayBuffer())
+      fetch(base + 'ishimura_model.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status + ' loading ' + base + 'ishimura_model.json'); return r.json(); }),
+      fetch(base + 'ishimura_model.bin').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status + ' loading ' + base + 'ishimura_model.bin'); return r.arrayBuffer(); })
     ]);
     return build(manifest, bin);
   }

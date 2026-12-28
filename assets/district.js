@@ -139,7 +139,7 @@ let _distBatcher=null;
 function cache(x,z,id){
  let b=addPlace('loot',x,z,id);b.obj=group(window._distParent||city,x,0,z);
  if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
-  b.obj.add(partsToGroup(BlackRainModels.buildLootCache()));
+  b.obj.add(partsToGroup(BlackRainModels.buildLootCache(),false,false));
  }else{
   let m=new T.Mesh(unit,new T.MeshPhongMaterial({color:0x897a4d,map:tex('Metal039')}));
   m.scale.set(.66,.49,.52);m.position.y=.29;b.obj.add(m);
