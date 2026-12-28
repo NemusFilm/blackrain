@@ -40,20 +40,20 @@
       wetness: 0.25,
     },
     norway: {
-      exposure: 1.12,
-      skyHex: 0x7f98b0,
-      fogHex: 0x9bb2c8,
-      fogDensity: 0.0085,
-      hemiSky: 0xd6e8f8,
-      hemiGround: 0x5c6d80,
-      hemiInt: 1.78,
-      keyHex: 0xe6f2ff,
-      keyInt: 2.35,
-      keyPos: [-28, 36, 22],
-      rimHex: 0x9cc4e8,
-      rimInt: 0.72,
-      rimPos: [24, 16, -26],
-      wetness: 0.12,
+      exposure: 1.24,
+      skyHex: 0x070d18,
+      fogHex: 0x0b1524,
+      fogDensity: 0.0078,
+      hemiSky: 0x2d4a70,
+      hemiGround: 0x101824,
+      hemiInt: 1.22,
+      keyHex: 0x86b5f0,
+      keyInt: 1.88,
+      keyPos: [-36, 42, -28],
+      rimHex: 0x4876ad,
+      rimInt: 0.58,
+      rimPos: [26, 18, 30],
+      wetness: 0.14,
     },
     testLab: {
       exposure: 1.06,
@@ -106,14 +106,24 @@
     ground.rotation.x = -PI / 2;
     ground.position.y = -4;
     envScene.add(ground);
-    // Specular key highlight patch in sky
+    // Specular key highlight patch in sky (smaller bright moon + subtle aurora arc for Norway night)
+    const isNwNight = isMountainKing === 'norway_snowball';
     const sunPatch = new T.Mesh(
-      new T.CircleGeometry(4.5, 16),
-      new T.MeshBasicMaterial({ color: p.keyHex })
+      new T.CircleGeometry(isNwNight ? 2.4 : 4.5, 16),
+      new T.MeshBasicMaterial({ color: isNwNight ? 0xdcecff : p.keyHex })
     );
-    sunPatch.position.set(p.keyPos[0] * 0.45, p.keyPos[1] * 0.45, p.keyPos[2] * 0.45);
+    sunPatch.position.set(p.keyPos[0] * 0.42, p.keyPos[1] * 0.42, p.keyPos[2] * 0.42);
     sunPatch.lookAt(0, 0, 0);
     envScene.add(sunPatch);
+    if (isNwNight) {
+      const aurora = new T.Mesh(
+        new T.PlaneGeometry(24, 3.2),
+        new T.MeshBasicMaterial({ color: 0x226e70, side: T.DoubleSide })
+      );
+      aurora.position.set(4, 10, -16);
+      aurora.lookAt(0, 0, 0);
+      envScene.add(aurora);
+    }
 
     const rt = pmrem.fromScene(envScene, 0.04);
     pmrem.dispose();

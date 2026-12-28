@@ -277,6 +277,24 @@ function draw(){
   if(streetLight){streetLight.color.setHex(pr?pr.hemiSky:0xcfe2ee);streetLight.groundColor.setHex(pr?pr.hemiGround:0x5c5344);streetLight.intensity=pr?pr.hemiInt:1.25;}
   if(viewSun)viewSun.intensity=pr?pr.keyInt:2.65;
   if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=pr?pr.rimInt:0.65;
+ }else if(isNw){
+  const pr=window._cinemaRig?window._cinemaRig.preset:null;
+  const inBk=!!(p&&p.norwayZone==='bunker');
+  if(inBk){
+   city.background.setHex(0x090d12);
+   city.fog.color.setHex(0x0c1118);
+   city.fog.density=0.022;
+   if(streetLight){streetLight.color.setHex(0x637e9e);streetLight.groundColor.setHex(0x252e3a);streetLight.intensity=1.08;}
+   if(viewSun)viewSun.intensity=0.14;
+   if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=0.18;
+  }else{
+   city.background.setHex(pr?pr.skyHex:0x070d18);
+   city.fog.color.setHex(pr?pr.fogHex:0x0b1524);
+   city.fog.density=pr?pr.fogDensity:0.0078;
+   if(streetLight){streetLight.color.setHex(pr?pr.hemiSky:0x2d4a70);streetLight.groundColor.setHex(pr?pr.hemiGround:0x101824);streetLight.intensity=pr?pr.hemiInt:1.22;}
+   if(viewSun){viewSun.color.setHex(pr?pr.keyHex:0x86b5f0);viewSun.intensity=pr?pr.keyInt:1.88;}
+   if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=pr?pr.rimInt:0.58;
+  }
  }else{
   const pr=window._cinemaRig?window._cinemaRig.preset:null;
   city.background.setHex(pr?pr.skyHex:0x6f8496).lerp(_bgSewer,depthBlend);
@@ -288,7 +306,7 @@ function draw(){
  }
  if(tunnelLight){tunnelLight.visible=true;tunnelLight.intensity=depthBlend>0.04?1.45*depthBlend:0;}
  if(rain)rain.visible=(isLab?!!window._labRainOn:(!isMK&&!isNw&&depthBlend<0.32));
- if(clouds)clouds.visible=!isLab&&depthBlend<0.65;
+ if(clouds)clouds.visible=!isLab&&!isNw&&depthBlend<0.65;
  flameTick();renderPuddles();
  // v0.26: Fast camera-frustum & fog-distance culling for SkinnedMesh NPCs (skin.frustumCulled=false)
  // Eliminates 200-500 wasted draw calls for off-screen / behind-camera / fog-hidden soldiers!

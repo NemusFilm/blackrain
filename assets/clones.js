@@ -524,6 +524,7 @@ function tickClones() {
     // Cautiously navigate toward flanking standoff position
     c.stance = goneLegs(c) ? 2 : 0;
     c.replan -= dt;
+    if (!Array.isArray(c.path)) c.path = [];
     if ((c.replan <= 0 || !c.path.length) && _cloneRouteBudget > 0) {
      _cloneRouteBudget--;
      c.replan = ran(1.1, 1.9);
@@ -531,7 +532,7 @@ function tickClones() {
      const perpZ = (best.x - c.x) / max(1, d);
      const gx = clamp(best.x + perpX * c.flankOffset * 1.35 - (best.x - c.x) / max(1, d) * c.standoff * 0.5, -34, 34);
      const gz = clamp(best.z + perpZ * c.flankOffset * 1.35 - (best.z - c.z) / max(1, d) * c.standoff * 0.5, -182, 54);
-     c.path = route(c, { x: gx, z: gz });
+     c.path = route(c, { x: gx, z: gz }) || [];
     }
     if (c.path.length) {
      const wp = c.path[0];
