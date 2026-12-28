@@ -212,6 +212,7 @@ function spawn(kind,x,z,y,state){
  if(kind==='commander')a.isCommander=true;
  if(!a.uid&&p)a.uid=p.nextUid++;kit(a);a.model=person(false,kind==='commander'?'soldier':kind);
  if(a.isCommander&&typeof attachCommanderAccents==='function')attachCommanderAccents(a.model);
+ if(a.mountedMg&&typeof bindMountedGunner==='function')bindMountedGunner(a);
  city.add(a.model.root);enemy.push(a);return a
 }
 function collides(x,z,y,h,r=.28,floor=0){
@@ -307,6 +308,8 @@ function pickWorstWound(a,allowPressed){
  let best=null,bs=-1;
  for(const h of a.holes||[]){
   if(!h||h.bandaged||h.clotted)continue;
+  // v0.27: never pick a wound on an amputated / missing limb segment
+  if(typeof bandageZoneMissing==='function'&&typeof classifyWoundZone==='function'&&bandageZoneMissing(a,classifyWoundZone(a,h).id,h))continue;
   if(!allowPressed&&h.pressed)continue;
   const s=woundSeverityRank(h);
   if(s>bs){bs=s;best=h;}
@@ -424,16 +427,18 @@ function hit(a,i,power,bloody=true,bullet=false,mark=null,attacker=null){
  if(bloody){
   // hotfix: ordinary rifle/pistol hits leave small bullet holes; large torn wounds only on heavy/repeated hits
   const priorNear=mark&&(a.holes||[]).some(h=>!h.edge&&hypot((h.x||0)-(mark.x||0),(h.y||0)-(mark.y||0),(h.z||0)-(mark.z||0))<.07);
-  const heavyHit=power>=34||!bullet&&power>=26||priorNear&&power>=22;
+  // v0.27: slightly fewer big/deep wounds — ordinary hits stay small wounds with blood trails
+  const heavyHit=power>=40||!bullet&&power>=32||priorNear&&power>=28;
   if(mark&&heavyHit){
    const az=typeof anatomicalZoneAt==='function'?anatomicalZoneAt(mark):null;
    const ev=az?.evisc&&power>=40?az.evisc:(i===2&&power>=44?'abdomen_mid':(i===1&&power>=46?'chest_l':null));
    const isHeavy=true;
-   mark={...mark,deep:isHeavy||!!ev,open:!!ev||((i===1||i===2)&&power>=24),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=28}
+   mark={...mark,deep:isHeavy||!!ev,open:!!ev||((i===1||i===2)&&power>=31),evisc:ev,zoneId:az?.id,zoneCode:az?.code,zoneLabel:az?.label,boneKey:az?.boneKey,fractured:power>=28}
   }
   if(!mark&&!me&&i===1&&p.knife&&power>=40&&dist(p,a)<2.1)
    mark={x:.05,y:1.012,z:-.105,bone:1,deep:true,open:true};
-  wound(a,i,dmg>37,mark)
+  wound(a,i,dmg>37,mark);
+  if(typeof reopenBandageNear==='function'&&a.bandagedZones?.length)reopenBandageNear(a,mark)
  }
  const severed=localTrauma(a,mark,bullet,bloody,power);
  if(severed){
@@ -608,7 +613,7 @@ function hostileFire(a,d,tgt=p){
  const gun=a.model.gun;
  a.model.root.updateMatrixWorld(true);
  tf.root.updateMatrixWorld(true);
- const A=(a.mountedMg?V(a.x+sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-cos(a.yaw)*1.12):gun.userData.muzzle.getWorldPosition(V())),B=V();
+ const A=(a.mountedMg?(typeof mountedMgMuzzle==='function'?mountedMgMuzzle(a):V(a.x+sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-cos(a.yaw)*1.12)):gun.userData.muzzle.getWorldPosition(V())),B=V();
  const node=tf.r[boneIdx];
  node.getWorldPosition(B);
  if(boneIdx===0){B.y+=ran(-.06,.05);B.x+=ran(-.07,.07);B.z+=ran(-.07,.07)}

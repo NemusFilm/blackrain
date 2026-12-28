@@ -77,7 +77,8 @@ function _pickEnemyTarget(a){
 }
 function perceive(a,d,sn,mg,tgt=p){
  const isP=tgt===p;
- const quiet=(isP&&(p.under||p.out||p.guard>0))||(!isP&&(tgt.dead||tgt.hp<=0))||(a.hold>now&&a.alert>0);
+ // v0.27: mounted MG gunners never 'hold' behind cover — they watch over the parapet from the MG
+ const quiet=(isP&&(p.under||p.out||p.guard>0))||(!isP&&(tgt.dead||tgt.hp<=0))||(a.hold>now&&a.alert>0&&!(mg&&a.mountedMg));
  const tgtAng=atan2(tgt.x-a.x,a.z-tgt.z);
  const rel=abs(turn(tgtAng-a.yaw));
  const mgArcLimit=PI/4; // Strict ±45° firing sector for mounted MG emplacements!
@@ -87,7 +88,7 @@ function perceive(a,d,sn,mg,tgt=p){
  if(a.check<=0){
   a.check=.087+rand()*.064;
   const inView=!mgOutOfArc&&d<range*(a.watch>.65?1.18:1)&&(rel<(a.watch>.7?1.57:sn?.8:1.12)||(!mg&&d<2.5));
-  a.see=!quiet&&inView&&trace(facePoint(a),tEye)>.997;
+  a.see=!quiet&&inView&&((mg&&a.mountedMg)?mountedMgSight(a,tgt):trace(facePoint(a),tEye)>.997);
   if(!quiet&&!a.see&&(tgt.striding||0)>.18&&d<(tgt.running?11:[6,2.9,1.3][tgt.stance||0])&&a.alert<1.6){
    let audible=abs(a.y-tgt.y)<1.9&&(d<3||trace(facePoint(a),tEye)>.95);
    if(audible)contact(a,{x:tgt.x+ran(-1,1),y:tgt.y,z:tgt.z+ran(-1,1)},4,false)
@@ -319,6 +320,7 @@ function patrol(a,gunner,sn,mg,d){
  march(a,.92,true)
 }
 function npc(a){
+ if(a.mountedMg&&typeof updateMountedMgRig==='function')updateMountedMgRig(a);
  if(a.climb){tickNpcLadder(a);return;}
  if(!a.dead&&a.hp>0&&typeof vents!=='undefined'&&vents.length&&(!!a.under!==!!p.under)&&a.alert>0){
   const v=vents.reduce((b,c)=>!b||dist(a,c)<dist(a,b)?c:b,null);
@@ -345,6 +347,7 @@ function npc(a){
  if(throwUpdate(a))return;
  if(a.alert<=0){a.wind=0;patrol(a,gunner,sn,mg,d);return}
  if(a.flinch>.22)return;
+ if(a.mountedMg)a.hold=0;
  if(a.hold>now&&d>5&&a.alert>0){a.see=false;a.wind=0;return}
  takeCover(a);
  if(!gunner)tactics(a,d);
@@ -365,7 +368,7 @@ function npc(a){
   }
   if(a.fire<=0&&rel<.22&&d>1.9){
    const _mgOk=!(mg&&a.mountedMg)||abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-(a.mgBearing??a.bearing??PI)))<=PI/4;
-   const _muz=(mg&&a.mountedMg)?V(a.x+sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-cos(a.yaw)*1.12):a.model.gun.userData.muzzle.getWorldPosition(V());
+   const _muz=(mg&&a.mountedMg)?mountedMgMuzzle(a):a.model.gun.userData.muzzle.getWorldPosition(V());
    if(_mgOk&&lineSafe(a,_muz,_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
   }
@@ -403,6 +406,7 @@ function npc(a){
 }
 // Tactical crouch & prone cover discipline (following smart NPC principles)
 function takeCover(a){
+ if(a.mountedMg){a.hold=0;return}
  if(a.dead||a.close||a.throwPlan||!a.see)return;
  if(now<(a.coverCheck||0))return;
  a.coverCheck=now+.42;
@@ -422,3 +426,104 @@ function takeCover(a){
   a.stance=1;a.stanceUntil=now+ran(1.1,2.0);
  }
 }
+
+// ===== v0.27: mounted MG rigs — receiver + barrel traverse with the gunner within ±45° =====
+const mountedMgRigs=[];
+let _mgRigMats=null;
+function _mgMats(){
+ if(!_mgRigMats)_mgRigMats={steel:new T.MeshPhongMaterial({color:0x1f2426,shininess:40,specular:0x333a3d}),dark:new T.MeshPhongMaterial({color:0x14181a,shininess:30,specular:0x222628}),ammo:new T.MeshPhongMaterial({color:0x494d3b,shininess:8})};
+ return _mgRigMats
+}
+function clearMountedMgRigs(){
+ for(const r of mountedMgRigs)detachObj(r.pivot);
+ mountedMgRigs.length=0;
+}
+window.clearMountedMgRigs=clearMountedMgRigs;
+function buildMountedMgRigs(){
+ clearMountedMgRigs();
+ const isMK=typeof isMountainKing==='function'&&isMountainKing();
+ const list=isMK?(typeof mkMgMounts!=='undefined'?mkMgMounts:[]):(typeof cityMgMounts!=='undefined'?cityMgMounts:[]);
+ const parent=(typeof missionWorldGroup!=='undefined'&&missionWorldGroup)||city;
+ const M=_mgMats();
+ for(const m of list){
+  const pivot=new T.Group();
+  pivot.position.set(m.x,m.y,m.z);
+  // local +Z of the pivot points along the mount's forward direction
+  const baseYaw=m.kind==='mk'?m.yaw:(m.kind==='bld'?PI/2-m.yaw:m.yaw+PI); // pivot local +Z -> mount forward
+  pivot.rotation.y=baseYaw;
+  const L=m.kind==='mk'?0.95:1.0;
+  const rec=new T.Mesh(new T.BoxGeometry(m.kind==='mk'?0.14:0.22,m.kind==='mk'?0.14:0.24,L*0.62),M.steel);
+  rec.position.set(0,0,-L*0.08);
+  const barrel=new T.Mesh(new T.CylinderGeometry(0.03,0.034,L*0.62,8),M.dark);
+  barrel.rotation.x=PI/2;barrel.position.set(0,0.02,L*0.45);
+  const jacket=new T.Mesh(new T.CylinderGeometry(0.046,0.046,L*0.28,8),M.steel);
+  jacket.rotation.x=PI/2;jacket.position.set(0,0.02,L*0.26);
+  // rear spade grips
+  for(const s of [-1,1]){
+   const grip=new T.Mesh(new T.BoxGeometry(0.035,0.11,0.05),M.dark);
+   grip.position.set(s*0.075,-0.02,-L*0.40);
+   pivot.add(grip);
+  }
+  const ammo=new T.Mesh(new T.BoxGeometry(0.16,0.13,0.12),M.ammo);
+  ammo.position.set(0.13,-0.05,-0.02);
+  pivot.add(rec,barrel,jacket,ammo);
+  pivot.userData.mountedMgRig=true;
+  parent.add(pivot);
+  const fx=m.kind==='mk'?Math.sin(m.yaw):Math.sin(m.yaw), fz=m.kind==='mk'?Math.cos(m.yaw):-Math.cos(m.yaw); // bld: forward (sin b, -cos b)
+  mountedMgRigs.push({pivot,mount:m,baseYaw,fx,fz,len:L,
+   muzzle:new T.Vector3(m.x+fx*L*0.76,m.y+0.02,m.z+fz*L*0.76),
+   gripX:m.x-fx*L*0.40,gripZ:m.z-fz*L*0.40});
+ }
+}
+window.buildMountedMgRigs=buildMountedMgRigs;
+
+function bindMountedGunner(a){
+ if(!a||!a.mountedMg)return null;
+ if(a._mgRig&&mountedMgRigs.includes(a._mgRig))return a._mgRig;
+ if(!mountedMgRigs.length)buildMountedMgRigs();
+ let best=null,bd=Infinity;
+ for(const r of mountedMgRigs){
+  const d=Math.hypot(r.mount.x-a.x,r.mount.z-a.z)+Math.abs((r.mount.y-1.1)-(a.y||0))*2;
+  if(d<bd){bd=d;best=r}
+ }
+ if(!best||bd>4.5)return null;
+ a._mgRig=best;best.gunner=a;
+ // Stand directly behind the rear grips
+ const back=0.42;
+ a.x=best.gripX-best.fx*back;a.z=best.gripZ-best.fz*back;
+ a.mgPos={x:best.mount.x,y:best.mount.y,z:best.mount.z};
+ a._mgHome={x:a.x,z:a.z};
+ return best
+}
+window.bindMountedGunner=bindMountedGunner;
+
+function mountedMgMuzzle(a){
+ const r=a._mgRig||bindMountedGunner(a);
+ if(!r)return V(a.x+Math.sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-Math.cos(a.yaw)*1.12);
+ const yaw=a.yaw??a.mgBearing??PI;
+ const fx=Math.sin(yaw),fz=-Math.cos(yaw);
+ // v0.27: muzzle sits past the sandbag parapet in front of the nest so shots clear it
+ const reach=r.mount.kind==='mk'?1.25:r.mount.kind==='bld'?1.05:1.15;
+ return V(r.mount.x+fx*reach,r.mount.y+0.06,r.mount.z+fz*reach)
+}
+window.mountedMgMuzzle=mountedMgMuzzle;
+
+function updateMountedMgRig(a){
+ if(!a?.mountedMg)return;
+ const r=bindMountedGunner(a);if(!r)return;
+ if(a.hp>0&&!a.dead&&a._mgHome){a.x=a._mgHome.x;a.z=a._mgHome.z}
+ const base=a.mgBearing??a.bearing??PI;
+ const off=clamp(turn((a.yaw??base)-base),-PI/4,PI/4);
+ const yaw=turn(base+off);
+ // pivot local +Z maps to (sin rot, cos rot); character forward is (sin yaw, -cos yaw) => rot = PI - yaw
+ r.pivot.rotation.y=PI-yaw;
+ r.pivot.visible=true;
+}
+window.updateMountedMgRig=updateMountedMgRig;
+
+function mountedMgSight(a,target){
+ const A=mountedMgMuzzle(a);
+ const B=typeof _targetEye==='function'?_targetEye(target):V(target.x,target.y+1.5,target.z);
+ return trace(A,B)>.997
+}
+window.mountedMgSight=mountedMgSight;

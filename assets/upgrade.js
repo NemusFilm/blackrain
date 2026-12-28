@@ -133,8 +133,8 @@ function apartments(X,Z,id){
    const gx=x+side*.46,gy=ny+1.06;
    pole('rust',gx-side*.12,ny+.54,z,.042,1.02,0x252a2c);
    for(let legS of [-1,1])line(V(gx-side*.12,ny+.88,z),V(gx-side*.42,ny+.04,z+legS*.32),.028,0x252a2c,'rust');
-   box('rust',gx,gy,z,.68,.16,.18,0x1f2426); // Heavy MG receiver
-   pole('dry',gx+side*.58,gy+.02,z,.032,.78,0x1a1e20,0,0,PI/2); // Heavy barrel pointing out window
+   // v0.27: receiver + barrel are the traversing mountedMgRig
+   cityMgMounts.push({x:gx,y:gy,z,yaw:side*PI/2,kind:'bld'});
    box('rust',gx-side*.06,gy-.04,z+.19,.20,.16,.14,0x494d3b); // Ammo box
   }
  }

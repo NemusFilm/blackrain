@@ -128,11 +128,11 @@ function fleshMaterial(hero){
  const mat=hero?material(0x07080b,112).clone():new T.MeshPhongMaterial({color:0x575948,shininess:11,specular:0x191c1c});
  const vars={scorch:{value:0},drain:{value:new Float32Array(24)},damageP:{value:Array.from({length:24},()=>new T.Vector4(0,-2,0,.001))},amount:{value:new T.Vector4()},mov:{value:0},fabric:{value:tex('Ground048')},burnMap:{value:getBurnTex()}};
  mat.userData.vars=vars;
- mat.customProgramCacheKey=()=>hero?'ethan-03':'patrol-03';
+ mat.customProgramCacheKey=()=>hero?'ethan-027':'patrol-027';
  mat.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,vars);surfaceShader(shader);if(hero)clayVarying(shader);
-  shader.vertexShader='attribute float runoff;varying float vein;varying vec3 restPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPos=position;vein=runoff;');
-  shader.fragmentShader=`varying float vein;varying vec3 restPos;uniform float scorch;uniform vec4 damageP[24],amount;uniform float drain[24];uniform float mov;uniform sampler2D fabric;uniform sampler2D burnMap;
+  Object.assign(shader.uniforms,vars);surfaceShader(shader);if(!shader.vertexShader.includes('mudDepth'))clayVarying(shader);
+  shader.vertexShader='attribute float runoff;attribute float bandage;attribute float bandageSoak;varying float vein;varying float gauze;varying float gauzeSoak;varying vec3 restPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPos=position;vein=runoff;gauze=bandage;gauzeSoak=bandageSoak;');
+  shader.fragmentShader=`varying float vein;varying float gauze;varying float gauzeSoak;varying vec3 restPos;uniform float scorch;uniform vec4 damageP[24],amount;uniform float drain[24];uniform float mov;uniform sampler2D fabric;uniform sampler2D burnMap;
    float scatter(vec2 p){return fract(sin(dot(floor(p),vec2(13.312,31.411)))*3123.27);}\n`+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 q=restPos;
    vec2 st=q.xy+q.z*vec2(.73,.11);
@@ -194,16 +194,103 @@ function fleshMaterial(hero){
     vec3 raised=mix(vec3(.084,.002,.002),vec3(.027,.001,.0006),smoothstep(.45,.97,scarShade.x));
     outgoingLight=mix(outgoingLight,raised*(.76+n*.53)+.33*reflectedLight.directSpecular,stain*.86);
    }
-   if(amount.w>.0&&vein>.05){
-    float line=smoothstep(.14,.56,vein+.22*n-.06*scatter(st*290.));
-    float gloss=.035+.11*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.6);
-    vec3 rivCol=vec3(.26+.18*n,.008,.009)+gloss*reflectedLight.directSpecular*6.5;
-    outgoingLight=mix(outgoingLight,rivCol,line*.96);
+   if(amount.w>.0&&vein>.08){
+    float line=smoothstep(.30,.73,vein+.24*n-.081*scatter(st*290.));
+    float gloss=.019+.075*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+    outgoingLight=mix(outgoingLight,vec3(.11+.092*n,.003,.005)+gloss*reflectedLight.directSpecular*5.,line*.94);
    }
+   // v0.27: textured woven-gauze bandage painted on the body surface (no extra meshes / draw calls)
+   if(gauze>.02){
+    float cover=smoothstep(.05,.42,gauze);
+    float wx=restPos.x+restPos.z*.83,wy=restPos.y;
+    float warp=smoothstep(.18,.82,.5+.5*sin(wx*560.));
+    float weft=smoothstep(.18,.82,.5+.5*sin(wy*560.+1.3));
+    float weave=mix(warp,weft,step(.5,fract(wx*89.)));
+    float strip=smoothstep(.0,.22,abs(fract(wy*11.5+(restPos.x+restPos.z)*2.2)-.5));
+    vec3 gz=mix(vec3(.70,.68,.62),vec3(.91,.89,.83),weave)*(.90+.10*strip);
+    gz*=.93+.07*scatter(st*520.);
+    // mud / dirt from the clay attribute (crawling, rain, blasts)
+    float gd=smoothstep(.02,.85,mudDepth)*(.72+.28*n);
+    gz=mix(gz,vec3(.20,.135,.075)*(.7+.6*n),clamp(gd,0.,.88));
+    // bleed-through: dark crimson soaking outward through the gauze
+    float sk=clamp(gauzeSoak,0.,1.);
+    float soak=smoothstep(.04,.62,sk*(.78+.34*gauze)+.10*(weave-.5)*sk);
+    vec3 soaked=mix(vec3(.30,.018,.016),vec3(.105,.004,.006),smoothstep(.35,1.,sk));
+    gz=mix(gz,soaked*(.85+.3*weave),soak*.94);
+    float gg=.05*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+    outgoingLight=mix(outgoingLight,gz+gg*reflectedLight.directSpecular*soak*4.,cover);
+   }
+
    #include <opaque_fragment>`)
  };
  return mat
 }
+
+// ===== v0.27: textured bandages (per-vertex attributes painted on the body surface) =====
+const bandageBytes=n=>new T.Uint8BufferAttribute(new Uint8Array(n),1,true).setUsage(T.DynamicDrawUsage);
+function bandageLayer(f){
+ if(!f?.skin)return null;
+ let g=f.skin.geometry;
+ const baseG=f.baseGeo||(f.hero?mainSuit:skinGeo);
+ if(g===baseG&&(g===skinGeo||g===soldierGeo||(typeof _cloneSuitGeo!=='undefined'&&g===_cloneSuitGeo))){g=baseG.clone();f.skin.geometry=g}
+ const n=g.attributes.position.count;
+ if(!f.bandageCov||f.bandageCov.count!==n){f.bandageCov=bandageBytes(n);f.bandageSoak=bandageBytes(n);f._bandageDirty=true}
+ if(g.attributes.bandage!==f.bandageCov){g.setAttribute('bandage',f.bandageCov);f._bandageDirty=true}
+ if(g.attributes.bandageSoak!==f.bandageSoak){g.setAttribute('bandageSoak',f.bandageSoak);f._bandageDirty=true}
+ return f.bandageCov
+}
+window.bandageLayer=bandageLayer;
+// Soldier (Fuse) materials: add the 0.10 runoff vein + textured bandage to every clothing/body material.
+function injectSoldierSurface(mat,key){
+ if(!mat||mat.userData._surf027)return mat;
+ mat.userData._surf027=true;
+ const prevCompile=mat.onBeforeCompile,prevKey=mat.customProgramCacheKey;
+ mat.customProgramCacheKey=function(){return (prevKey?prevKey.call(this):'')+'|surf027-'+key};
+ mat.onBeforeCompile=function(shader,renderer){
+  if(prevCompile)prevCompile.call(this,shader,renderer);
+  if(!shader.vertexShader.includes('mudDepth'))clayVarying(shader);
+  if(shader.vertexShader.includes('varying float vein;'))return;
+  shader.vertexShader='attribute float runoff;attribute float bandage;attribute float bandageSoak;varying float vein;varying float gauze;varying float gauzeSoak;varying vec3 restPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPos=position;vein=runoff;gauze=bandage;gauzeSoak=bandageSoak;');
+  shader.fragmentShader=`varying float vein;varying float gauze;varying float gauzeSoak;varying vec3 restPos;uniform sampler2D fabric;
+   float scatter(vec2 p){return fract(sin(dot(floor(p),vec2(13.312,31.411)))*3123.27);}\n`+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   {
+   vec3 q=restPos;
+   vec2 st=q.xy+q.z*vec2(.73,.11);
+   vec3 soil=texture2D(fabric,st*.83).rgb;
+   float n=soil.r*2.7;
+   if(vein>.08){
+    float line=smoothstep(.30,.73,vein+.24*n-.081*scatter(st*290.));
+    float gloss=.019+.075*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+    outgoingLight=mix(outgoingLight,vec3(.11+.092*n,.003,.005)+gloss*reflectedLight.directSpecular*5.,line*.94);
+   }
+   // v0.27: textured woven-gauze bandage painted on the body surface (no extra meshes / draw calls)
+   if(gauze>.02){
+    float cover=smoothstep(.05,.42,gauze);
+    float wx=restPos.x+restPos.z*.83,wy=restPos.y;
+    float warp=smoothstep(.18,.82,.5+.5*sin(wx*560.));
+    float weft=smoothstep(.18,.82,.5+.5*sin(wy*560.+1.3));
+    float weave=mix(warp,weft,step(.5,fract(wx*89.)));
+    float strip=smoothstep(.0,.22,abs(fract(wy*11.5+(restPos.x+restPos.z)*2.2)-.5));
+    vec3 gz=mix(vec3(.70,.68,.62),vec3(.91,.89,.83),weave)*(.90+.10*strip);
+    gz*=.93+.07*scatter(st*520.);
+    // mud / dirt from the clay attribute (crawling, rain, blasts)
+    float gd=smoothstep(.02,.85,mudDepth)*(.72+.28*n);
+    gz=mix(gz,vec3(.20,.135,.075)*(.7+.6*n),clamp(gd,0.,.88));
+    // bleed-through: dark crimson soaking outward through the gauze
+    float sk=clamp(gauzeSoak,0.,1.);
+    float soak=smoothstep(.04,.62,sk*(.78+.34*gauze)+.10*(weave-.5)*sk);
+    vec3 soaked=mix(vec3(.30,.018,.016),vec3(.105,.004,.006),smoothstep(.35,1.,sk));
+    gz=mix(gz,soaked*(.85+.3*weave),soak*.94);
+    float gg=.05*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+    outgoingLight=mix(outgoingLight,gz+gg*reflectedLight.directSpecular*soak*4.,cover);
+   }
+   }
+   #include <opaque_fragment>`);
+ };
+ mat.needsUpdate=true;
+ return mat
+}
+
 let _cloneSuitGeo=null,_cloneCleanSuitMat=null,_heroCollarProto=null,_heroShoeProto=null;
 const _cloneMudMats=[null,null,null,null,null];
 const _soldierMudMats=[null,null,null,null,null];
@@ -277,6 +364,7 @@ function getSoldierMudMats(tier){
  const t=clamp(tier|0,0,4);
  if(!_soldierMudMats[t]){
   const mats=soldierMaterials();
+  mats.forEach((m,i)=>injectSoldierSurface(m,'t'+t+'g'+i));
   if(t>0){
    const [lvl,hLim]=_npcMudCfg[t];
    const gNames=soldierRigData.groups.map(g=>g.name);
@@ -374,7 +462,9 @@ function suitCondition(a,f){
   // Keep clones permanently on shared suit material to prevent WebGL shader/material churn!
   return;
  }
- if(a.holes?.length&&!prefs.less&&!f.isFuse)streamLayer(a,f);
+ if(a.holes?.length&&!prefs.less)streamLayer(a,f);
+ if(typeof bandageLayer==='function')bandageLayer(f);
+ if(typeof syncTexturedBandages==='function')syncTexturedBandages(a,f);
  const mat0=Array.isArray(f.skin.material)?f.skin.material[0]:f.skin.material;
  const U=mat0?.userData?.vars;
  if(!U)return;
@@ -564,7 +654,7 @@ function animate(a,f){
   }
   follow(r,h,2);
   let grip=a.mountedMg&&!dead
-   ? V(s*0.12, 1.08, -0.58)
+   ? V(s*0.085, (a.mgPos?.y!=null?a.mgPos.y-(a.y||0)-0.06:1.10), -0.50)
    : V(s<0?-.023:.012,-.048,s<0?-.207:.074).applyQuaternion(gun.quaternion).add(gun.position);
   if(!a.mountedMg)grip.y+=.018;
   if(!hero&&s<0&&load>0)grip.lerp(gun.position.clone().add(V(-.06,.094,-.054)),load);

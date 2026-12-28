@@ -256,10 +256,19 @@ function draw(){
   const _fx=_fwd.x,_fz=_fwd.z,_fl=hypot(_fx,_fz)||1,_nx=_fx/_fl,_nz=_fz/_fl;
   const _maxD2=(isMK?52:38)**2;
   const _cullList=(typeof clones!=='undefined'&&clones.length)?[...enemy,...clones]:enemy;
+  // v0.27: corpse budget — only the 10 nearest corpses (dead clones / dead NPCs) are drawn
+  const _corpseKeep=new Set();
+  {
+   const dead=[];
+   for(const c of _cullList){if(c&&c.model&&(c.dead||c.hp<=0)){const dx=c.x-_cx,dz=c.z-_cz;dead.push([dx*dx+dz*dz,c]);}}
+   dead.sort((q,w)=>q[0]-w[0]);
+   for(let i=0;i<Math.min(10,dead.length);i++)_corpseKeep.add(dead[i][1]);
+  }
   for(let _ci=0;_ci<_cullList.length;_ci++){
    const _e=_cullList[_ci],_m=_e.model;
    if(!_m||!_m.root)continue;
    if(!!_e.under!==!!p.under&&!p.climb){_m.root.visible=false;continue;}
+   if((_e.dead||_e.hp<=0)&&!_corpseKeep.has(_e)){_m.root.visible=false;continue;}
    const _dx=_e.x-_cx,_dz=_e.z-_cz,_d2=_dx*_dx+_dz*_dz;
    if(_d2>_maxD2){_m.root.visible=false;continue;}
    if(_d2>20){
@@ -273,6 +282,25 @@ function draw(){
    if(_m.loadout&&_m.loadout.web)_m.loadout.web.visible=_d2<484&&!((_m.loss||0)&bodyBits);
    if(_m.gun&&!_e.mountedMg)_m.gun.visible=_m.gun.visible&&_d2<784;
    if(_m.shadow)_m.shadow.visible=_d2<1225;
+   // v0.27: intact clones/NPCs never draw internal skeleton, wound interiors or idle fluid overlays
+   if(_e.isClone||_m.isClone){
+    const intact=!(_e.loss||_m.loss);
+    const deep=(_e.holes||[]).some(h=>h&&(h.deep||h.open||h.evisc||h.fractured));
+    const corpse=_e.dead||_e.hp<=0;
+    if(_m.skel?.parts&&((intact&&!deep)||(corpse&&_d2>64))){for(const k in _m.skel.parts){const sp=_m.skel.parts[k];if(sp)sp.visible=false;}}
+    if(_m.fluidOverlays){
+     const fo=_m.fluidOverlays;
+     if(fo.uMesh&&!(fo.uDeg>0.01))fo.uMesh.visible=false;
+     if(fo.dMesh&&!(fo.dDeg>0.01))fo.dMesh.visible=false;
+    }
+    if(intact&&!deep&&_m.interior?.length)for(const im of _m.interior)if(im&&!im.userData?.isHeadWound)im.visible=false;
+    if(_d2>400){if(_m.collar)_m.collar.visible=false;if(_m.kit)_m.kit.visible=false;if(_m.shadow)_m.shadow.visible=false;}
+    if(corpse){
+     // corpses: drop small attachments that cost draw calls (shadow, collar, kit, gun already dropped)
+     if(_m.shadow)_m.shadow.visible=false;
+     if(_d2>144){if(_m.collar)_m.collar.visible=false;if(_m.kit)_m.kit.visible=false;if(_m.gun)_m.gun.visible=false;}
+    }
+   }
   }
  }
  renderer.render(scene,camera);

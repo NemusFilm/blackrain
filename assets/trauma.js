@@ -220,6 +220,20 @@ function shockWave(origin){
   const force=clamp(1-d/7.3)*exposure;
   if(force<.025)continue;
   blastZones(a,nodes,origin,visible,force);
+  // v0.27: blasts/shrapnel pepper exposed body parts with several distinct SMALL wounds (blood trails)
+  if(force>.06&&typeof wound==='function'){
+   const smallN=force>.45?4:force>.2?3:2;
+   const spots=[[0,1.50,-.09,4],[.03,1.22,-.11,2],[-.04,1.02,-.11,1],[.17,1.12,-.03,8],[-.18,1.0,-.02,14],[.1,0.62,-.08,5],[-.1,0.34,-.07,12],[.11,0.66,-.07,11]];
+   const off=Math.floor(rand()*spots.length);
+   for(let k=0;k<smallN;k++){
+    const sp=spots[(off+k*3)%spots.length];
+    if(a.loss&&sp[3]!==4&&typeof cutRegions==='function'){/* keep */}
+    const mk={x:sp[0]+ran(-.02,.02),y:sp[1]+ran(-.03,.03),z:sp[2]+ran(-.01,.01),bone:sp[3],r:ran(.024,.04),small:true};
+    if(sp[3]===4){mk.headHit=true;mk.face=[mk.x,mk.y-1.50,mk.z]}
+    a.holes=a.holes||[];
+    a.holes.unshift({...mk,time:now});
+   }
+  }
   if(force>.53&&!missing(a,byFlag[32768])&&visible(1)){
    let q=origin.clone().sub(nodes[1]).applyQuaternion(f.root.quaternion.clone().invert());
    const front=q.z<=0||force>.79;

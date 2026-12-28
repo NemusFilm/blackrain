@@ -92,9 +92,11 @@ function pickHealAnimProfile(a) {
  // Pick most severe unbandaged wound
  let targetH = null;
  if (a.holes?.length) {
-  targetH = a.holes.find(h => !h.bandaged && (h.evisc || h.open || h.deep || h.fractured))
-   || a.holes.find(h => !h.bandaged)
-   || a.holes[0];
+  const intactH = a.holes.filter(h => h && !bandageZoneMissing(a, classifyWoundZone(a, h).id, h));
+  targetH = intactH.find(h => !h.bandaged && (h.evisc || h.open || h.deep || h.fractured))
+   || intactH.find(h => !h.bandaged)
+   || intactH[0] || null;
+  if(!targetH)return { profile: HEAL_ANIM_CATALOG[0], zone: HEAL_ZONES[4], wound: null, severe: false, none: true };
  }
  const zone = classifyWoundZone(a, targetH);
  const severe = !!(targetH && (targetH.deep || targetH.open || targetH.evisc || targetH.fractured)) || (a.bleedSerious || 0) > 0;
@@ -163,53 +165,186 @@ function _getWrapGeo(zone) {
  return _wrapGeoCache[key];
 }
 
-function attachBodyBandage(a, f, zoneId, bloody = true) {
- if (!a || !f) return null;
- const zone = HEAL_ZONES.find(z => z.id === zoneId) || HEAL_ZONES[4];
- if (!a.bandagedZones) a.bandagedZones = [];
- if (!a.bandagedZones.some(b => b.zone === zone.id)) {
-  a.bandagedZones.push({ zone: zone.id, bone: zone.bone, bloody: !!bloody });
- }
- if (!f._bodyBandages) f._bodyBandages = {};
- if (f._bodyBandages[zone.id]) {
-  f._bodyBandages[zone.id].visible = true;
-  if (bloody) f._bodyBandages[zone.id].material = _getGauzeMat(true);
-  return f._bodyBandages[zone.id];
- }
- const parent = (zone.bone === 4 && f.head && !f.isFuse) ? f.head : f.r?.[zone.bone];
- if (!parent) return null;
- const mesh = new T.Mesh(_getWrapGeo(zone), _getGauzeMat(!!bloody));
- mesh.frustumCulled = false;
- mesh.userData.isBandage = true;
- if (zone.bone === 4) {
-  mesh.position.set(0, zone.id === 'forehead' ? 0.055 : -0.015, -0.008);
- } else if (zone.bone === 14 || zone.bone === 8 || zone.bone === 15 || zone.bone === 9) {
-  mesh.position.set(0, zone.id.startsWith('shoulder') ? 0.0 : -0.11, 0);
- } else if (zone.bone === 11 || zone.bone === 5 || zone.bone === 12 || zone.bone === 6) {
-  mesh.position.set(0, -0.17, 0);
- } else {
-  mesh.position.set(0, zone.bone === 2 ? 0.03 : 0.0, 0);
- }
- parent.add(mesh);
- f._bodyBandages[zone.id] = mesh;
- return mesh;
-}
-window.attachBodyBandage = attachBodyBandage;
 
-function clearBodyBandages(a, f) {
- if (a) a.bandagedZones = [];
- if (f?._bodyBandages) {
-  for (const k in f._bodyBandages) detachObj(f._bodyBandages[k]);
-  f._bodyBandages = {};
+// ===== v0.27: TEXTURED bandages painted onto the body surface (replaces 3D wrap meshes) =====
+// Zone -> body region in rest space. bones use driver-bone ids (mh.driver maps Ethan/clone rigs).
+const BANDAGE_REGION={
+ forehead:{bones:[4],y0:1.525,y1:1.66,head:true},
+ cheek_l:{bones:[4],y0:1.455,y1:1.535,head:true},
+ cheek_r:{bones:[4],y0:1.455,y1:1.535,head:true},
+ neck:{bones:[3,4],y0:1.385,y1:1.475},
+ chest_l:{bones:[2,3],y0:1.17,y1:1.345},
+ chest_r:{bones:[2,3],y0:1.17,y1:1.345},
+ ribs:{bones:[1,2],y0:1.07,y1:1.21},
+ abdomen:{bones:[0,1],y0:0.93,y1:1.08},
+ lower_back:{bones:[0,1],y0:0.90,y1:1.06},
+ shoulder_l:{bones:[14,2,3],y0:1.27,y1:1.42,side:1},
+ shoulder_r:{bones:[8,2,3],y0:1.27,y1:1.42,side:-1},
+ upper_arm_l:{bones:[14],y0:1.06,y1:1.30},
+ upper_arm_r:{bones:[8],y0:1.06,y1:1.30},
+ forearm_l:{bones:[15,16],y0:0.80,y1:1.02},
+ forearm_r:{bones:[9,10],y0:0.80,y1:1.02},
+ thigh_l:{bones:[11],y0:0.50,y1:0.80},
+ thigh_r:{bones:[5],y0:0.50,y1:0.80},
+ shin_l:{bones:[12,6,13,7],y0:0.12,y1:0.42}
+};
+
+// v0.27: never bandage amputated / missing limb segments
+const BANDAGE_ZONE_FLAG={
+ shoulder_l:256, upper_arm_l:256, forearm_l:1,
+ shoulder_r:512, upper_arm_r:512, forearm_r:2,
+ thigh_l:1024, thigh_r:2048, shin_l:4,
+ neck:8192, forehead:4096, cheek_l:4096, cheek_r:4096
+};
+function bandageZoneMissing(a,zoneId,wound){
+ if(!a)return false;
+ const loss=a.loss||0;
+ if(!loss)return false;
+ let flag=BANDAGE_ZONE_FLAG[zoneId]||0;
+ if(zoneId==='shin_l'&&wound){
+  const b=wound.bone;
+  flag=(b===6||b===7||b===13)?8:4; // right shin/foot vs left
+  if(b===7||b===13)flag|= (b===7?64:128);
+ }
+ if(zoneId==='shin_l'&&wound&&(wound.bone===7||wound.bone===13)){
+  const footFlag=wound.bone===7?64:128;
+  if(loss&footFlag)return true;
+ }
+ if(flag&&(loss&flag))return true;
+ // distal loss removes proximal? missing() checks chain: if a more proximal segment is gone, distal is gone
+ if(flag&&typeof byFlag!=='undefined'&&byFlag[flag]&&typeof missing==='function'&&missing(a,byFlag[flag]))return true;
+ if(wound&&wound.bone!=null&&typeof regions!=='undefined'){
+  for(const rg of regions){ if(rg.at===wound.bone&&typeof missing==='function'&&missing(a,rg))return true; }
+ }
+ return false;
+}
+window.bandageZoneMissing=bandageZoneMissing;
+function stripBandagesOnLoss(a,f){
+ if(!a?.bandagedZones?.length)return;
+ const before=a.bandagedZones.length;
+ a.bandagedZones=a.bandagedZones.filter(bz=>!bandageZoneMissing(a,bz.zone,bz.wound||{bone:bz.bone}));
+ if(a.bandagedZones.length!==before&&f){
+  if(f.bandageCov){f.bandageCov.array.fill(0);f.bandageSoak.array.fill(0);}
+  for(const bz of a.bandagedZones)bz.painted=false;
+  f._bandageDirty=true;f._bandageLoss=a.loss||0;
  }
 }
-window.clearBodyBandages = clearBodyBandages;
+window.stripBandagesOnLoss=stripBandagesOnLoss;
 
-function restoreBodyBandages(a, f) {
- if (!a?.bandagedZones?.length || !f) return;
- for (const bz of a.bandagedZones) attachBodyBandage(a, f, bz.zone, bz.bloody);
+function _bandageBoneOf(f,base,i){
+ const raw=base.attributes.skinIndex.getX(i);
+ return f.hero&&typeof mh!=='undefined'&&mh.driver?mh.driver[raw]:raw
 }
-window.restoreBodyBandages = restoreBodyBandages;
+function paintTexturedBandage(a,f,bz){
+ const cov=bandageLayer(f);if(!cov)return;
+ const base=f.baseGeo||(f.hero?mainSuit:skinGeo),P=base.attributes.position;
+ const reg=BANDAGE_REGION[bz.zone]||BANDAGE_REGION.chest_l;
+ const n=Math.min(cov.count,P.count);
+ const lossMask=(a.loss&&typeof cutRegions==='function')?cutRegions(base,f.hero):null;
+ const wy=bz.y,useWound=Number.isFinite(wy)&&!reg.head;
+ let y0=reg.y0,y1=reg.y1;
+ if(useWound){y0=wy-0.085;y1=wy+0.085}
+ const soak=Math.round(255*clamp(bz.soak||0));
+ for(let i=0;i<n;i++){
+  const y=P.getY(i),x=P.getX(i);
+  if(y<y0-0.02||y>y1+0.02)continue;
+  if(lossMask&&(lossMask[i]&(a.loss||0)))continue; // amputated segment: never paint
+  const b=_bandageBoneOf(f,base,i);
+  if(!reg.bones.includes(b))continue;
+  if(reg.side&&Math.sign(x)!==reg.side&&Math.abs(x)>0.06)continue;
+  if(useWound&&bz.x!=null&&reg.bones.length===1&&Math.hypot(x-(bz.x||0))>0.2)continue;
+  // soft band edges
+  const e=Math.min(y-(y0-0.02),(y1+0.02)-y);
+  const w=clamp(e/0.035);
+  cov.array[i]=Math.max(cov.array[i],Math.round(255*w));
+  if(soak>0)f.bandageSoak.array[i]=Math.max(f.bandageSoak.array[i],Math.round(soak*w));
+ }
+ cov.needsUpdate=true;f.bandageSoak.needsUpdate=true;
+ bz.painted=true;
+}
+function _removeBandageMeshes(f){
+ if(!f)return;
+ if(f._bodyBandages){for(const k in f._bodyBandages)detachObj(f._bodyBandages[k]);f._bodyBandages={}}
+ f.root?.traverse?.(m=>{if(m.userData?.isBandage&&m.parent)m.parent.remove(m)});
+}
+function attachBodyBandage(a,f,zoneId,bloody=false){
+ if(!a||!f)return null;
+ const zone=HEAL_ZONES.find(z=>z.id===zoneId)||HEAL_ZONES[4];
+ if(!a.bandagedZones)a.bandagedZones=[];
+ let bz=a.bandagedZones.find(b=>b.zone===zone.id);
+ if(!bz){
+  // Anchor the wrap on the wound that was just bandaged (or the matching wound)
+  const h=(a._bandageTarget&&a._bandageTarget.bandaged?a._bandageTarget:null)||(a.holes||[]).find(h=>h&&h.bandaged&&classifyWoundZone(a,h).id===zone.id)||null;
+  bz={zone:zone.id,bone:zone.bone,bloody:false,soak:0,heavy:!!(h&&(h.deep||h.open||h.evisc||h.fractured||h.edge))||!!bloody&&false};
+  if(h){bz.x=h.face?(h.face[0]||0):(h.x||0);bz.y=h.face?1.50+(h.face[1]||0):h.y;bz.z=h.face?(h.face[2]||0):(h.z||0);bz.wound=h}
+  a.bandagedZones.push(bz);
+ }
+ _removeBandageMeshes(f);
+ if(bandageZoneMissing(a,zone.id,bz.wound)){
+  a.bandagedZones=a.bandagedZones.filter(b=>b!==bz);
+  return null;
+ }
+ bz.painted=false;
+ paintTexturedBandage(a,f,bz);
+ return bz;
+}
+window.attachBodyBandage=attachBodyBandage;
+
+function clearBodyBandages(a,f){
+ if(a)a.bandagedZones=[];
+ _removeBandageMeshes(f);
+ if(f?.bandageCov){f.bandageCov.array.fill(0);f.bandageSoak.array.fill(0);f.bandageCov.needsUpdate=true;f.bandageSoak.needsUpdate=true}
+}
+window.clearBodyBandages=clearBodyBandages;
+
+function restoreBodyBandages(a,f){
+ if(!a?.bandagedZones?.length||!f)return;
+ _removeBandageMeshes(f);
+ for(const bz of a.bandagedZones)paintTexturedBandage(a,f,bz);
+}
+window.restoreBodyBandages=restoreBodyBandages;
+
+// Keep painted bandages attached to the current geometry, grow bleed-through, repaint soak.
+function syncTexturedBandages(a,f){
+ if(!f?.bandageCov)return;
+ _removeBandageMeshes(f);
+ if(a&&(f._bandageLoss||0)!==(a.loss||0)){stripBandagesOnLoss(a,f);f._bandageLoss=a.loss||0;if(f.bandageCov){f.bandageCov.array.fill(0);f.bandageSoak.array.fill(0);}for(const bz of a.bandagedZones||[])bz.painted=false;}
+ const zones=a?.bandagedZones;
+ if(!zones?.length){if(f._bandageClearedLoss!==true&&f.bandageCov&&!zones?.length){}return;}
+ let dirty=!!f._bandageDirty;
+ for(const bz of zones){
+  if(!bz.painted||f._bandageDirty){paintTexturedBandage(a,f,bz);dirty=true}
+  const h=bz.wound;
+  const heavy=bz.heavy||(h&&(h.deep||h.open||h.evisc||h.fractured));
+  const rate=(heavy?0.055:0.006)+(bz.reopened?0.09:0);
+  const cap=heavy?1:(bz.reopened?0.85:0.28);
+  if((bz.soak||0)<cap&&(a.bloodMl==null||a.bloodMl>0)){bz.soak=Math.min(cap,(bz.soak||0)+rate*Math.min(dt||0.016,0.05));}
+  const sv=Math.round(255*clamp(bz.soak||0));
+  if(sv!==(bz._sv??-1)){bz._sv=sv;bz.painted=false;paintTexturedBandage(a,f,bz);dirty=true}
+  // Soaked bandage bleeds through: the covered wound can drip again from its runoff tip
+  if(h&&bz.soak>0.55)h.bandageSoak=bz.soak;
+ }
+ f._bandageDirty=false;
+ if(dirty){f.bandageCov.needsUpdate=true;f.bandageSoak.needsUpdate=true}
+}
+window.syncTexturedBandages=syncTexturedBandages;
+
+// A new hit on a bandaged region re-opens it -> blood soaks through the gauze
+function reopenBandageNear(a,mark){
+ if(!a?.bandagedZones?.length)return;
+ for(const bz of a.bandagedZones){
+  const zone=mark?classifyWoundZone(a,mark).id:null;
+  if(!mark||zone===bz.zone||(bz.wound&&mark&&Math.hypot((bz.x||0)-(mark.x||0),(bz.y||0)-(mark.y||0),(bz.z||0)-(mark.z||0))<0.16)){
+   bz.reopened=true;bz.heavy=true;bz.soak=Math.max(bz.soak||0,0.35);
+  }
+ }
+}
+window.reopenBandageNear=reopenBandageNear;
+
+function countBandageMeshes(root){
+ let n=0;(root||scene).traverse(m=>{if(m.userData?.isBandage)n++});return n
+}
+window.countBandageMeshes=countBandageMeshes;
 
 // Start a wound-dependent healing animation on Ethan (or clone)
 function startHealAnim(a, f, onComplete = null) {
@@ -250,7 +385,7 @@ function applyHealAnimPose(a, f, r) {
  // Attach visible 3D bandage wrap onto wounded body part at ~74% progress (as wrapping finishes!)
  if (!ha.attached && u >= 0.74) {
   ha.attached = true;
-  attachBodyBandage(a, f, zone.id, ha.severe || (a.bleed || 0) > 0.2);
+  attachBodyBandage(a, f, zone.id, false);
  }
 
  // Inertialized blend weight (smooth ramp in 0..0.14, smooth ramp out 0.88..1.0)
@@ -351,7 +486,7 @@ function tickHealAnims() {
   const u = clamp(ha.t / max(0.2, ha.dur), 0, 1);
   if (!ha.attached && u >= 0.74 && f) {
    ha.attached = true;
-   attachBodyBandage(a, f, ha.zone.id, ha.severe || (a.bleed || 0) > 0.2);
+   attachBodyBandage(a, f, ha.zone.id, false);
   }
   if (u >= 1) {
    const cb = ha.onComplete;

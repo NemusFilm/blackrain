@@ -1006,6 +1006,26 @@ function _hitLowerBodyPart(drop, nextPos) {
  return null;
 }
 
+// v0.27: active bleeding leaves blood on the floor directly under the body (outdoors and indoors)
+function _floorBleedDrip(a, f, dt) {
+ if (!a || !f || prefs.less) return;
+ const bleeding = (a.bleed || 0) > 0.02 || (a.holes || []).some(h => h && (!h.bandaged || (h.bandageSoak || 0) > 0.55) && !h.clotted);
+ if (!bleeding || (a.bloodMl != null && a.bloodMl <= 0)) return;
+ if (a === p && p.press > 0 && !(p.bleedSerious > 0)) return;
+ a._floorBleedAcc = (a._floorBleedAcc || 0) + dt * clamp(0.9 + (a.bleed || 0) * 1.6, 0.9, 4.0);
+ if (a._floorBleedAcc < 1) return;
+ a._floorBleedAcc = 0;
+ const u = a.under || 0;
+ const tips = (f.runoffTips || []).filter(t => t && t.pos && !(t.h && ((t.h.bandaged && !((t.h.bandageSoak || 0) > 0.55)) || t.h.clotted)));
+ let x, z, fromY;
+ if (tips.length) { const t = tips[Math.floor(rand() * tips.length)]; x = t.pos.x; z = t.pos.z; fromY = t.pos.y; }
+ else { x = a.x + ran(-0.18, 0.18); z = a.z + ran(-0.18, 0.18); fromY = (a.y || 0) + 0.9; }
+ const fy = levelAt(x, z, Math.max(fromY, (a.y || 0) + 0.05), u);
+ feedBloodPuddle(x + ran(-0.04, 0.04), z + ran(-0.04, 0.04), u, 0.05 + 0.04 * clamp(a.bleed || 0.3, 0, 1.5), fy, null);
+ _bloodMetrics.floorBleedStains = (_bloodMetrics.floorBleedStains || 0) + 1;
+}
+window._floorBleedDrip = _floorBleedDrip;
+
 // Body smearing when crawling, prone-moving, or ragdoll sliding through a wet blood puddle
 function _tickBodyBloodSmear(a, f) {
  if (!a || !f || prefs.less) return;
@@ -1030,6 +1050,9 @@ function _tickBodyBloodSmear(a, f) {
   a._bloodSmearCoat = max(a._bloodSmearCoat || 0, pd.wetness);
   a.blood = clamp((a.blood || 0) + dt * 0.45, 0, 1);
  }
+ // v0.27: crawling while bleeding leaves a smeared blood trail even without an existing puddle
+ const bleedingNow = (a.bleed || 0) > 0.02 || (a.holes || []).some(h => h && !h.bandaged && !h.clotted);
+ if (isLowMove && bleedingNow && (a.bloodMl == null || a.bloodMl > 0)) a._bloodSmearCoat = max(a._bloodSmearCoat || 0, 0.55);
  if ((a._bloodSmearCoat || 0) > 0.08) {
   const lastX = a._lastSmearStampX ?? px, lastZ = a._lastSmearStampZ ?? pz;
   const d = hypot(px - lastX, pz - lastZ);
@@ -1066,6 +1089,7 @@ function tickBloodStreams() {
 
   // Body smearing through wet puddles
   if (dist(a, p) < 28) _tickBodyBloodSmear(a, f);
+  if (dist(a, p) < 40) _floorBleedDrip(a, f, dt);
 
   if (prefs.less || !a.holes?.length) continue;
   if (dist(a, p) > 28) continue;
@@ -1086,11 +1110,26 @@ function tickBloodStreams() {
   }
 
   // Update Ethan's vertex runoff mesh occasionally (non-blocking)
-  if (!pressedMinor && !f.isFuse && !f.isClone && (totB > 0 || isDead || a.holes.length > 0)) {
+  if (!pressedMinor && (totB > 0 || isDead || a.holes.length > 0)) {
    if (!f._nextFlow || now >= f._nextFlow) {
     f._nextFlow = now + 0.18;
     if (f.root?.updateMatrixWorld) f.root.updateMatrixWorld(true);
     if (typeof bloodFlow === 'function') bloodFlow(a, f);
+    // v0.27: drops fall from the TIP of each 0.10-style vertex runoff trail onto floor pools / walls
+    if (f.runoffTips?.length && typeof spawnBloodDrip === 'function') {
+     for (const tp of f.runoffTips) {
+      const h = tp.h;
+      if (!h || (h.bandaged && !((h.bandageSoak || 0) > 0.55)) || h.clotted) continue;
+      if (!tp.edge && tp.len < 3) continue;
+      h._tipDrip = (h._tipDrip || 0) + 1;
+      if (h._tipDrip % 2) continue;
+      const sv = woundSeverityOf(h, ser, minB);
+      spawnBloodDrip(tp.pos, u, sv.sev, sv.art, a, clamp(h.bone ?? 0, 0, 16), 0);
+      const lastDrop = _bloodDrops.find(dd => dd.active && dd.actor === a && dd.pos.distanceToSquared(tp.pos) < 1e-6);
+      if (lastDrop) lastDrop.fromTip = true;
+      f.tipDrips = (f.tipDrips || 0) + 1;
+     }
+    }
    }
   } else if (f.root?.updateMatrixWorld) {
    f.root.updateMatrixWorld(true);
@@ -1104,7 +1143,10 @@ function tickBloodStreams() {
   const maxW = min(a.holes.length, 6);
   for (let hi = 0; hi < maxW; hi++) {
    const h = a.holes[hi];
-   if (!h || h.bandaged || h.clotted) continue;
+   if (!h) continue;
+   // v0.27: a soaked bandage bleeds through and drips again from the runoff tip
+   const soakedThrough = h.bandaged && (h.bandageSoak || 0) > 0.55;
+   if ((h.bandaged && !soakedThrough) || h.clotted) continue;
    if (!isDead && a.press > 0 && a._pressTarget && h !== a._pressTarget) { /* other wounds keep bleeding */ }
    if (!isDead && a.press > 0 && a._pressTarget && h === a._pressTarget && h.flowProg > 0.2) h.flowProg = max(0.2, h.flowProg - dt * 0.4);
    const sv = woundSeverityOf(h, ser, minB);
@@ -1251,7 +1293,9 @@ function tickBloodStreams() {
 
   // (a) Test body-to-body cascade (e.g., chin -> raised hand / forearm / chest)
   const limbHit = _hitLowerBodyPart(d, next);
-  if (limbHit) {
+  if (limbHit && d.fromTip) {
+   // v0.27: a drop from the end of a runoff trail keeps falling to the floor (lands as a floor stain)
+  } else if (limbHit) {
    const a = d.actor;
    const f = a === p ? player : a.model;
    const bRef = f?.r?.[limbHit.bone];

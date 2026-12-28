@@ -142,24 +142,33 @@ function runoffGraph(g){
 function streamLayer(a,f){
  let g=f.skin.geometry;
  if(!f.stream)f.stream=bytesAttr(g.attributes.position.count);
- const baseG=f.baseGeo||(f.hero?mainSuit:skinGeo);if(!f.hero&&g===baseG){g=baseG.clone();f.skin.geometry=g}
+ const baseG=f.baseGeo||(f.hero?mainSuit:skinGeo);
+ // Per-character runoff: never paint a shared geometry (NPC suit, shared clone suit)
+ if(g===baseG&&(g===skinGeo||g===soldierGeo||(typeof _cloneSuitGeo!=='undefined'&&g===_cloneSuitGeo))){g=baseG.clone();f.skin.geometry=g}
+ if(f.stream.count!==g.attributes.position.count)f.stream=bytesAttr(g.attributes.position.count);
  if(g.attributes.runoff!==f.stream){
   g.setAttribute('runoff',f.stream);
-  for(const h of a.holes||[])for(const i of h.path||[])f.stream.array[i]=228;
+  for(const h of a.holes||[])for(const i of h.path||[])if(i<f.stream.count)f.stream.array[i]=228;
   f.stream.needsUpdate=true
  }
  return f.stream
 }
+// v0.27: BlackRain 0.10 runoff — downhill vertex walking in the current pose (slope > .035),
+// up to 160 vertices per trail, trail values 226..254, crisp vein in the shader.
 function bloodFlow(a,f){
  const marks=a.holes;
- if(!marks?.length||prefs.less)return;
+ if(!marks?.length||prefs.less||!f?.skin)return;
  const layer=streamLayer(a,f);
  const g=f.baseGeo||(f.hero?mainSuit:skinGeo),adj=runoffGraph(g),mask=cutRegions(g,f.hero),skin=f.skin;
  const world=i=>skin.getVertexPosition(i,V()).applyMatrix4(skin.matrixWorld);
+ const n=Math.min(adj.length,layer.array.length,skin.geometry.attributes.position.count);
  let tip;
  const tips=[];
- for(const h of marks.slice(0,6)){
-  if(h.uv||h.face||h.y<0)continue;
+ // v0.27: more small wounds -> up to 12 trails (was 6)
+ for(const h of marks.slice(0,12)){
+  if(h.uv||h.y<0)continue;
+  // Soaked bandages bleed through and drip again from the trail tip
+  if(h.bandaged&&!((h.bandageSoak||0)>.55))continue;
   if(h.edge){
    const cap=f.caps?.find(m=>m.userData.region===h.edge);
    if(cap?.localToWorld&&cap.geometry?.attributes?.position){
@@ -169,12 +178,17 @@ function bloodFlow(a,f){
    }
    continue
   }
+  if(h.path&&(h.path[0]>=n))h.path=null;
   if(!h.path){
-   let best=Infinity,id=0;
-   if(h.ids)id=h.ids[h.weights.indexOf(max(...h.weights))];
-   else{
-    const q=V(h.x,h.y,h.z),pt=V();
-    for(let i=0;i<adj.length;i++){
+   let best=Infinity,id=-1;
+   // Head/face wounds live on the face; start the trail at the nearest suit vertex (incl. mh.driver rig)
+   if(h.ids&&!h.face&&!h.headHit)id=h.ids[h.weights.indexOf(max(...h.weights))];
+   if(id<0||id>=n){
+    id=0;
+    const hy=h.face?1.50+(h.face[1]||0):(h.y??1.2),hx=h.face?(h.face[0]||0):(h.x||0),hz=h.face?(h.face[2]||-.09):(h.z||0);
+    const q=V(hx,hy,hz),pt=V();
+    for(let i=0;i<n;i++){
+     if(mask[i]&a.loss)continue;
      const d=q.distanceToSquared(pt.fromBufferAttribute(g.attributes.position,i));
      if(d<best){id=i;best=d}
     }
@@ -182,34 +196,34 @@ function bloodFlow(a,f){
    h.path=[id];layer.array[id]=235
   }
   let index=h.path[h.path.length-1];
+  if(index>=n)continue;
   if(mask[index]&a.loss)continue;
   let A=world(index);
-  for(let step=0;step<6&&h.path.length<180;step++){
-   let slope=.025,point,next;
+  for(let step=0;step<2&&h.path.length<160;step++){
+   let slope=.035,point,next=-1;
    for(const j of adj[index]){
-    if(mask[j]&a.loss||h.path.includes(j))continue;
+    if(j>=n||mask[j]&a.loss||h.path.includes(j))continue;
     const q=world(j),grade=(A.y-q.y)/max(.0001,A.distanceTo(q));
     if(grade>slope){slope=grade;point=q;next=j}
    }
-   if(!point)break;
-   h.path.push(next);layer.array[next]=235+Math.floor(rand()*20);
-   for(const nb of adj[next])if(!(mask[nb]&a.loss))layer.array[nb]=max(layer.array[nb],182);
+   if(next<0)break;
+   h.path.push(next);layer.array[next]=226+Math.floor(rand()*29);
    A=point;index=next;layer.needsUpdate=true
   }
   if(!tip||rand()<.24)tip=A;
-  // v0.14: the runoff tip is where this rivulet leaves the body and drips straight down
-  // Prefer the lowest runoff point that is still clearly above the ground,
-  // so drops have a visible fall instead of spawning inside the boot sole.
+  // The runoff tip is where this rivulet leaves the body and drips straight down.
   let drip=A.clone();
   const floor=levelAt(A.x,A.z,A.y,a.under||0);
   if(drip.y < floor+0.11 && h.path.length>2){
    let best=null;
    for(let pi=h.path.length-1;pi>=0;pi--){
+    if(h.path[pi]>=n)continue;
     const q=world(h.path[pi]);
     if(q.y>=floor+0.11){best=q.clone();break}
    }
    if(best)drip=best;
   }
+  h.tipLen=h.path.length;
   tips.push({pos:drip,h,edge:false,len:h.path.length})
  }
  f.runoffTips=tips;

@@ -389,6 +389,15 @@ function _bakeSeveredColor(i,base,f,actor,isRim,outRGB){
   }
  }
  if(isRim){blood=max(blood,0.92);scar=max(scar,0.65);}
+ // 6. Preserve textured bandages (coverage, blood soak, dirt) on the severed segment
+ const bCov=f.bandageCov,bSoak=f.bandageSoak;
+ if(bCov&&i<bCov.count&&bCov.getX(i)>0.05){
+  const bc=clamp(bCov.getX(i)),sk=bSoak&&i<bSoak.count?clamp(bSoak.getX(i)):0;
+  let br=mix(0.88,0.74,0.5),bg=mix(0.86,0.72,0.5),bb=mix(0.80,0.66,0.5);
+  if(mud>0.01){br=mix(br,0.20,mud*0.8);bg=mix(bg,0.135,mud*0.8);bb=mix(bb,0.075,mud*0.8)}
+  if(sk>0.02){br=mix(br,0.24,sk*0.9);bg=mix(bg,0.012,sk*0.92);bb=mix(bb,0.014,sk*0.9)}
+  r=mix(r,br,bc);g=mix(g,bg,bc);b=mix(b,bb,bc);
+ }
  if(blood>0.02){
   r=mix(r,0.28,blood*0.85);g=mix(g,0.018,blood*0.92);b=mix(b,0.024,blood*0.90);
  }
@@ -619,6 +628,7 @@ function loseLimb(a,l,origin){
  const f=liveRig(a),u=a.under||0;
  separatePart(f,l,origin,u,a);
  a.loss=(a.loss||0)|l.flag;applyLoss(f,a.loss);
+ if(typeof stripBandagesOnLoss==='function')stripBandagesOnLoss(a,f);
  if(f.rag)updateRagMask(f);
  for(const z of ANATOMY_ZONES)if(z.regFlag===l.flag){const st=getZoneState(a,z);st.severed=true;st.fractured=true;st.hp=0}
  const j=l.core?(l.group==='head'?0:l.rank>=3?1:2):l.arm?3:4;
@@ -665,13 +675,15 @@ function localTrauma(a,mark,bullet,bloody,power){
  }
  const stress=a.limbHits||(a.limbHits={});
  const score=stress[l.flag]=(stress[l.flag]||0)+(bullet?1:power/26);
- const threshold=l.core?4:(l.rank===1?1:l.rank===2?2:2.5);
+ // v0.27: moderated dismemberment (middle ground between v0.25 and v0.26)
+ const threshold=l.core?4.5:(l.rank===1?1.6:l.rank===2?2.6:3.2);
  const h=a.holes?.[0];
  if(h&&!h.edge&&az){
   h.zoneId=az.id;h.zoneCode=az.code;h.zoneLabel=az.label;h.boneKey=az.boneKey;
  }
- const heavyZone=st&&(st.hp<=az.maxHp*.55||st.hits>=2);
- if(score>=threshold-1||power>=36||heavyZone){
+ // v0.27: a single ordinary bullet stays a small wound; the zone deepens only after repeated hits
+ const heavyZone=st&&(st.hits>=3||(st.hits>=2&&st.hp<=az.maxHp*.45));
+ if(score>=threshold+.5||power>=42||heavyZone){
   if(h&&!h.edge){
    const fresh=!h.deep;h.deep=true;
    if(az&&st&&st.hp<=az.maxHp*.50){
@@ -697,7 +709,7 @@ function localTrauma(a,mark,bullet,bloody,power){
  // Weapon realism: rifle bullets shred zones & sever small/distal extremities, but don't cut torso/head in half.
  if(l.core&&bullet&&power<68)return false;
  if(az&&!az.severable&&bullet&&power<68)return false;
- if(score<threshold&&(!st||st.hp>0)&&(!mz||mz.ringSum<5))return false;
+ if(score<threshold&&(!st||st.hp>0)&&(!mz||mz.ringSum<8))return false;
  return loseLimb(a,l,facePoint(a,1))
 }
 function blastZones(a,nodes,origin,visible,force){
@@ -721,7 +733,8 @@ function blastZones(a,nodes,origin,visible,force){
   if(rp)recordMicroZoneHit(a,{x:rp.x,y:l.level||rp.y,z:rp.z,bone:l.at},force*65);
  }
  // v0.26: Lower blast dismemberment threshold so close grenades/artillery reliably sever 1-2 limbs!
- const maxSever=force>.56?2:force>.26?1:0;
+ // v0.27: close direct blasts still sever, medium-range blasts no longer dismember constantly
+ const maxSever=force>.76?2:force>.50?1:0;
  for(const option of options){
   if(chosen.length>=maxSever)break;
   const l=option.l;

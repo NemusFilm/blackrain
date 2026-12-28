@@ -1,3 +1,4 @@
+const cityMgMounts=[];
 const streets=[-21,0,21],roads=['ЗАВОДСКАЯ','ПРОСПЕКТ МИРА','ВОКЗАЛЬНАЯ'],vents=[],nests=[],sewerBreaches=[];
 function insideRoom(x,z){
  for(let i=0;i<rooms.length;i++){
@@ -161,7 +162,8 @@ function nest(x,z,sniper=false){
   scenery('grit',ball,x+(n-1.5)*.86+(row%2)*.17,y+.15+.265*row,z+.85,.55,.2,.33,0xaca183,.04,ran(-.1,.1),.07);
  }
  solid(x,z+.85,3.7,.64,y+.84,y,'vault');
- if(!sniper){pole('rust',x,.54,z+.56,.065,1.08,0x191f21);box('rust',x,1.08,z+.82,.22,.24,1,0x1c221f);pole('dry',x,1.12,z+1.65,.06,.87,0x212529,PI/2)}
+ if(!sniper){pole('rust',x,.54,z+.56,.065,1.08,0x191f21);/* v0.27: receiver + barrel drawn by the traversing mountedMgRig */}
+ if(!sniper&&typeof cityMgMounts!=='undefined')cityMgMounts.push({x,y:1.08,z:z+.82,yaw:PI,kind:'city'});
  nests.push({x,z,y,kind:sniper?'sniper':'mg'});
 }
 function wreck(x,z,angle=0){
@@ -641,6 +643,7 @@ function addEdgeStairsAndFloors(cx,cz,w,d,sideDir,floors,id){
   if(sideDir==='W'||sideDir==='E') nz=cz-d*.14; else nx=cx-w*.14;
   const kind=(id%2)?'mg':'sniper';
   nests.push({kind,x:nx,y:ny,z:nz,bearing,inBuilding:true});
+  if(kind==='mg'){const fw=[Math.sin(bearing),-Math.cos(bearing)];cityMgMounts.push({x:nx+fw[0]*.55,y:ny+1.08,z:nz+fw[1]*.55,yaw:bearing,kind:'bld'});}
   for(let i=0;i<3;i++)for(let j=-1;j<=1;j++){
    const ox=(sideDir==='W'?-.55:sideDir==='E'?.55:0), oz=(sideDir==='S'?.55:sideDir==='N'?-.55:0);
    scenery('grit',ball,nx+ox+(sideDir==='S'||sideDir==='N'?j*.5:0),ny+.13+i*.2,nz+oz+(alongZ?j*.5:0),.24,.13,.34,0x8a8065,0,.04,.06);

@@ -114,6 +114,7 @@ let _mkGrassTex = null;
 let _mkDryGroundTex = null;
 let _mkMistTex = null;
 let mkMgNests = [];
+let mkMgMounts = [];
 let mkTrenches = [];
 let mkArtillery = {
  timer: 3.2,
@@ -491,7 +492,8 @@ function addSandbagNest(x, z, yaw, label) {
  // Tripod + heavy MG receiver/barrel pointing toward yaw
  const mx = x + sin(yaw) * 0.95, mz = z + cos(yaw) * 0.95;
  pole('rust', mx, y + 0.85, mz, 0.04, 0.85, 0x2c3032);
- box('rust', mx, y + 1.24, mz, 0.14, 0.14, 0.95, 0x23272a, 0, yaw, 0);
+ // v0.27: receiver + barrel are a dynamic rig that traverses with the gunner (see mountedMgRig)
+ mkMgMounts.push({ x: mx, y: y + 1.24, z: mz, yaw, kind: 'mk' });
  box('wood', x - cos(yaw) * 0.75, y + 0.25, z + sin(yaw) * 0.75, 0.55, 0.42, 0.36, 0x5c5138, 0, yaw, 0);
  mkMgNests.push({ x, y, z, yaw, label });
 }
@@ -656,6 +658,7 @@ function buildHillDefenses(parent) {
 
 function buildMountainKing(parent) {
  mkMgNests = [];
+ mkMgMounts = [];
  mkTrenches = [];
  resetMountainKingRuntime();
  buildMountainKingTerrain(parent);
@@ -1208,6 +1211,8 @@ function clearMissionWorldGroup() {
  if (typeof fires !== 'undefined') fires.length = 0;
  if (typeof spikes !== 'undefined') spikes.length = 0;
  if (typeof nests !== 'undefined') nests.length = 0;
+ if (typeof cityMgMounts !== 'undefined') cityMgMounts.length = 0;
+ if (typeof clearMountedMgRigs === 'function') clearMountedMgRigs();
  if (typeof stairs !== 'undefined') stairs.length = 0;
  if (typeof vents !== 'undefined') vents.length = 0;
  if (typeof sewerBreaches !== 'undefined') sewerBreaches.length = 0;
