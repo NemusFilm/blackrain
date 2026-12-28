@@ -182,13 +182,15 @@ function cameraTick(){
  if(player.gun&&(p.lostGun||p.hands||p.out||p.climb))player.gun.visible=false;
  hand.visible=false;
  injuredFirstPerson();
- const _enemyCull=(typeof isMountainKing==='function'&&isMountainKing())?60:46;
+ const _enemyCull=(typeof isNorway==='function'&&isNorway())?86:((typeof isMountainKing==='function'&&isMountainKing())?60:46);
  for(let a of enemy){
-  a.model.root.visible=(!!a.under===!!p.under||!!a.climb)&&dist(a,p)<_enemyCull;
+  const _nwSame=!(typeof isNorway==='function'&&isNorway())||((a.norwayZone==='bunker')===(p.norwayZone==='bunker'));
+  a.model.root.visible=_nwSame&&(!!a.under===!!p.under||!!a.climb)&&dist(a,p)<_enemyCull;
   if(a.model.root.visible){
    const settled=a.dead&&a.model.rag&&a.model.rag.age>4;
    if(!settled||!a.model._frozenPose){
     animate(a,a.model);
+    if(typeof isNorway==='function'&&isNorway()&&!a.dead&&a.norwayZone!=='bunker'&&typeof norwaySnowDepth==='function'){a.model.root.position.y-=norwaySnowDepth(a.x,a.z)*0.76;}
     if(settled)a.model._frozenPose=true;
    }
    // v0.20: Subtle realistic sniper optic glint (brief pinpoint specular flash before firing, non-neon)
@@ -212,7 +214,8 @@ function cameraTick(){
  }
  if(typeof clones!=='undefined')for(let c of clones){
   const cd=dist(c,p);
-  c.model.root.visible=!p.under&&cd<72;
+  const _cNwSame=!(typeof isNorway==='function'&&isNorway())||((c.norwayZone==='bunker')===(p.norwayZone==='bunker'));
+  c.model.root.visible=_cNwSame&&!p.under&&cd<84;
   if(c.model.root.visible){
    const settled=c.dead&&c.model.rag&&c.model.rag.age>3.5;
    if(!settled||!c.model._frozenPose){
@@ -220,6 +223,7 @@ function cameraTick(){
      c.model.root.position.set(c.x,c.y,c.z);
     }else{
      animate(c,c.model);
+     if(typeof isNorway==='function'&&isNorway()&&!c.dead&&!c.norwayParachute&&c.norwayZone!=='bunker'&&typeof norwaySnowDepth==='function'){c.model.root.position.y-=norwaySnowDepth(c.x,c.z)*0.76;}
      if(settled){
       c.model._frozenPose=true;
       c.model.root.traverse(o=>{if(o.isMesh)o.castShadow=false});
@@ -247,13 +251,15 @@ function cameraTrace(from,to,floor=0,pad=0.16){
 const _bgCity=new T.Color(0x8298ab),_bgSewer=new T.Color(0x0b1820),_fogCity=new T.Color(0x859bad),_fogSewer=new T.Color(0x101e25),_bgMK=new T.Color(0x9ea9a8),_fogMK=new T.Color(0x9aa6a4);
 const _skyCity=new T.Color(0xcde6ff),_gndCity=new T.Color(0x706150),_skyMK=new T.Color(0xd6e0df),_gndMK=new T.Color(0x6e6454);
 function draw(){
- updateCoat();cameraTick();if(typeof isTestLab==='function'&&isTestLab()&&typeof applyTestLabCamera==='function')applyTestLabCamera();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
+ updateCoat();cameraTick();if(typeof isTestLab==='function'&&isTestLab()&&typeof applyTestLabCamera==='function')applyTestLabCamera();if(typeof isNorway==='function'&&isNorway()&&typeof applyNorwayCamera==='function')applyNorwayCamera();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
  scene=city;
  const isMK=typeof isMountainKing==='function'&&isMountainKing();
  const isLab=typeof isTestLab==='function'&&isTestLab();
- const depthBlend=(isMK||isLab)?0:clamp((-camera.position.y+0.15)/1.85,0,1);
- const nearVent=!isMK&&!isLab&&!p.under&&(vents.some(v=>hypot(v.x-p.x,v.z-p.z)<7)||(typeof sewerBreaches!=='undefined'&&sewerBreaches.some(b=>hypot(b.x-p.x,b.z-p.z)<9)));
- cellar.visible=!isMK&&!isLab&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
+ const isNw=typeof isNorway==='function'&&isNorway();
+ if(isNw&&p&&!p.out&&!p.norwayParachute&&!p.norwayCutscene&&p.norwayZone!=='bunker'&&typeof norwaySnowDepth==='function'){player.root.position.y-=norwaySnowDepth(p.x,p.z)*0.76;}
+ const depthBlend=(isMK||isLab)?0:(isNw?(p&&p.norwayZone==='bunker'?0.92:0):clamp((-camera.position.y+0.15)/1.85,0,1));
+ const nearVent=!isMK&&!isLab&&!isNw&&!p.under&&(vents.some(v=>hypot(v.x-p.x,v.z-p.z)<7)||(typeof sewerBreaches!=='undefined'&&sewerBreaches.some(b=>hypot(b.x-p.x,b.z-p.z)<9)));
+ cellar.visible=!isMK&&!isLab&&!isNw&&(depthBlend>0.01||!!p.under||!!p.climb||nearVent);
  if(depthBlend<0.85&&(!isLab||window._labRainOn))animateWeather();
  if(isLab){
   const pr=window._cinemaRig?window._cinemaRig.preset:null;
@@ -281,7 +287,7 @@ function draw(){
   if(window._cinemaRig&&window._cinemaRig.rim)window._cinemaRig.rim.intensity=mix(pr?pr.rimInt:0.72,.12,depthBlend);
  }
  if(tunnelLight){tunnelLight.visible=true;tunnelLight.intensity=depthBlend>0.04?1.45*depthBlend:0;}
- if(rain)rain.visible=(isLab?!!window._labRainOn:(!isMK&&depthBlend<0.32));
+ if(rain)rain.visible=(isLab?!!window._labRainOn:(!isMK&&!isNw&&depthBlend<0.32));
  if(clouds)clouds.visible=!isLab&&depthBlend<0.65;
  flameTick();renderPuddles();
  // v0.26: Fast camera-frustum & fog-distance culling for SkinnedMesh NPCs (skin.frustumCulled=false)
@@ -290,7 +296,7 @@ function draw(){
   const _cx=camera.position.x,_cz=camera.position.z;
   const _fwd=camera.getWorldDirection(V());
   const _fx=_fwd.x,_fz=_fwd.z,_fl=hypot(_fx,_fz)||1,_nx=_fx/_fl,_nz=_fz/_fl;
-  const _maxD2=(isMK?52:38)**2;
+  const _maxD2=(isNw?78:(isMK?52:38))**2;
   const _cullList=(typeof clones!=='undefined'&&clones.length)?[...enemy,...clones]:enemy;
   // v0.27: corpse budget — only the 10 nearest corpses (dead clones / dead NPCs) are drawn
   const _corpseKeep=new Set();
@@ -365,7 +371,7 @@ function ui(){
 
  const text=(k,v)=>{if($(k).textContent!==String(v))$(k).textContent=v};
  text('danger','');text('note','');text('sub','');
- if($('missionObj')&&!(typeof isMountainKing==='function'&&isMountainKing()))$('missionObj').hidden=true;
+ if($('missionObj')&&!(typeof isMountainKing==='function'&&isMountainKing())&&!(typeof isNorway==='function'&&isNorway()))$('missionObj').hidden=true;
  $('aim').classList.toggle('on',p.aim);
  $('hud').classList.toggle('quiet',!!p.out||(!p.striding&&p.time>awakeHud&&!p.aim));
  $('hurt').style.opacity=clamp(p.alert*1.8+(1-p.hp/(p.maxHp||250))*.38);
@@ -385,7 +391,7 @@ function ui(){
  $('bandageBtn').classList.toggle('empty',!p.bandage);
  text('bandageBtn',p.bandage?'ПЕРЕВЯЗАТЬ · БИНТ ('+p.bandage+')':'НУЖЕН БИНТ (0)');
  let a=nearby();
- text('use',a?{gun:'ПОДНЯТЬ ВИНТОВКУ',evac:'ЭВАКУИРОВАТЬСЯ',rally:'ТОЧКА СБОРА',home:a.id===p.home?'СОГРЕТЬСЯ':'ОБОСНОВАТЬСЯ',beacon:'ВКЛЮЧИТЬ МАЯК',shaft:'В КОЛЛЕКТОР',ladder:'НА УЛИЦУ',loot:'ВЗЯТЬ ПРИПАСЫ',drop:'ВЗЯТЬ БИНТ'}[a.kind]:'');
+ text('use',a?(a.label||{gun:'ПОДНЯТЬ ВИНТОВКУ',evac:'ЭВАКУИРОВАТЬСЯ',rally:'ТОЧКА СБОРА',home:a.id===p.home?'СОГРЕТЬСЯ':'ОБОСНОВАТЬСЯ',beacon:'ВКЛЮЧИТЬ МАЯК',shaft:'В КОЛЛЕКТОР',ladder:'НА УЛИЦУ',loot:'ВЗЯТЬ ПРИПАСЫ',drop:'ВЗЯТЬ БИНТ'}[a.kind]||''):'');
  $('blackout').hidden=!readyToRise()&&!p.captive;
  $('riseActions').hidden=!!p.captive;$('breakFree').hidden=p.captive?.phase!=='bound';
  if(p.captive){
@@ -523,7 +529,7 @@ function play(){
   switchMissionInGame(currentMission,false);return;
  }
  saveData=typeof readMissionSave==='function'?readMissionSave(currentMission):saveData;
- loading=true;$('load').textContent=currentMission==='test_lab'?'ЗАГРУЗКА ТЕСТ-ПОЛИГОНА…':(currentMission==='mountain_king'?'ЗАГРУЗКА ВЫСОТЫ 142…':'ЗАГРУЗКА КВАРТАЛА…');
+ loading=true;$('load').textContent=currentMission==='norway_snowball'?'ЗАГРУЗКА НОРВЕГИИ…':(currentMission==='test_lab'?'ЗАГРУЗКА ТЕСТ-ПОЛИГОНА…':(currentMission==='mountain_king'?'ЗАГРУЗКА ВЫСОТЫ 142…':'ЗАГРУЗКА КВАРТАЛА…'));
  setTimeout(()=>{
   try{setupWorld();if(typeof prewarmCloneMaterials==='function')prewarmCloneMaterials();fists();prepareCoat();startSim(saveData);restoreTracks(saveData?.tracks);
    // Pre-warm shaders for imprints, puddle splashes/rings, and persistent impact pools so first step/shot has zero stall
@@ -617,7 +623,8 @@ document.oncontextmenu=e=>e.preventDefault();
 
 function mapDraw(){
  let map=$('chart');
- if(typeof isTestLab==='function'&&isTestLab()&&typeof drawTestLabMap==='function'){drawTestLabMap(map);return;}
+ if(typeof isNorway==='function'&&isNorway()&&typeof drawNorwayMap==='function'){drawNorwayMap(map);return;}
+  if(typeof isTestLab==='function'&&isTestLab()&&typeof drawTestLabMap==='function'){drawTestLabMap(map);return;}
  if(typeof isMountainKing==='function'&&isMountainKing()&&typeof drawMountainKingMap==='function'){drawMountainKingMap(map);return;}
  let c=map.getContext('2d');
  // v0.25: Horizontal landscape projection for trimmed City + BOTH L-shaped Alley Bases (z +82 -> -82, x -40..+40)

@@ -39,6 +39,22 @@
       rimPos: [20, 12, -24],
       wetness: 0.25,
     },
+    norway: {
+      exposure: 1.12,
+      skyHex: 0x7f98b0,
+      fogHex: 0x9bb2c8,
+      fogDensity: 0.0085,
+      hemiSky: 0xd6e8f8,
+      hemiGround: 0x5c6d80,
+      hemiInt: 1.78,
+      keyHex: 0xe6f2ff,
+      keyInt: 2.35,
+      keyPos: [-28, 36, 22],
+      rimHex: 0x9cc4e8,
+      rimInt: 0.72,
+      rimPos: [24, 16, -26],
+      wetness: 0.12,
+    },
     testLab: {
       exposure: 1.06,
       skyHex: 0xf0f2f5,
@@ -74,7 +90,7 @@
     const pmrem = new T.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new T.Scene();
-    const p = isMountainKing === 'test_lab' ? PRESETS.testLab : (isMountainKing ? PRESETS.mountainKing : PRESETS.cityStorm);
+    const p = isMountainKing === 'test_lab' ? PRESETS.testLab : (isMountainKing === 'norway_snowball' ? PRESETS.norway : (isMountainKing ? PRESETS.mountainKing : PRESETS.cityStorm));
     envScene.background = new T.Color(p.skyHex);
 
     // Upper overcast sky dome + bright cloud break + dark wet ground bounce

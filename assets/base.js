@@ -309,11 +309,13 @@ function resize(){
 function applyCinemaMissionPreset(mode){
  if(typeof BlackRainCinema==='undefined'||!renderer||!city)return;
  const isLab=mode==='test_lab';
+ const isNw=mode==='norway_snowball';
  const isMK=mode===true||mode==='mountain_king';
- const pr=isLab?BlackRainCinema.PRESETS.testLab:(isMK?BlackRainCinema.PRESETS.mountainKing:BlackRainCinema.PRESETS.cityStorm);
+ const pr=isLab?BlackRainCinema.PRESETS.testLab:(isNw?BlackRainCinema.PRESETS.norway:(isMK?BlackRainCinema.PRESETS.mountainKing:BlackRainCinema.PRESETS.cityStorm));
  renderer.toneMappingExposure=pr.exposure;
  if(isLab&&!window._envMapLab)window._envMapLab=BlackRainCinema.buildStormPMREM(renderer,'test_lab');
- const env=isLab?window._envMapLab:(isMK?window._envMapMK:window._envMapCity);
+ if(isNw&&!window._envMapNw)window._envMapNw=BlackRainCinema.buildStormPMREM(renderer,'norway_snowball');
+ const env=isLab?window._envMapLab:(isNw?window._envMapNw:(isMK?window._envMapMK:window._envMapCity));
  if(env){
   if(stage)stage.environment=env;
   if(typeof BlackRainPBR!=='undefined')BlackRainPBR.applyEnvMap(env);

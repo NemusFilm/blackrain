@@ -34,6 +34,17 @@ const MISSIONS = [
   shot: 'mission_test_lab.jpg',
   desc: 'Светлый студийный полигон с 6 интерактивными комнатами: все объекты игры в масштабе солдата с фигурными хитбоксами и разрушаемостью, эффекты, спавн НПС, краш-тест урона, РП и плен, проверка анимаций.',
   startBtn: 'ВОЙТИ НА ПОЛИГОН'
+ },
+ {
+  id: 'norway_snowball',
+  num: '04',
+  name: 'СНЕЖОК: ПЕРВЫЙ УДАР',
+  sector: 'НОРВЕГИЯ',
+  sub: 'ЛОФОТЕНЫ · ДЕСАНТ И БУНКЕР',
+  weather: '−11 °C  /  СНЕГОПАД',
+  shot: 'mission_norway.jpg',
+  desc: 'Заснеженный норвежский лес со снегом по колено, болото, домик в лесу, сбитый «Спитфайр» с костром, застрявший грузовик, база с пулемётной вышкой и зениткой, 2-этажный подземный бункер (5 точек подрыва и 3 модели исследований), десант на парашютах с клонами, ~50 врагов и подкрепления командира.',
+  startBtn: 'НАЧАТЬ ВЫСАДКУ'
  }
 ];
 
@@ -47,6 +58,10 @@ function isMountainKing() {
 
 function isTestLab() {
  return currentMission === 'test_lab';
+}
+
+function isNorway() {
+ return currentMission === 'norway_snowball';
 }
 
 function getMissionDef(id = currentMission) {
@@ -116,6 +131,7 @@ function mkTerrainY(x, z) {
 }
 
 function terrainY(x, z) {
+ if (currentMission === 'norway_snowball' && typeof norwayTerrainY === 'function') return norwayTerrainY(x, z);
  return currentMission === 'mountain_king' ? mkTerrainY(x, z) : 0;
 }
 
@@ -1318,6 +1334,7 @@ function clearMissionWorldGroup() {
  mkMistWisps.length = 0;
  resetMountainKingRuntime();
  if (typeof clearTestLab === 'function') clearTestLab();
+ if (typeof clearNorwaySnowball === 'function') clearNorwaySnowball();
 }
 
 function buildMissionWorld(missionId) {
@@ -1330,11 +1347,15 @@ function buildMissionWorld(missionId) {
  activeWorldId = missionId;
  window.worldRoot = missionWorldGroup;
 
- if (typeof applyCinemaMissionPreset === 'function') applyCinemaMissionPreset(missionId === 'test_lab' ? 'test_lab' : (missionId === 'mountain_king'));
+ if (typeof applyCinemaMissionPreset === 'function') applyCinemaMissionPreset(missionId === 'test_lab' ? 'test_lab' : (missionId === 'norway_snowball' ? 'norway_snowball' : (missionId === 'mountain_king')));
  if (missionId === 'test_lab') {
   if (road) road.visible = false;
   if (cellar) cellar.visible = false;
   if (typeof buildTestLab === 'function') buildTestLab(missionWorldGroup);
+ } else if (missionId === 'norway_snowball') {
+  if (road) road.visible = false;
+  if (cellar) cellar.visible = false;
+  if (typeof buildNorwaySnowball === 'function') buildNorwaySnowball(missionWorldGroup);
  } else if (missionId === 'mountain_king') {
   if (road) road.visible = false;
   if (cellar) cellar.visible = false;
@@ -1364,6 +1385,7 @@ function renderMissionModal() {
     '<h3 class="mmTitle">' + m.name + '</h3>' +
     '<div class="mmMeta">' + m.sub + ' &nbsp;·&nbsp; ' + m.weather + '</div>' +
     '<p class="mmDesc">' + m.desc + '</p>' +
+    (m.id === 'norway_snowball' && typeof renderNorwayCloneSelectorHtml === 'function' ? renderNorwayCloneSelectorHtml() : '') +
     '<div class="mmActions">' +
      '<button type="button" class="primary" data-mm-play="' + m.id + '">' + (hasSave ? 'ПРОДОЛЖИТЬ' : 'ИГРАТЬ') + '</button>' +
      '<button type="button" class="' + (active ? 'selActive' : '') + '" data-mm-pick="' + m.id + '">' + (active ? 'ВЫБРАНО' : 'ВЫБРАТЬ') + '</button>' +
@@ -1373,6 +1395,7 @@ function renderMissionModal() {
   '</article>';
  }).join('');
 
+ if (typeof wireNorwayCloneSelector === 'function') wireNorwayCloneSelector(grid, renderMissionModal);
  grid.querySelectorAll('[data-mm-pick]').forEach(btn => {
   btn.onclick = () => {
    selectMission(btn.dataset.mmPick);
@@ -1457,7 +1480,7 @@ function updateTitleHeaderForMission() {
  const wx = $('weather');
  if (wx) wx.innerHTML = '<i data-i="rain">' + icon('rain') + '</i> ' + m.weather;
  const tr = $('titleRain');
- if (tr) tr.style.opacity = (currentMission === 'mountain_king' || currentMission === 'test_lab') ? '0' : '';
+ if (tr) tr.style.opacity = (currentMission === 'mountain_king' || currentMission === 'test_lab' || currentMission === 'norway_snowball') ? '0' : '';
  const playBtn = $('play');
  if (playBtn) {
   const hasSave = hasMissionSave(currentMission) || (started && activeWorldId === currentMission);
@@ -1520,7 +1543,9 @@ function _switchMissionInGame(targetId, forceFresh = false) {
  renderTitleMissionSelector();
  resume();
  if (!saveData) {
-  if (targetId === 'test_lab') {
+  if (targetId === 'norway_snowball') {
+   say('Операция «Снежок» · Высадка в Норвегии · 5 точек подрыва и 3 модели исследований в бункере', 6);
+  } else if (targetId === 'test_lab') {
    say('Тест-полигон · 6 комнат: Объекты, Эффекты, Спавн НПС, Краш-тест, РП и плен, Анимации', 5);
   } else if (targetId === 'mountain_king') {
    say('Штурм высоты 142 · Убейте всех командиров в ДОТе и выйдите к точке сбора', 6);
@@ -1535,6 +1560,7 @@ window.terrainY = terrainY;
 window.mkTerrainY = mkTerrainY;
 window.isMountainKing = isMountainKing;
 window.isTestLab = isTestLab;
+window.isNorway = isNorway;
 window.selectMission = selectMission;
 window.openMissionMenu = openMissionMenu;
 window.closeMissionMenu = closeMissionMenu;

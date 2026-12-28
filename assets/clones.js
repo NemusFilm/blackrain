@@ -54,9 +54,11 @@ function updateCloneButton() {
  const alive = countAliveClones();
  const dead = clones.length - alive;
  const deadTag = dead > 0 ? (' · ☠' + dead) : '';
- const label = alive >= MAX_CLONES
-  ? ('КЛОНЫ ' + alive + '/' + MAX_CLONES + deadTag)
-  : ('+ КЛОН ' + alive + '/' + MAX_CLONES + deadTag);
+ const isNw = typeof isNorway === 'function' && isNorway();
+ const nwCd = (isNw && typeof getNorwayState === 'function') ? Math.ceil(getNorwayState().reinforceCooldown || 0) : 0;
+ const label = isNw
+  ? (nwCd > 0 ? ('✈ ПОДМОГА ' + nwCd + 'с · ' + alive + '/' + MAX_CLONES) : ('✈ ПОДМОГА ' + alive + '/' + MAX_CLONES + deadTag))
+  : (alive >= MAX_CLONES ? ('КЛОНЫ ' + alive + '/' + MAX_CLONES + deadTag) : ('+ КЛОН ' + alive + '/' + MAX_CLONES + deadTag));
  if (btn.textContent !== label) btn.textContent = label;
  btn.disabled = alive >= MAX_CLONES;
  btn.classList.toggle('full', alive >= MAX_CLONES);
@@ -85,6 +87,9 @@ window.registerCloneAttacker = registerCloneAttacker;
 
 function summonClone() {
  if (!p || !loaded) return null;
+ if (typeof isNorway === 'function' && isNorway() && typeof norwayCallCloneAirdrop === 'function') {
+  return norwayCallCloneAirdrop();
+ }
  const aliveNow = countAliveClones();
  if (aliveNow >= MAX_CLONES) {
   updateCloneButton();
@@ -340,6 +345,7 @@ function tickClones() {
 
  for (let i = 0; i < clones.length; i++) {
   const c = clones[i];
+  if (c.norwayParachute) continue;
   if (c.dead || c.hp <= 0) {
    if (!c.dead) killClone(c);
    if (typeof dirtTick === 'function') dirtTick(c);

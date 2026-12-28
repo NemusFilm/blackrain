@@ -124,7 +124,10 @@ function startSim(save){
  hush();exhaleAt=vocalUntil=voiceTimer=0;voiceCue=-1;
  const _isMK=typeof isMountainKing==='function'&&isMountainKing();
  const _isLab=typeof isTestLab==='function'&&isTestLab();
- const _sx=_isLab?0:(_isMK?MK_SPAWN.x:-20.5), _sz=_isLab?0:(_isMK?MK_SPAWN.z:64.0), _sy=_isMK?terrainY(_sx,_sz):0;
+ const _isNw=typeof isNorway==='function'&&isNorway();
+ const _sx=_isLab?0:(_isNw?(typeof NW_DROP!=='undefined'?NW_DROP.x:-42):(_isMK?MK_SPAWN.x:-20.5));
+ const _sz=_isLab?0:(_isNw?(typeof NW_DROP!=='undefined'?NW_DROP.z:68):(_isMK?MK_SPAWN.z:64.0));
+ const _sy=(_isMK||_isNw)?terrainY(_sx,_sz):0;
  p={nextUid:1,mission:typeof currentMission!=='undefined'?currentMission:'city',brush:[0,0,0],loss:0,x:_sx,y:_sy,z:_sz,dirt:0,smeared:0,blood:0,flee:0,escape:[],cooldown:0,sinceHit:0,autoYaw:0,yaw:(_isLab||_isMK)?0:.026,pitch:_isLab?0:(_isMK?.06:-.017),under:0,v:0,step:0,striding:0,hp:250,maxHp:250,cold:_isLab?0:(_isMK?4:8),stress:_isLab?0:10,fear:0,panic:0,pain:0,belly:0,wet:_isLab?0:15,thirst:10,hunger:12,bleed:0,bleedMinor:0,bleedSerious:0,urine:0,diarrhea:0,stamina:100,injury:[0,0,0,0,0],bandage:_isLab?10:(_isMK?5:3),water:0,food:0,stance:0,home:-1,third:true,round:1,reload:0,trigger:0,aim:false,hands:false,swing:0,dodge:0,dodgeDir:0,flinch:0,kick:0,out:0,guard:_isLab?0:6,press:0,pressure:0,aid:0,stressEvent:0,lastDrop:0,alert:0,time:0,spawn:92,comeback:0,kills:0,beacons:[false,false,false],mk:{totalCmd:4,killedCmd:0,rallyUnlocked:false,rallyReached:false},looted:{},lootCooldown:0,voice:0};
  if(save){
   Object.assign(p,save.p);p.maxHp=250;if(save.p&&(save.p.maxHp||100)<250&&p.hp>0)p.hp=Math.min(250,p.hp*250/(save.p.maxHp||100));p.press=0;p.striding=0;p.dodge=0;
@@ -135,6 +138,10 @@ function startSim(save){
   for(let v of save.stains||[])stain(...v)
  }else if(_isLab){
   // Test Lab starts clean with zero automatic enemies
+ }else if(_isNw){
+  p.norwayZone='surface';
+  if(typeof spawnNorwayEnemies==='function')spawnNorwayEnemies();
+  if(typeof startNorwayOpeningCutscene==='function')startNorwayOpeningCutscene();
  }else if(_isMK){
   if(typeof spawnMountainKingEnemies==='function')spawnMountainKingEnemies();
  }else{
@@ -229,7 +236,8 @@ function spawn(kind,x,z,y,state){
  city.add(a.model.root);enemy.push(a);return a
 }
 function collides(x,z,y,h,r=.28,floor=0){
- if(typeof isMountainKing==='function'&&isMountainKing()){if(abs(x)>56||z>72||z<-72)return true;}
+ if(typeof isNorway==='function'&&isNorway()){if(abs(x)>90||z>94||z<-94)return true;}
+ else if((typeof isMountainKing==='function'&&isMountainKing())||(typeof isNorway==='function'&&isNorway()&&(!p||p.norwayZone!=='bunker'))){if(abs(x)>56||z>72||z<-72)return true;}
  else if(floor===1){if(abs(x)>25.5||z>42.0||z<-42.0)return true;}
  else{if(abs(x)>36.8||z>84.0||z<-84.0)return true;}
  for(let b of solids[floor]){
@@ -294,16 +302,18 @@ function trace(A,B,floor=0){
 }
 const gw=39,gh=86,grid=new Uint8Array(gw*gh),queue=new Int32Array(gw*gh),paths=new Int32Array(gw*gh);
 function index(x,z){
+ if(typeof isNorway==='function'&&isNorway())return clamp(Math.round((x+90)/4.8),0,gw-1)+clamp(Math.round((z+94)/4.8),0,40)*gw;
  if(typeof isMountainKing==='function'&&isMountainKing())return clamp(Math.round((x+56)/3),0,gw-1)+clamp(Math.round((z+72)/3),0,48)*gw;
  return clamp(Math.round((x+38)/2),0,gw-1)+clamp(Math.round((z+86)/2),0,gh-1)*gw
 }
 function point(i){
+ if(typeof isNorway==='function'&&isNorway())return {x:(i%gw)*4.8-90,z:Math.floor(i/gw)*4.8-94};
  if(typeof isMountainKing==='function'&&isMountainKing())return {x:(i%gw)*3-56,z:Math.floor(i/gw)*3-72};
  return {x:(i%gw)*2-38,z:Math.floor(i/gw)*2-86}
 }
 function createGrid(){
- const mk=typeof isMountainKing==='function'&&isMountainKing();
- const lim=mk?gw*49:grid.length;
+ const mk=(typeof isMountainKing==='function'&&isMountainKing())||(typeof isNorway==='function'&&isNorway());
+ const lim=(typeof isNorway==='function'&&isNorway())?gw*41:(mk?gw*49:grid.length);
  grid.fill(0);
  for(let i=0;i<lim;i++){let {x,z}=point(i);grid[i]=collides(x,z,mk?terrainY(x,z):0,1.78,.35)?0:1}
 }
@@ -548,6 +558,7 @@ function fire(){
  launchProjectile(target?.point||end,dir);
  resetReload();p.trigger=.34;p.kick=1;awakeHud=p.time+2.6;
  if(window._cinemaAudio)window._cinemaAudio.playGunshot('rifle22',p,p,p.yaw);
+ if(p.norwayParachute&&typeof norwayOnAirborneShot==='function')norwayOnAirborneShot();
  if(window._cinemaVFX)window._cinemaVFX.spawnMuzzleFlash(start.clone().addScaledVector(dir,0.65),dir);
  sound('22',.85,null,1,0,true);bang(p.x,p.z,32);p.stress=min(100,p.stress+3)
 }
@@ -688,7 +699,9 @@ function reinforcement(){
  if(opts.length){let a=pick(opts);spawn('soldier',a.x,a.z,0)}
 }
 function nearby(){
- if(p.out||p.climb)return null;const item=pickup();if(item)return item;
+ if(p.out||p.climb)return null;
+ if(typeof isNorway==='function'&&isNorway()&&typeof norwayNearestAction==='function'){const na=norwayNearestAction();if(na)return na;}
+ const item=pickup();if(item)return item;
  let best=2.48,place=null;
  for(let a of places){
   const gY=typeof terrainY==='function'?terrainY(a.x,a.z):0;
@@ -703,6 +716,7 @@ function nearby(){
 function doUse(){
  if(!playing||pair||p.out||p.press)return;
  let a=nearby();if(!a)return;
+ if(a.kind&&a.kind.startsWith('nw_')&&typeof norwayDoUse==='function'){norwayDoUse(a);return;}
  if(a.kind==='gun'){getWeapon();return}
  if(a.kind==='evac'){finishStory();return}
  if(a.kind==='rally'){if(typeof finishMountainKing==='function')finishMountainKing();return}
@@ -962,6 +976,7 @@ function tickDoors(){
 }
 function tickPlayer(){
  if(p.climb){tickLadderClimb();return;}
+ if(typeof isNorwayAirborne==='function'&&isNorwayAirborne()){p.sinceHit=max(0,p.sinceHit-dt);p.cooldown=max(0,p.cooldown-dt);p.trigger=max(0,p.trigger-dt);p.kick=max(0,p.kick-dt*5);return;}
  p.sinceHit=max(0,p.sinceHit-dt);p.cooldown=max(0,p.cooldown-dt);p.aid=max(0,p.aid-dt);
  if(goneLegs(p)&&p.stance!==2){p.stance=2;p.aim=false;buttons()}
  if(p.flee>0&&(abs(stick.x)>.08||abs(stick.z)>.08||keys.KeyW||keys.KeyS||keys.KeyA||keys.KeyD)){
@@ -1055,10 +1070,13 @@ function tick(){
  seen=0;warn='';
  const _isMKTick=typeof isMountainKing==='function'&&isMountainKing();
  const _isLabTick=typeof isTestLab==='function'&&isTestLab();
- if(!_isMKTick&&!_isLabTick&&nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
+ const _isNwTick=typeof isNorway==='function'&&isNorway();
+ if(!_isMKTick&&!_isLabTick&&!_isNwTick&&nextStorm<=0){nextStorm=ran(19,43);lightning=1;sound('sky',p.under?.15:.59,null,.95,.48)}
  if(pair)advancePair();else if(!p.out)tickPlayer();scenarioTick();
  for(let i=enemy.length-1;i>=0;i--){
-  let a=enemy[i];npc(a);dirtTick(a);if(!a.dead){advanceGait(a,a.model,dt)}
+  let a=enemy[i];
+  if(_isNwTick&&((a.norwayZone==='bunker')!==(p.norwayZone==='bunker')))continue;
+  npc(a);dirtTick(a);if(!a.dead){advanceGait(a,a.model,dt)}
  }
  if(typeof tickClones==='function')tickClones();
  if(typeof clones!=='undefined')for(const c of clones){if(!c.dead&&c.model)advanceGait(c,c.model,dt);}
@@ -1067,7 +1085,8 @@ function tick(){
  if(typeof tickHeadFragments==='function')tickHeadFragments();
  tickDoors();
  dirtTick(p);if(!window._labPaused)advanceGait(p,player,dt*(window._labTimeScale||1));breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();if(typeof BlackRainDestructible!=='undefined')BlackRainDestructible.tick(dt);physicsTick();
- if(_isLabTick){if(typeof tickTestLab==='function')tickTestLab();}
+ if(_isNwTick){if(typeof tickNorway==='function')tickNorway();}
+ else if(_isLabTick){if(typeof tickTestLab==='function')tickTestLab();}
  else if(_isMKTick){if(typeof tickMountainKing==='function')tickMountainKing();}else if(typeof tickCityArtillery==='function'){tickCityArtillery();}
  else{p.spawn-=dt;if(p.spawn<=0){p.spawn=ran(70,118);reinforcement()}}
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
