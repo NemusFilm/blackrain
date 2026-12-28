@@ -61,11 +61,13 @@ function equipment(f,a){
  if(hero){
   if(a.lostGun)gun.visible=false;
   k.pack.visible=!!(a.food||a.bandage);k.flask.visible=!!a.water;
-  if(!f.blade.visible||held){
-   fasten(f.blade,k.sheath,0,.051,-.006,PI+.1);
-   f.blade.visible=true;f.blade.scale.setScalar(.79)
-  }else{
-   f.blade.position.set(0,.024,-.045);f.blade.rotation.x=0;f.blade.scale.setScalar(1)
+  if(f.blade){
+   if(!f.blade.visible||held){
+    fasten(f.blade,k.sheath,0,.051,-.006,PI+.1);
+    f.blade.visible=true;f.blade.scale.setScalar(.79)
+   }else{
+    f.blade.position.set(0,.024,-.045);f.blade.rotation.x=0;f.blade.scale.setScalar(1)
+   }
   }
  }else{
   k.grenades.forEach((g,j)=>{

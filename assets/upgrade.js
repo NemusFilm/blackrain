@@ -333,7 +333,7 @@ function contactOnMesh(a,A,B){
    bind.addScaledVector(V().fromBufferAttribute(original.attributes.position,index),weights[k]);
    for(let j=0;j<4;j++){
     const joint=G.skinIndex.array[4*index+j];
-    score[f.hero?mh.driver[joint]:joint]+=weights[k]*G.skinWeight.array[4*index+j]
+    score[(typeof driverBoneOf==='function')?driverBoneOf(f,original,joint):(f.hero?mh.driver[joint]:joint)]+=weights[k]*G.skinWeight.array[4*index+j]
    }
   }
   const bone=face?4:score.indexOf(Math.max(...score));

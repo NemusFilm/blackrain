@@ -6,7 +6,7 @@ const bytesAttr=n=>new T.Uint8BufferAttribute(new Uint8Array(n),1,true).setUsage
 function loadMud(data){
  const body=player.skin,face=player.head.userData.face.mesh;
  const add=(m,type,bone)=>{
-  const g=m===body?mainSuit:m.geometry;
+  const g=m===body?(player.baseGeo||mainSuit):m.geometry;
   const attr=bytesAttr(g.attributes.position.count);
   g.setAttribute('clay',attr);if(m.geometry!==g)m.geometry.setAttribute('clay',attr);
   const raw=data?.layers?.[patches.length];
@@ -59,7 +59,7 @@ function mudContact(){
  if(rinse)nextRinse=now+2.2;
  if(!low&&!rinse&&(p.striding||0)<.05)return;
  player.root.updateMatrixWorld(true);
- const q=V(),G=mainSuit.attributes.position,mask=cutRegions(mainSuit,true);
+ const _suitBase=player.baseGeo||mainSuit,q=V(),G=_suitBase.attributes.position,mask=cutRegions(_suitBase,true);
  if(!_lowerSuitIdx){
   const tmp=[];for(let i=0;i<G.count;i++)if(G.getY(i)<.38)tmp.push(i);
   _lowerSuitIdx=new Uint32Array(tmp);
@@ -132,6 +132,7 @@ function compactMud(presses){
 // Only active tips advance. A change of orientation can start flow in a new direction.
 const surfaceLinks=new WeakMap();
 function runoffGraph(g){
+ if(g&&g.userData&&g.userData.ishimuraAdj)return g.userData.ishimuraAdj;
  if(surfaceLinks.has(g))return surfaceLinks.get(g);
  const adj=Array.from({length:g.attributes.position.count},()=>new Set()),idx=g.index.array;
  for(let i=0;i<idx.length;i+=3)for(let j=0;j<3;j++){

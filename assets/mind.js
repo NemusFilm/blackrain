@@ -223,6 +223,7 @@ function facialMesh(head,isClone=false){
  if(typeof buildInternalSkull==='function')buildInternalSkull(head);
 }
 function emote(a,f){
+ if(f.isIshimura&&typeof emoteIshimura==='function'){emoteIshimura(a,f);return;}
  if(f.isClone||!f.head?.userData?.face?.mesh?.morphTargetInfluences)return;
  let {U,mesh}=f.head.userData.face,i=expression();
  U.bruises.value.fromArray(a.brush||[0,0,0]);

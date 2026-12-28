@@ -276,7 +276,7 @@ function cutRegions(g,hero){
  if(cutMap.has(g))return cutMap.get(g);
  const a=g.attributes.skinIndex,P=g.attributes.position,mask=new Uint32Array(a.count);
  for(let i=0;i<a.count;i++){
-  const j=hero?mh.driver[a.getX(i)]:a.getX(i),h=P.getY(i),x=abs(P.getX(i));
+  const j=(typeof driverBoneOf==='function')?driverBoneOf({hero},g,a.getX(i)):(hero?mh.driver[a.getX(i)]:a.getX(i)),h=P.getY(i),x=abs(P.getX(i));
   if(j>=5){
    const first=segment(j,h);
    for(const l of regions)if(limbChain(first,l)&&l.rank>=first.rank)mask[i]|=l.flag;
@@ -309,7 +309,8 @@ function partition(g,hero,flags,part,prior=0){
 }
 function componentVisibility(f){
  const bits=f.loss||0;
- f.head.visible=!(bits&headBits);
+ const _hv=!(bits&headBits);f.head.visible=_hv;
+ if(f.isIshimura&&f.ishimuraMeshes){f.ishimuraMeshes.head.visible=_hv;f.ishimuraMeshes.scalp.visible=_hv;f.ishimuraMeshes.hair.visible=_hv;}
  if(f.collar)f.collar.visible=!(bits&8192);
  if(f.kit)f.kit.visible=!(bits&(65536|131072));
  f.r[7].visible=!(goneLegs(f)&4);f.r[13].visible=!(goneLegs(f)&8);
@@ -449,7 +450,7 @@ function separatePart(f,l,origin,u,actor){
   const segBuckets=[[],[]];
   const triMap=(vIdx)=>{
    const rawB=skinIdxA.getX(vIdx);
-   const db=f.hero?mh.driver[rawB]:rawB;
+   const db=(typeof driverBoneOf==='function')?driverBoneOf(f,base,rawB):(f.hero?mh.driver[rawB]:rawB);
    if(l.rank===3)return db===b0?0:1;
    return db===b0?0:1;
   };

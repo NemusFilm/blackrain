@@ -36,9 +36,12 @@ function drawReviewRig(){
  const b=standIn.arm.bones,L=jointLines.geometry.attributes.position,P=jointDots.geometry.attributes.position;
  const v=V(),w=V();
  for(let i=0;i<b.length;i++){
-  const driver=mh.driver[i],missing=driver>=5?isAbsent(driver):driver===4&&!!(standIn.loss&headBits)||!!(standIn.loss&bodyBits)&&regions.some(z=>standIn.loss&z.flag&&z.group==="body"&&bindPoints[i].y<z.level);
+  const _drvTbl=standIn.driverTable||mh.driver;
+  const driver=_drvTbl[i]??0,bp=standIn.isIshimura?standIn.arm.bindPos[i]:bindPoints[i];
+  const missing=driver>=5?isAbsent(driver):driver===4&&!!(standIn.loss&headBits)||!!(standIn.loss&bodyBits)&&regions.some(z=>standIn.loss&z.flag&&z.group==="body"&&(bp?bp.y:1)<z.level);
   if(missing){L.setXYZ(i*2,0,-100,0);L.setXYZ(i*2+1,0,-100,0);P.setXYZ(i,0,-100,0);continue}
-  v.setFromMatrixPosition(b[i].matrixWorld);w.copy(mhEnds[i]).applyMatrix4(b[i].matrixWorld);
+  v.setFromMatrixPosition(b[i].matrixWorld);
+  if(standIn.isIshimura){w.set(0,0.04,0).applyMatrix4(b[i].matrixWorld);}else{w.copy(mhEnds[i]).applyMatrix4(b[i].matrixWorld);}
   L.setXYZ(i*2,v.x,v.y,v.z);L.setXYZ(i*2+1,w.x,w.y,w.z);P.setXYZ(i,v.x,v.y,v.z)
  }
  L.needsUpdate=P.needsUpdate=true

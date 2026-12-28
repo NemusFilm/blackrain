@@ -233,7 +233,7 @@ window.stripBandagesOnLoss=stripBandagesOnLoss;
 
 function _bandageBoneOf(f,base,i){
  const raw=base.attributes.skinIndex.getX(i);
- return f.hero&&typeof mh!=='undefined'&&mh.driver?mh.driver[raw]:raw
+ return (typeof driverBoneOf==='function')?driverBoneOf(f,base,raw):(f.hero&&typeof mh!=='undefined'&&mh.driver?mh.driver[raw]:raw);
 }
 function paintTexturedBandage(a,f,bz){
  const cov=bandageLayer(f);if(!cov)return;

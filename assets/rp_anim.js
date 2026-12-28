@@ -157,6 +157,14 @@ const RP_ANIM_CATALOG = (() => {
  ];
  for (const [id, label, v] of ladderVars) add(id, 'ladder', label, 'ladder', v);
 
+ // 13. Ishimura (40 retargeted clips from ethan_rigged.glb)
+ if (typeof IshimuraAnims !== 'undefined' && IshimuraAnims.names) {
+  const lbls = (typeof ISHIMURA_RP_LABELS !== 'undefined') ? ISHIMURA_RP_LABELS : {};
+  for (const nm of IshimuraAnims.names) {
+   add('ishimura_' + nm, 'ishimura', 'Ишимура: ' + (lbls[nm] || nm), 'ishimura', { clip: nm });
+  }
+ }
+
  return list;
 })();
 window.RP_ANIM_CATALOG = RP_ANIM_CATALOG;
@@ -258,8 +266,9 @@ function _pickContextRp(a, f) {
   return { def: _RP_BY_ID[id], w: clamp(((a.fear || a.panic || 0) - 44) / 52, 0.22, 0.68), u: 0 };
  }
  if ((a.cold || 0) > 38 && !a.under && !insideRoom(a.x || 0, a.z || 0)) {
-  const idx = Math.floor((now * 0.12 + (a.uid || 0)) % 3);
-  const id = ['cold_hug_tight', 'cold_rub_hands', 'cold_shiver_hunch'][idx];
+  const coldPool = _RP_BY_ID.ishimura_idle_shiver ? ['ishimura_idle_shiver', 'cold_hug_tight', 'cold_rub_hands', 'cold_shiver_hunch'] : ['cold_hug_tight', 'cold_rub_hands', 'cold_shiver_hunch'];
+  const idx = Math.floor((now * 0.12 + (a.uid || 0)) % coldPool.length);
+  const id = coldPool[idx];
   return { def: _RP_BY_ID[id], w: clamp(((a.cold || 0) - 35) / 58, 0.24, 0.72), u: 0 };
  }
  return null;
@@ -431,7 +440,9 @@ function applyRpAnimPose(a, f, r) {
  const br = Math.sin(t * (d.breath || 1.8)) * 0.014;
  const basePose = _snapshotPose(r);
 
- if (d.base === 'lotus') {
+ if (d.base === 'ishimura' && typeof sampleIshimuraRpPose === 'function') {
+  sampleIshimuraRpPose(d.clip, pick.u || (t % 10), r, f);
+ } else if (d.base === 'lotus') {
   const sw = Math.sin(t * 1.1) * (d.sway || 0.03);
   const lean = (d.lean || 0.04) + br;
   anchor(r[0], V(sw * 0.2, 0.145, 0.02), rotation(lean * 0.3, sw, sw * 0.4));
@@ -583,3 +594,52 @@ function applyRpAnimPose(a, f, r) {
  }
 }
 window.applyRpAnimPose = applyRpAnimPose;
+// v0.28: Wire #rpBtn and #rpMenu with Classic RP + Ishimura (40 clips) tabs
+(function wireRpMenu() {
+ const btn = document.getElementById('rpBtn');
+ const menu = document.getElementById('rpMenu');
+ if (!btn || !menu) return;
+ const classicItems = [
+  ['lotus_calm', 'Лотос'], ['chair_relaxed', 'Сесть'], ['lie_back_flat', 'Лечь'],
+  ['cold_hug_tight', 'Холод'], ['fear_cover_head', 'Страх'], ['pain_abdomen_severe', 'Боль'],
+  ['panic_surrender', 'Сдаться'], ['panic_cry', 'Рыдать'], ['panic_butt_scoot', 'Ползти назад'],
+  ['panic_beg', 'Умолять'], ['clear', 'Встать']
+ ];
+ let activeTab = 'classic';
+ function render() {
+  menu.innerHTML = '';
+  const tabs = document.createElement('div'); tabs.className = 'rpTabs';
+  const tClassic = document.createElement('button'); tClassic.textContent = 'РП'; if (activeTab === 'classic') tClassic.className = 'active';
+  const tIshi = document.createElement('button'); tIshi.textContent = 'Ишимура (40)'; if (activeTab === 'ishimura') tIshi.className = 'active';
+  const tClear = document.createElement('button'); tClear.textContent = 'Встать'; tClear.style.flex = '0.6';
+  tClassic.onclick = () => { activeTab = 'classic'; render(); };
+  tIshi.onclick = () => { activeTab = 'ishimura'; render(); };
+  tClear.onclick = () => { clearRpAnim(); menu.hidden = true; };
+  tabs.append(tClassic, tIshi, tClear);
+  const grid = document.createElement('div'); grid.className = 'rpGrid';
+  if (activeTab === 'classic') {
+   for (const [id, label] of classicItems) {
+    const b = document.createElement('button'); b.dataset.rp = id; b.textContent = label;
+    if (typeof p !== 'undefined' && p && p._rpManual === id) b.className = 'active';
+    b.onclick = () => { if (id === 'clear') clearRpAnim(); else setRpAnim(id); menu.hidden = true; };
+    grid.appendChild(b);
+   }
+  } else {
+   const names = (typeof IshimuraAnims !== 'undefined' && IshimuraAnims.names) ? IshimuraAnims.names : [];
+   const labels = (typeof ISHIMURA_RP_LABELS !== 'undefined') ? ISHIMURA_RP_LABELS : {};
+   for (const nm of names) {
+    const id = 'ishimura_' + nm;
+    const b = document.createElement('button'); b.dataset.rp = id; b.textContent = labels[nm] || nm;
+    if (typeof p !== 'undefined' && p && p._rpManual === id) b.className = 'active';
+    b.onclick = () => { setRpAnim(id); menu.hidden = true; };
+    grid.appendChild(b);
+   }
+  }
+  menu.append(tabs, grid);
+ }
+ btn.onclick = (ev) => {
+  if (ev) ev.stopPropagation();
+  menu.hidden = !menu.hidden;
+  if (!menu.hidden) render();
+ };
+})();

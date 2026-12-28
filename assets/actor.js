@@ -391,6 +391,16 @@ function applyNpcMudTier(a,f,tier){
 window.applyNpcMudTier=applyNpcMudTier;
 function person(hero,kind='soldier',isClone=false){
  const root=new T.Group(),r=rest.map(c=>{let b=hero?new T.Object3D():new T.Bone();b.position.copy(c);root.add(b);return b});
+ if(hero&&!isClone&&prefs.ethanModel==='ishimura'&&window._ishimuraData&&typeof buildIshimuraHero==='function'){
+  const ishi=buildIshimuraHero(root,r,isClone);
+  if(ishi){
+   const gun=rifle(root,true),shadow=decal(root,0,.042,0,1.12,.91,0x000000,.85);
+   const f={root,r,skin:ishi.skin,head:ishi.head,hero:true,isFuse:false,isClone:false,isIshimura:true,driverTable:ishi.driverTable,ishimuraMeshes:ishi.ishimuraMeshes,ishimuraGeos:ishi.ishimuraGeos,ishimuraVars:ishi.ishimuraVars,baseGeo:ishi.baseGeo,arm:ishi.arm,gun,shadow,collar:null,kit:null,step:0,bend:0,walk:0,lean:0,fold:0,damp:0,armed:1,sharedSuit:false};
+   if(typeof attachFluidOverlays==='function')attachFluidOverlays(f);
+   if(typeof buildInternalSkeleton==='function')buildInternalSkeleton(f);
+   return f;
+  }
+ }
  if(!skinGeo)skinGeo=makeSuit();
  if(hero&&!mainSuit)mainSuit=makeSuit(mh);
  const isFuse=!hero&&typeof soldierRigData!=='undefined';
@@ -472,7 +482,8 @@ function suitCondition(a,f){
  U.amount.value.set(a.dirt||0,a.smeared||0,.25+(a.wet||12)*.0075,!prefs.less&&a.holes?.length?1:0);
  U.mov.value=now*.48;
  const _mkSuit=typeof isMountainKing==='function'&&isMountainKing();
- if(f.hero)f.skin.material.reflectivity=_mkSuit?.035:(.128+(a.wet||0)*.00128);
+ if(f.hero&&!f.isIshimura)f.skin.material.reflectivity=_mkSuit?.035:(.128+(a.wet||0)*.00128);
+ if(f.isIshimura&&f.ishimuraMeshes?.body?.material)f.ishimuraMeshes.body.material.roughness=clamp(1.0-(a.wet||0)*.0035,0.58,1.0);
  const _bodyHoles=(a.holes||[]).filter(h=>h&&!h.edge&&!h.face&&!h.uv&&!h.headHit&&h.bone!==4);
  for(let j=0;j<24;j++){
   const h=_bodyHoles[j];U.drain.value[j]=clamp((now-(h?.time??-10))*.44);if(h)U.damageP.value[j].set(h.x,h.y,h.z,h.r);else U.damageP.value[j].set(0,-2,0,.001)
@@ -738,6 +749,7 @@ function animate(a,f){
    r[h].rotateX(-0.05*walk*max(0,-s*glag));
   }
  }
+ if(hero&&!dead&&typeof applyIshimuraLocomotion==='function')applyIshimuraLocomotion(a,f,r,stride,guard,flat,low,walk,sprint);
  if(!dead&&typeof applyHealAnimPose==='function')applyHealAnimPose(a,f,r);
  if(!dead&&typeof applyCombatAnimPose==='function')applyCombatAnimPose(a,f,r);
  if((!dead||a.agony?.active)&&typeof applyRpAnimPose==='function')applyRpAnimPose(a,f,r);

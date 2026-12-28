@@ -93,6 +93,7 @@ function animateFaceBones(a,f,mood){
  for(const i of faceChannels)bones[i].rotation.set(angles[3*i],angles[3*i+1],angles[3*i+2],'XZY')
 }
 function driveSkeleton(f,a,act,guard,load,hit,breathe,mood){
+ if(f.isIshimura&&typeof driveIshimuraRig==='function'){driveIshimuraRig(f,a,act,guard,load,hit,breathe,mood);return;}
  const {r,arm}=f,{bones,pos,world}=arm,dead=a.hp<=0;
  // Rotate in the actor frame, then solve parent-relative transforms. Preserve
  // actual elbow and knee centres as well as the two twist segments per limb.
@@ -177,7 +178,7 @@ function gripBlend(cur,target,rate){
  return cur+(target-cur)*(1-Math.exp(-max(dt,.001)*rate));
 }
 function gripHands(a,f,guard,load){
- if(!f.hero||!f.arm||a.hp<=0||(a===p&&p.out))return;
+ if(!f.hero||!f.arm||f.isIshimura||a.hp<=0||(a===p&&p.out))return;
  const {bones}=f.arm;
  f.gripState??={R:{curl:.3,thumb:.25,spread:0},L:{curl:.3,thumb:.25,spread:0}};
  f.root.updateMatrixWorld(true);

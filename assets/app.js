@@ -669,6 +669,9 @@ function preferences(){
  $('mute').textContent='ЗВУК '+(prefs.mute?'ВЫКЛ':'ВКЛ');
  $('quality').textContent=prefs.low?'ГРАФИКА · НИЗКАЯ':'ГРАФИКА · ВЫСОКАЯ';
  $('gore').textContent=prefs.less?'КРОВЬ · МИН.':'КРОВЬ · ПОЛНАЯ';
+ const _emLabel=prefs.ethanModel==='ishimura'?'МОДЕЛЬ ИТАНА · ИШИМУРА':'МОДЕЛЬ ИТАНА · КЛАССИЧЕСКИЙ';
+ if($('ethanModel'))$('ethanModel').textContent=_emLabel;
+ if($('ethanModelTitle'))$('ethanModelTitle').textContent=_emLabel;
  if(volume)volume.gain.value=prefs.mute?0:.78;
  if(prefs.mute)hush();
 }
@@ -762,6 +765,9 @@ $('faceBack').onclick=closeHead;
 $('mute').onclick=$('sound').onclick=()=>{prefs.mute=!prefs.mute;preferences()};
 $('quality').onclick=()=>{prefs.low=!prefs.low;preferences();resize();switchTextures()};
 $('gore').onclick=()=>{prefs.less=!prefs.less;preferences();for(let m of marks)m.spot.visible=!prefs.less};
+const _toggleEthanModel=async()=>{prefs.ethanModel=prefs.ethanModel==='ishimura'?'classic':'ishimura';preferences();if(typeof rebuildHeroModel==='function')await rebuildHeroModel();};
+if($('ethanModel'))$('ethanModel').onclick=_toggleEthanModel;
+if($('ethanModelTitle'))$('ethanModelTitle').onclick=_toggleEthanModel;
 $('help').onclick=()=>panel('manual');$('pause').onclick=pauseGame;$('exit').onclick=menu;
 $('resume').onclick=$('close').onclick=goBack;
 document.querySelectorAll('[data-p]').forEach(el=>el.onclick=()=>panel(el.dataset.p));
@@ -778,4 +784,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>{delete keys[e.code];if(['KeyE','Space'].includes(e.code))pulling=false};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame()});
 addEventListener('pagehide',saveGame);
-preferences()
+preferences();
+if(typeof loadIshimuraAssets==='function'){
+ loadIshimuraAssets().then(()=>{if(prefs.ethanModel==='ishimura'&&typeof rebuildHeroModel==='function')rebuildHeroModel();}).catch(()=>{});
+}

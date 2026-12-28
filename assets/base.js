@@ -11,7 +11,7 @@ const PI=Math.PI, TAU=2*PI,{sin,cos,sqrt,abs,hypot,min,max,atan2}=Math;
 const clamp=(x,a=0,b=1)=>min(b,max(a,x)), mix=(a,b,k)=>a+(b-a)*k, turn=a=>atan2(sin(a),cos(a));
 let seed=19873;
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),ran=(l,h)=>mix(l,h,rand()),pick=a=>a[Math.floor(rand()*a.length)],dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
-const prefs={mute:false,low:false}, textures={},loader=new T.TextureLoader();
+const prefs={mute:false,low:false,ethanModel:'classic'}, textures={},loader=new T.TextureLoader();
 let renderer,camera,city,cellar,scene,stage,dt=0,now=0,clock=0,lightning=0,loaded=false,playing=false,started=false;
 const SEWER_Y=-3.4;
 let p,enemy=[],effects=[],zones=[],places=[],solids=[[],[]],dropped=[],marks=[],rooms=[],edgeRooms=[],shelterRooms=[],doors=[],lights=[],hazards=[];

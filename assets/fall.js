@@ -352,7 +352,7 @@ function wound(a,i,hard,exact=null){
     if(d<score){score=d;id=j}
    }
    const q=V().fromBufferAttribute(G.position,id);
-   const _rawB=G.skinIndex.getX(id),_drvB=f.hero?mh.driver[_rawB]:_rawB;
+   const _rawB=G.skinIndex.getX(id),_drvB=(typeof driverBoneOf==='function')?driverBoneOf(f,baseG,_rawB):(f.hero?mh.driver[_rawB]:_rawB);
    near.push({time:now,x:q.x,y:q.y,z:q.z,r:a.trauma?.119:hard?.063:ran(.034,.047),bone:_drvB})
   }
   a.holes.unshift(...near);if(typeof recordMicroZoneHit==='function')for(const _nm of near)recordMicroZoneHit(a,_nm,hard?32:20)
