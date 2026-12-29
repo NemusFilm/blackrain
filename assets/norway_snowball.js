@@ -1309,9 +1309,8 @@
       placeProp(parent, BlackRainModels.buildWorkLamp(), cx + 2.35, cy + 0.12, cz + 1.5, -0.8, { destructible: true, kind: 'metal', hp: 35 });
     }
     // Single warm cabin/porch PointLight illuminating interior and snowy porch
-    const warm = new T.PointLight(0xffa448, 4.4, 17, 1.45);
-    warm.position.set(cx + 0.4, cy + 2.25, cz + d / 2 + 0.35);
-    parent.add(warm);
+    if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.registerWorldLight(0xffa448, 4.4, 17, 1.45, cx + 0.4, cy + 2.25, cz + d / 2 + 0.35);
+    else { const warm = new T.PointLight(0xffa448, 4.4, 17, 1.45); warm.position.set(cx + 0.4, cy + 2.25, cz + d / 2 + 0.35); parent.add(warm); }
   }
 
   // ── 4. Realistic Crashed WWII Spitfire Wreckage + Campfire ─────────────────
@@ -1539,10 +1538,16 @@
       fireGrp.add(sp);
       _campfireSparks.push(sp);
     }
-    _campfireLight = new T.PointLight(0xff7d24, 5.8, 24, 1.45);
-    _campfireLight.position.set(0, 1.25, 0);
-    fireGrp.add(_campfireLight);
     parent.add(fireGrp);
+    if (typeof BlackRainPerf !== 'undefined') {
+      fireGrp.updateMatrixWorld(true);
+      const _cfW = fireGrp.localToWorld(new T.Vector3(0, 1.25, 0));
+      _campfireLight = BlackRainPerf.registerWorldLight(0xff7d24, 5.8, 24, 1.45, _cfW.x, _cfW.y, _cfW.z);
+    } else {
+      _campfireLight = new T.PointLight(0xff7d24, 5.8, 24, 1.45);
+      _campfireLight.position.set(0, 1.25, 0);
+      fireGrp.add(_campfireLight);
+    }
   }
 
   // ── 5. Realistic Snow-Stuck Military Truck (Opel Blitz) with Night Headlights ─
@@ -1601,10 +1606,16 @@
       beam.rotation.x = 0.08;
       truck.add(beam);
     }
-    // Single headlight PointLight illuminating the snowy crossroads ahead
-    const hlLight = new T.PointLight(0xffe2a4, 4.6, 20, 1.5);
-    hlLight.position.set(0, 1.2, -5.2);
-    truck.add(hlLight);
+    // Single headlight virtual PointLight illuminating the snowy crossroads ahead
+    if (typeof BlackRainPerf !== 'undefined') {
+      truck.updateMatrixWorld(true);
+      const _hlW = truck.localToWorld(new T.Vector3(0, 1.2, -5.2));
+      BlackRainPerf.registerWorldLight(0xffe2a4, 4.6, 20, 1.5, _hlW.x, _hlW.y, _hlW.z);
+    } else {
+      const hlLight = new T.PointLight(0xffe2a4, 4.6, 20, 1.5);
+      hlLight.position.set(0, 1.2, -5.2);
+      truck.add(hlLight);
+    }
 
     // Detailed Cab + split windshield + wipers + side mirrors
     const cab = new T.Mesh(new T.BoxGeometry(2.04, 1.58, 1.38), mBody);
@@ -1734,9 +1745,8 @@
     cone.position.set(x, y + 5.95, z);
     parent.add(cone);
     if (withLight) {
-      const pl = new T.PointLight(0xffdca0, 4.2, 24, 1.45);
-      pl.position.set(x, y + 5.5, z);
-      parent.add(pl);
+      if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.registerWorldLight(0xffdca0, 4.2, 24, 1.45, x, y + 5.5, z);
+      else { const pl = new T.PointLight(0xffdca0, 4.2, 24, 1.45); pl.position.set(x, y + 5.5, z); parent.add(pl); }
     }
   }
 
@@ -1804,9 +1814,8 @@
     addSolidWall(parent, bx + 2.6, by, bz, 0.45, 3.3, 5.4, mConc, 'concrete');
     addSolidWall(parent, bx, by, bz - 2.6, 5.65, 3.3, 0.45, mConc, 'concrete');
     addSolidWall(parent, bx, by + 3.3, bz, 6.0, 0.40, 5.8, mMetal, 'concrete', true);
-    const bLight = new T.PointLight(0xff9f2e, 4.2, 16, 1.5);
-    bLight.position.set(bx, by + 2.75, bz + 1.45);
-    parent.add(bLight);
+    if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.registerWorldLight(0xff9f2e, 4.2, 16, 1.5, bx, by + 2.75, bz + 1.45);
+    else { const bLight = new T.PointLight(0xff9f2e, 4.2, 16, 1.5); bLight.position.set(bx, by + 2.75, bz + 1.45); parent.add(bLight); }
     const signM = new T.Mesh(new T.BoxGeometry(1.9, 0.44, 0.14), new T.MeshBasicMaterial({ color: 0xffaa22 }));
     signM.position.set(bx, by + 2.9, bz + 2.72);
     parent.add(signM);
@@ -2107,12 +2116,12 @@
         bulb.position.set(lx, fy + H - 0.18, lz);
         parent.add(cage, bulb);
       }
-      const pl1 = new T.PointLight(0xd8ecff, 5.4, 44, 1.25);
-      pl1.position.set(2, fy + H - 0.45, -52);
-      parent.add(pl1);
-      const pl2 = new T.PointLight(0xffdea8, 5.2, 44, 1.25);
-      pl2.position.set(22, fy + H - 0.45, -52);
-      parent.add(pl2);
+      const pl1 = (typeof BlackRainPerf !== 'undefined')
+        ? BlackRainPerf.registerWorldLight(0xd8ecff, 5.4, 44, 1.25, 2, fy + H - 0.45, -52)
+        : (() => { const l = new T.PointLight(0xd8ecff, 5.4, 44, 1.25); l.position.set(2, fy + H - 0.45, -52); parent.add(l); return l; })();
+      const pl2 = (typeof BlackRainPerf !== 'undefined')
+        ? BlackRainPerf.registerWorldLight(0xffdea8, 5.2, 44, 1.25, 22, fy + H - 0.45, -52)
+        : (() => { const l = new T.PointLight(0xffdea8, 5.2, 44, 1.25); l.position.set(22, fy + H - 0.45, -52); parent.add(l); return l; })();
       _bunkerLights.push(pl1, pl2);
 
       // Metal lockers & lab cabinets
@@ -2816,13 +2825,27 @@
     return true;
   }
 
+  let _aaTracerGeo = null, _aaTracerMat = null, _flakPuffGeo = null, _flakFlashGeo = null, _flakPuffMat = null, _flakFlashMat = null;
+  const _aaTracerPool = [], _flakPool = [];
+  function _ensureAAVFXRes() {
+    if (!_aaTracerGeo) _aaTracerGeo = new T.BoxGeometry(0.14, 0.14, 4.2);
+    if (!_aaTracerMat) _aaTracerMat = new T.MeshBasicMaterial({ color: 0xffd855 });
+    if (!_flakPuffGeo) _flakPuffGeo = new T.SphereGeometry(1.4, 8, 6);
+    if (!_flakFlashGeo) _flakFlashGeo = new T.SphereGeometry(1.18, 8, 6);
+    if (!_flakPuffMat) _flakPuffMat = new T.MeshBasicMaterial({ color: 0x1e2024, transparent: true, opacity: 0.78, depthWrite: false });
+    if (!_flakFlashMat) _flakFlashMat = new T.MeshBasicMaterial({ color: 0xffaa33, transparent: true, opacity: 0.98, blending: T.AdditiveBlending, depthWrite: false });
+  }
+  window.prewarmNorwayVFX = function () {
+    _ensureAAVFXRes();
+    return [new T.Mesh(_aaTracerGeo, _aaTracerMat), new T.Mesh(_flakPuffGeo, _flakPuffMat), new T.Mesh(_flakFlashGeo, _flakFlashMat)];
+  };
+
   function _spawnAATracerAndFlak(fromPt, toPt) {
     if (!_surfaceGroup || !_aaGun) return;
-    // Bright AA tracer bolt
+    _ensureAAVFXRes();
     const dir = toPt.clone().sub(fromPt).normalize();
-    const tGeo = new T.BoxGeometry(0.14, 0.14, 4.2);
-    const tMat = new T.MeshBasicMaterial({ color: 0xffd855 });
-    const bolt = new T.Mesh(tGeo, tMat);
+    const bolt = _aaTracerPool.pop() || new T.Mesh(_aaTracerGeo, _aaTracerMat);
+    bolt.visible = true;
     bolt.position.copy(fromPt);
     bolt.lookAt(toPt);
     _surfaceGroup.add(bolt);
@@ -2836,19 +2859,21 @@
 
   function _spawnFlakBurst(pt) {
     if (!_surfaceGroup || !_aaGun) return;
-    const g = new T.Group();
-    g.position.copy(pt);
-    const puff = new T.Mesh(
-      new T.SphereGeometry(1.4, 8, 6),
-      new T.MeshBasicMaterial({ color: 0x1e2024, transparent: true, opacity: 0.78, depthWrite: false })
-    );
-    const flash = new T.Mesh(
-      new T.SphereGeometry(1.18, 8, 6),
-      new T.MeshBasicMaterial({ color: 0xffaa33, transparent: true, opacity: 0.98, blending: T.AdditiveBlending })
-    );
-    g.add(puff, flash);
-    _surfaceGroup.add(g);
-    _aaGun.flaks.push({ group: g, puff, flash, life: 0.95, maxLife: 0.95 });
+    _ensureAAVFXRes();
+    let entry = _flakPool.pop();
+    if (!entry) {
+      const g = new T.Group();
+      const puff = new T.Mesh(_flakPuffGeo, _flakPuffMat);
+      const flash = new T.Mesh(_flakFlashGeo, _flakFlashMat);
+      g.add(puff, flash);
+      entry = { group: g, puff, flash };
+    }
+    entry.group.position.copy(pt);
+    entry.puff.scale.setScalar(1);
+    entry.flash.visible = true;
+    entry.group.visible = true;
+    _surfaceGroup.add(entry.group);
+    _aaGun.flaks.push({ group: entry.group, puff: entry.puff, flash: entry.flash, life: 0.95, maxLife: 0.95 });
     if (typeof sound === 'function') sound('blast', 0.45, null, 1.35);
   }
 
@@ -3235,6 +3260,7 @@
       if (tr.life <= 0 || tr.mesh.position.distanceTo(tr.targetPt) < 3.5) {
         _spawnFlakBurst(tr.mesh.position);
         if (tr.mesh.parent) tr.mesh.parent.remove(tr.mesh);
+        if (_aaTracerPool.length < 16) _aaTracerPool.push(tr.mesh);
         _aaGun.tracers.splice(i, 1);
       }
     }
@@ -3244,10 +3270,10 @@
       fl.life -= dt;
       const u = clamp(fl.life / fl.maxLife, 0, 1);
       fl.puff.scale.setScalar(1 + (1 - u) * 1.9);
-      fl.puff.material.opacity = u * 0.72;
       fl.flash.visible = u > 0.72;
       if (fl.life <= 0) {
         if (fl.group.parent) fl.group.parent.remove(fl.group);
+        if (_flakPool.length < 16) _flakPool.push({ group: fl.group, puff: fl.puff, flash: fl.flash });
         _aaGun.flaks.splice(i, 1);
       }
     }
@@ -3591,9 +3617,23 @@
     _buildMilitaryBase(_surfaceGroup);
     _buildSnowEffects(_surfaceGroup);
     _buildUndergroundBunker(_bunkerGroup);
+    if (typeof BlackRainPerf !== 'undefined') {
+      const surfSkip = [
+        _aaGun?.group, _hqBeaconMesh, _snowParticles, _snowTrackMesh,
+        ..._campfireFlames, ..._campfireSparks, ..._spitSmokePuffs, ..._chimneySmoke, ..._auroraRibbons,
+      ].filter(Boolean);
+      const bnkSkip = [
+        ..._bunkerRotors,
+        ..._researchModels.map(r => r?.mesh || r),
+        ..._c4Spots.flatMap(sp => [sp?.marker, sp?.chargeMesh, sp?.targetGroup]),
+      ].filter(Boolean);
+      BlackRainPerf.optimizeStaticWorld(_surfaceGroup, { cellSize: 48, skip: surfSkip });
+      BlackRainPerf.optimizeStaticWorld(_bunkerGroup, { cellSize: 40, skip: bnkSkip });
+    }
   }
 
   function clearNorwaySnowball() {
+    if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.clearWorldLights();
     for (const [act, ch] of _chutes.entries()) {
       if (ch.canopyGroup && ch.canopyGroup.parent) ch.canopyGroup.parent.remove(ch.canopyGroup);
     }

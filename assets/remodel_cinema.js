@@ -248,7 +248,7 @@
       this.maxDebris = o.maxDebris || 80;
       this.maxSmoke = o.maxSmoke || 48;
       this.maxRings = o.maxRings || 8;
-      this.lights = new DynamicLightPool(scene, 4);
+      this.lights = new DynamicLightPool(scene, 2);
 
       this.sparks = [];
       this.debris = [];

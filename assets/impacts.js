@@ -1183,3 +1183,35 @@ function restoreImpactsState(data) {
 }
 window.saveImpactsState = saveImpactsState;
 window.restoreImpactsState = restoreImpactsState;
+
+function prewarmImpactPools() {
+  const out = [];
+  const z = _impMat4.makeScale(0, 0, 0);
+  const touch = (m) => {
+    if (m && m.count === 0) {
+      m.setMatrixAt(0, z);
+      m.count = 1;
+      m.instanceMatrix.needsUpdate = true;
+      out.push(m);
+    }
+  };
+  try {
+    const kinds = ['concrete', 'metal', 'wood', 'soil'];
+    for (let ki = 0; ki < kinds.length; ki++) {
+      for (let vi = 0; vi < HOLE_VARIANTS; vi++) touch(_getHolePool(kinds[ki], 0, vi)?.mesh);
+    }
+    touch(_getCasingPool(0)?.mesh);
+    touch(_getBloodPool(0)?.mesh);
+    const wb = _getWallBloodPool(0);
+    if (wb) { touch(wb.spot?.mesh); touch(wb.streak?.mesh); }
+    touch(_getTrackPool(0)?.mesh);
+    touch(_getBarePool(0, false)?.mesh);
+    touch(_getBarePool(0, true)?.mesh);
+    touch(_getBloodyBootPool(0)?.mesh);
+    touch(_getBloodyBarePool(0, false)?.mesh);
+    touch(_getBloodyBarePool(0, true)?.mesh);
+    touch(_getBloodSmearPool(0)?.mesh);
+  } catch (e) {}
+  return out;
+}
+window.prewarmImpactPools = prewarmImpactPools;

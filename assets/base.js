@@ -351,6 +351,7 @@ function setupWorld(){
   const env=_isMKInit?window._envMapMK:window._envMapCity;
   if(env){stage.environment=env;if(typeof BlackRainPBR!=='undefined')BlackRainPBR.applyEnvMap(env);}
   window._cinemaRig=BlackRainCinema.setupCinematicLighting(city,_isMKInit,prefs.low);
+  if(typeof BlackRainPerf!=='undefined')BlackRainPerf.initWorldLights(city);
   streetLight=window._cinemaRig.hemi;
   viewSun=window._cinemaRig.key;
   window._cinemaVFX=new BlackRainCinema.CinematicVFXPool(city);

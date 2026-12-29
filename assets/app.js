@@ -312,33 +312,40 @@ function draw(){
  // Eliminates 200-500 wasted draw calls for off-screen / behind-camera / fog-hidden soldiers!
  if(camera&&typeof enemy!=='undefined'){
   const _cx=camera.position.x,_cz=camera.position.z;
-  const _fwd=camera.getWorldDirection(V());
+  const _fwd=camera.getWorldDirection(window._drawFwd||(window._drawFwd=new T.Vector3()));
   const _fx=_fwd.x,_fz=_fwd.z,_fl=hypot(_fx,_fz)||1,_nx=_fx/_fl,_nz=_fz/_fl;
   const _maxD2=(isNw?78:(isMK?52:38))**2;
-  const _cullList=(typeof clones!=='undefined'&&clones.length)?[...enemy,...clones]:enemy;
-  // v0.27: corpse budget — only the 10 nearest corpses (dead clones / dead NPCs) are drawn
-  const _corpseKeep=new Set();
+  const _perf=typeof BlackRainPerf!=='undefined'?BlackRainPerf:null;
+  const _setVis=(r,v)=>{if(_perf)_perf.setActorVisible(r,v);else r.visible=v;};
+  const _cullList=window._drawCullList||(window._drawCullList=[]);
+  _cullList.length=0;
+  for(let i=0;i<enemy.length;i++)_cullList.push(enemy[i]);
+  if(typeof clones!=='undefined'&&clones.length){for(let i=0;i<clones.length;i++)_cullList.push(clones[i]);}
+  // v0.27: corpse budget — only the 10 nearest corpses (dead clones / dead NPCs) are drawn (zero per-frame allocations)
+  const _corpseKeep=window._drawCorpseSet||(window._drawCorpseSet=new Set());
+  _corpseKeep.clear();
   {
-   const dead=[];
-   for(const c of _cullList){if(c&&c.model&&(c.dead||c.hp<=0)){const dx=c.x-_cx,dz=c.z-_cz;dead.push([dx*dx+dz*dz,c]);}}
-   dead.sort((q,w)=>q[0]-w[0]);
-   for(let i=0;i<Math.min(10,dead.length);i++)_corpseKeep.add(dead[i][1]);
+   const dead=window._drawDeadBuf||(window._drawDeadBuf=[]);
+   dead.length=0;
+   for(let i=0;i<_cullList.length;i++){const c=_cullList[i];if(c&&c.model&&(c.dead||c.hp<=0)){const dx=c.x-_cx,dz=c.z-_cz;c._tmpD2=dx*dx+dz*dz;dead.push(c);}}
+   dead.sort((q,w)=>q._tmpD2-w._tmpD2);
+   for(let i=0,n=Math.min(10,dead.length);i<n;i++)_corpseKeep.add(dead[i]);
   }
   for(let _ci=0;_ci<_cullList.length;_ci++){
    const _e=_cullList[_ci],_m=_e.model;
    if(!_m||!_m.root)continue;
-   if(!!_e.under!==!!p.under&&!p.climb){_m.root.visible=false;continue;}
-   if((_e.dead||_e.hp<=0)&&!_corpseKeep.has(_e)){_m.root.visible=false;continue;}
+   if(!!_e.under!==!!p.under&&!p.climb){_setVis(_m.root,false);continue;}
+   if((_e.dead||_e.hp<=0)&&!_corpseKeep.has(_e)){_setVis(_m.root,false);continue;}
    const _dx=_e.x-_cx,_dz=_e.z-_cz,_d2=_dx*_dx+_dz*_dz;
-   if(_d2>_maxD2){_m.root.visible=false;continue;}
+   if(_d2>_maxD2){_setVis(_m.root,false);continue;}
    if(_d2>20){
     const _dot=_dx*_nx+_dz*_nz;
-    if(_dot<-2.5){_m.root.visible=false;continue;}
+    if(_dot<-2.5){_setVis(_m.root,false);continue;}
     // Horizontal half-FOV cone check (~68 deg) so soldiers far off to the sides aren't drawn either
     const _d=Math.sqrt(_d2);
-    if(_dot<_d*0.42){_m.root.visible=false;continue;}
+    if(_dot<_d*0.42){_setVis(_m.root,false);continue;}
    }
-   _m.root.visible=true;
+   _setVis(_m.root,true);
    if(_m.loadout&&_m.loadout.web)_m.loadout.web.visible=_d2<484&&!((_m.loss||0)&bodyBits);
    if(_m.gun&&!_e.mountedMg)_m.gun.visible=_m.gun.visible&&_d2<784;
    if(_m.shadow)_m.shadow.visible=_d2<1225;
@@ -371,12 +378,14 @@ function draw(){
   if(typeof mountedMgRigs!=='undefined'){for(let i=0;i<mountedMgRigs.length;i++){const mg=mountedMgRigs[i];if(mg&&mg.root){const dx=mg.x-_px,dz=mg.z-_pz;mg.root.visible=(dx*dx+dz*dz)<_mgMax2;}}}
   if(typeof loot!=='undefined'){for(let i=0;i<loot.length;i++){const b=loot[i];if(b&&b.obj){const dx=b.x-_px,dz=b.z-_pz;b.obj.visible=!p.looted?.[b.id]&&((dx*dx+dz*dz)<_doorMax2);}}}
  }
+ if(camera&&typeof BlackRainPerf!=='undefined')BlackRainPerf.updateWorldLights(camera.position);
  if(renderer.shadowMap&&renderer.shadowMap.enabled){
-  const _shMove=window._lastShadowPos?(hypot(p.x-window._lastShadowPos.x,p.z-window._lastShadowPos.z)>0.35):true;
-  if(_shMove||(frame%3===0)){
+  const _lsp=window._lastShadowPos;
+  const _shMove=_lsp?(hypot(p.x-_lsp.x,p.z-_lsp.z)>0.75):true;
+  if(_shMove||(frame%6===0)){
    if(window._cinemaRig&&window._cinemaRig.updateShadowTarget)window._cinemaRig.updateShadowTarget(p.x,p.y,p.z);
    renderer.shadowMap.needsUpdate=true;
-   window._lastShadowPos={x:p.x,z:p.z};
+   if(_lsp){_lsp.x=p.x;_lsp.z=p.z;}else window._lastShadowPos={x:p.x,z:p.z};
   }
  }
  renderer.render(scene,camera);
@@ -560,10 +569,10 @@ function play(){
    for(const wm of _warmMeshes){wm.scale.setScalar(.0001);city.add(wm);}
    const _ov=player?.fluidOv;if(_ov){_ov.uMesh.visible=true;_ov.dMesh.visible=true;}
    if(typeof prewarmBlast==='function')prewarmBlast();
-   else if(typeof _blastLight!=='undefined'&&!_blastLight){_blastLight=new T.PointLight(0xffa24a,0,16);city.add(_blastLight);}
+   // Blast light routed through _cinemaVFX.lights
    const _warmFluids=typeof prewarmFluidResources==='function'?prewarmFluidResources():[];
    if(typeof prewarmHeroWoundCache==='function'&&player)prewarmHeroWoundCache(player);
-   renderer.compile(city,camera);
+   if(typeof BlackRainPerf!=='undefined')BlackRainPerf.prewarmAllPools(city,camera,renderer); else renderer.compile(city,camera);
    if(typeof endPrewarmFluidResources==='function')endPrewarmFluidResources(_warmFluids);
    if(_ov){_ov.uMesh.visible=false;_ov.dMesh.visible=false;}
    for(const wm of _warmMeshes)detachObj(wm);

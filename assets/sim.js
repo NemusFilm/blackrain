@@ -628,11 +628,11 @@ function grenades(){
  for(let i=hazards.length-1;i>=0;i--){
   let g=hazards[i];g.t-=dt;
   if(!g.landed){g.m.rotation.x+=dt*12.74;g.m.rotation.z+=dt*5.4;
-   let u=clamp((2.85-g.t)/1.6),to=g.A.clone().lerp(g.B,u);to.y+=3.25*sin(PI*u);
+   let u=clamp((2.85-g.t)/1.6),to=(window._grTmp||(window._grTmp=new T.Vector3())).copy(g.A).lerp(g.B,u);to.y+=3.25*sin(PI*u);
    if(trace(g.m.position,to)<1)g.landed=true;else g.m.position.copy(to);
    if(u===1)g.landed=true;
   }else{
-   let q=g.m.position,next=q.clone();next.y-=dt*4.2;
+   let q=g.m.position,next=(window._grTmp||(window._grTmp=new T.Vector3())).copy(q);next.y-=dt*4.2;
    let r=trace(q,next);q.y=max(levelAt(q.x,q.z,q.y)+.066,mix(q.y,next.y,r));
    g.m.rotation.z=1.57
   }
@@ -642,7 +642,7 @@ function grenades(){
    spill(pos,3.7);fragments(pos);spark(pos,null,true);sound('blast',clamp(10/(d+1),.13,1.21),pos,.6,0,true);fx(82,1.4,.51,true);
    shockWave(pos);
    if(typeof BlackRainDestructible!=='undefined')BlackRainDestructible.blast(pos,6.0,185,0);
-   g.m.traverse(o=>o.geometry?.dispose());detachObj(g.m);hazards.splice(i,1)
+   detachObj(g.m);hazards.splice(i,1)
   }
  }
 }

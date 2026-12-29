@@ -111,6 +111,7 @@
       m.geometry = geo;
       m.material = mat;
       m.visible = true;
+      m.matrixAutoUpdate = true;
     }
     return m;
   }
@@ -478,29 +479,37 @@
           g.avx *= 0.5;
           g.avy *= 0.5;
           g.avz *= 0.5;
-          if (Math.hypot(g.vx, g.vz) < 0.08) {
+          if (g.vx * g.vx + g.vz * g.vz < 0.015) {
             g.vx = g.vy = g.vz = 0;
             g.avx = g.avy = g.avz = 0;
             g.settled = true;
+            if (g.mesh) { g.mesh.updateMatrixWorld(true); g.mesh.matrixAutoUpdate = false; }
           }
         }
       }
     }
   }
 
+  function getPropMeshes() {
+    const out = [];
+    for (let i = 0; i < _activeProps.length; i++) {
+      if (_activeProps[i] && _activeProps[i].mesh) out.push(_activeProps[i].mesh);
+    }
+    return out;
+  }
+
   function prewarm() {
-    const root = _ensureGibRoot();
-    if (!root || _gibPool.length > 0) return;
     const sh = _getShared();
     const matList = Object.values(sh.mats);
+    const out = [];
     for (let i = 0; i < matList.length; i++) {
       const m = new T.Mesh(sh.geos.woodPlank, matList[i]);
       m.position.set(0, -50, 0);
       m.scale.setScalar(0.001);
       m.frustumCulled = false;
-      root.add(m);
-      _gibPool.push(m);
+      out.push(m);
     }
+    return out;
   }
 
   function clearAll() {
@@ -531,6 +540,7 @@
     blast,
     tick,
     prewarm,
+    getPropMeshes,
     clearAll,
     getStats,
     MAT_PRESETS,

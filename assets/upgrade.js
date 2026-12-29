@@ -280,7 +280,7 @@ let _stickGrenParts=null;
 function stickGrenade(){
  if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
   if(!_stickGrenParts)_stickGrenParts=BlackRainModels.buildStickGrenade();
-  const m=partsToGroup(_stickGrenParts,true);m.name='Stielhandgranate';return m;
+  const m=partsToGroup(_stickGrenParts,true,false);m.name='Stielhandgranate';return m;
  }
  const m=new T.Group();m.name='Stielhandgranate';
  rod(m,0x9a6642,0,-.05,0,.018,.264);rod(m,0x525845,0,.146,0,.047,.108);
@@ -572,7 +572,7 @@ function _syncFragInstances(){
 }
 function _fragMesh(){
  if(!_fragSharedMat)_fragSharedMat=material(0x434343);
- const o=_fragPool.pop()||new T.Mesh(stone,_fragSharedMat);
+ const o=_fragPool.pop()||new T.Mesh(stone,_fragSharedMat);o.visible=true;
  o.visible=true;o.castShadow=false;o.receiveShadow=false;o.scale.set(.031,.018,.062);
  return o;
 }
@@ -590,10 +590,8 @@ function _blastSprite(col,blend){
  return m;
 }
 function fragments(pos){
- if(_blastLight){
-  _blastLight.position.set(pos.x,pos.y+0.6,pos.z);
-  _blastLight.intensity=7.5;
-  _blastLight.userData.life=.28;
+ if(window._cinemaVFX&&window._cinemaVFX.lights){
+  window._cinemaVFX.lights.trigger(pos.x,pos.y+0.6,pos.z,0xffa24a,7.5,16,0.28);
  }
  const count=prefs.low?4:6;
  for(let k=0;k<count;k++){
@@ -640,46 +638,55 @@ function advancePair(){
 }
 
 function prewarmBlast(){
- if(!_blastLight){_blastLight=new T.PointLight(0xffa24a,0,16);city.add(_blastLight);}
+ // Blast light uses pooled _cinemaVFX.lights (zero extra PointLights)
  if(!_fragSharedMat)_fragSharedMat=material(0x434343);
- while(_fragPool.length<16){const o=new T.Mesh(stone,_fragSharedMat);o.position.set(0,-999,0);city.add(o);_fragPool.push(o);}
- while(_blastSpritePoolAdd.length<8){const m=sprite(city,0,-999,0,.01,0xffad56);m.material.blending=T.AdditiveBlending;m.userData.isAdd=true;_blastSpritePoolAdd.push(m);}
- while(_blastSpritePoolNorm.length<10){const m=sprite(city,0,-999,0,.01,0x312e28);m.material.blending=T.NormalBlending;m.userData.isAdd=false;_blastSpritePoolNorm.push(m);}
+ while(_fragPool.length<16){const o=new T.Mesh(stone,_fragSharedMat);o.position.set(0,-999,0);o.visible=false;city.add(o);_fragPool.push(o);}
+ while(_blastSpritePoolAdd.length<8){const m=sprite(city,0,-999,0,.01,0xffad56);m.material.blending=T.AdditiveBlending;m.userData.isAdd=true;m.visible=false;_blastSpritePoolAdd.push(m);}
+ while(_blastSpritePoolNorm.length<10){const m=sprite(city,0,-999,0,.01,0x312e28);m.material.blending=T.NormalBlending;m.userData.isAdd=false;m.visible=false;_blastSpritePoolNorm.push(m);}
  if(typeof prewarmFire==='function')prewarmFire();
 }
 
 
+const _shHere=new T.Vector3(),_shOrig=new T.Vector3(),_shW=new T.Vector3(),_shBest=new T.Vector3(),_shDir=new T.Vector3(),_shLoc=new T.Vector3();
+const _shBones=[0,1,2,4,5,6,7,8,11,12,14];
+function _checkShrapActor(a,d){
+ if(!a||a.captive||a.hp<=0)return false;
+ const dx=a.x-d.x,dz=a.z-d.z;
+ if(dx*dx+dz*dz>2.5)return false;
+ const f=typeof liveRig==='function'?liveRig(a):(a===p?player:a.model);
+ if(!f||!f.r)return false;
+ let best=1e9,bone=2,found=false;
+ for(let i=0;i<_shBones.length;i++){
+  const bi=_shBones[i],bn=f.r[bi];
+  if(!bn)continue;
+  bn.getWorldPosition(_shW);
+  const dd=_shW.distanceTo(_shHere);
+  if(dd<best){best=dd;bone=bi;_shBest.copy(_shW);found=true;}
+ }
+ const rad=bone===4?0.22:0.34;
+ if(!found||best>rad)return false;
+ const los=typeof trace==='function'?trace(_shOrig,_shBest,a.under||0):1;
+ if(los<0.985)return false;
+ _shDir.subVectors(_shBest,_shOrig);
+ if(_shDir.lengthSq()<1e-6)_shDir.set(0,0,-1); else _shDir.normalize();
+ a.impulseX=_shDir.x*1.6; a.impulseZ=_shDir.z*1.6;
+ const region=bone===4?0:bone===2?1:bone===0||bone===1?2:3;
+ _shLoc.copy(_shBest); f.r[bone].worldToLocal(_shLoc);
+ const rb=rest[bone];
+ const rbx=rb?rb.x:0,rby=rb?rb.y:0,rbz=rb?rb.z:0;
+ const mark={x:rbx+clamp(_shLoc.x,-.16,.16),y:rby+clamp(_shLoc.y,-.2,.2),z:rbz+clamp(_shLoc.z,-.14,.14),bone,small:true,r:0.03};
+ if(bone===4){mark.headHit=true;mark.face=[mark.x,mark.y-1.50,mark.z];}
+ if(typeof wound==='function')wound(a,region,false,mark);
+ if(typeof hit==='function')hit(a,region,ran(7,16),true,false,mark,null);
+ if(typeof addBleed==='function')addBleed(a,region,0.35); else a.bleed=min(5,(a.bleed||0)+0.35);
+ return true;
+}
 function applyShrapnelContact(d){
  if(!d||typeof p==='undefined'||!p)return false;
- const actors=[p,...(typeof enemy!=='undefined'?enemy:[]),...(typeof clones!=='undefined'?clones:[])];
- const here=V(d.x,d.y,d.z);
- const origin=V(d.ox??d.x,d.oy??d.y,d.oz??d.z);
- for(const a of actors){
-  if(!a||a.captive||a.hp<=0)continue;
-  const f=typeof liveRig==='function'?liveRig(a):(a===p?player:a.model);
-  if(!f||!f.r)continue;
-  let best=1e9, bone=2, pt=null;
-  for(const bi of [0,1,2,4,5,6,7,8,11,12,14]){
-   if(!f.r[bi])continue;
-   const w=f.r[bi].getWorldPosition(V());
-   const dd=w.distanceTo(here);
-   if(dd<best){best=dd;bone=bi;pt=w;}
-  }
-  const rad=bone===4?0.22:0.34;
-  if(best>rad||!pt)continue;
-  const los=typeof trace==='function'?trace(origin,pt,a.under||0):1;
-  if(los<0.985)continue;
-  const dir=delta(pt,origin); if(dir.lengthSq()<1e-6)dir.set(0,0,-1); dir.normalize();
-  a.impulseX=dir.x*1.6; a.impulseZ=dir.z*1.6;
-  const region=bone===4?0:bone===2?1:bone===0||bone===1?2:3;
-  const local=f.r[bone].worldToLocal(pt.clone());
-  const rb=rest[bone]||V();
-  const mark={x:rb.x+clamp(local.x,-.16,.16),y:rb.y+clamp(local.y,-.2,.2),z:rb.z+clamp(local.z,-.14,.14),bone,small:true,r:0.03};
-  if(bone===4){mark.headHit=true;mark.face=[mark.x,mark.y-1.50,mark.z];}
-  if(typeof wound==='function')wound(a,region,false,mark);
-  if(typeof hit==='function')hit(a,region,ran(7,16),true,false,mark,null);
-  if(typeof addBleed==='function')addBleed(a,region,0.35); else a.bleed=min(5,(a.bleed||0)+0.35);
-  return true;
- }
+ _shHere.set(d.x,d.y,d.z);
+ _shOrig.set(d.ox??d.x,d.oy??d.y,d.oz??d.z);
+ if(_checkShrapActor(p,d))return true;
+ if(typeof enemy!=='undefined'){for(let i=0;i<enemy.length;i++)if(_checkShrapActor(enemy[i],d))return true;}
+ if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)if(_checkShrapActor(clones[i],d))return true;}
  return false;
 }

@@ -46,8 +46,7 @@ function getHaloMat(){
  return _sharedHaloMat;
 }
 function prewarmFire(){
- const pt=firePoint||(firePoint=new T.PointLight(0xff862c,0,5.7));
- if(!pt.parent)city.add(pt);
+ // Fire light uses pooled world PointLight via BlackRainPerf (zero extra PointLights)
  const m=new T.Mesh(unit,getFlameMat());m.position.set(0,-999,0);m.scale.set(.01,.01,.01);city.add(m);
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3));
  const l=new T.LineSegments(g,getSparkLineMat());l.position.set(0,-999,0);city.add(l);
@@ -97,7 +96,7 @@ function source(x,y,z,kind,actor=null){
 }
 let firePoint;
 function flameTick(){
- const point=firePoint||(firePoint=new T.PointLight(0xff862c,0,5.7));if(!point.parent)city.add(point);let nearest=Infinity;
+ let nearest=Infinity,nearX=0,nearY=0,nearZ=0;
  for(let j=fires.length-1;j>=0;j--){
   let f=fires[j],{m,sparks,halo,phase,actor:a,size}=f;
   if((f.life-=dt)<=0||a&&(!a.burn||a.dead)){
@@ -107,7 +106,7 @@ function flameTick(){
   let d=dist(f,p),u=now+phase;
   m.visible=halo.visible=sparks.visible=!p.under&&d<(prefs.low?22:47)&&(!a||a!==p||player.root.visible);
   if(!m.visible)continue;
-  if(d<nearest){nearest=d;point.position.set(f.x,f.y+.36,f.z)}
+  if(d<nearest){nearest=d;nearX=f.x;nearY=f.y+.36;nearZ=f.z}
   if(_sharedFlameMat)_sharedFlameMat.uniforms.time.value=now;
   let b=sparks.geometry.attributes.position;
   for(let i=0;i<24;i++){
@@ -116,7 +115,7 @@ function flameTick(){
    b.setXYZ(2*i,x*size,y*size,z*size);b.setXYZ(2*i+1,(x+.007)*size,(y+.029*(1.-h))*size,z*size)
   }b.needsUpdate=true
  }
- point.intensity=nearest<7?5*(1+.11*sin(now*16)):0;
+ if(typeof BlackRainPerf!=='undefined')BlackRainPerf.setDynamicFireLight(nearX,nearY,nearZ,nearest<7?5*(1+.11*sin(now*16)):0,5.7);
  if(nearest<5&&rand()<dt*6)fx(4100,.058,.1/(1+nearest))
 }
 

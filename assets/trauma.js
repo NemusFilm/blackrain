@@ -124,7 +124,7 @@ function partTick(){
   const n=Math.ceil(dt*60),h=dt/n,q=root.position;
   let onGround=false;
   for(let j=0;j<n;j++){
-   const before=q.clone();v.y-=9.81*h;q.addScaledVector(v,h);
+   const before=(window._ptBefore||(window._ptBefore=new T.Vector3())).copy(q);v.y-=9.81*h;q.addScaledVector(v,h);
    const wall=trace(before,q,u);
    if(wall<1){q.lerpVectors(before,q,max(0,wall-.05));v.x*=-.26;v.z*=-.26;v.y*=.45;spin.multiplyScalar(.62)}
    root.rotateX(spin.x*h);root.rotateY(spin.y*h);root.rotateZ(spin.z*h);
@@ -203,7 +203,10 @@ function shockWave(origin){
   c.velocity.copy(delta(q,origin)).normalize().multiplyScalar(8-d);c.velocity.y+=3.3;
   c.spin.set(7,-11,6);c.age=0;c.settled=false
  }
- for(const a of [p,...enemy,...(typeof clones!=='undefined'?clones:[])]){
+ const _swList=window._swActors||(window._swActors=[]);_swList.length=0;_swList.push(p);
+ for(let _i=0;_i<enemy.length;_i++)_swList.push(enemy[_i]);
+ if(typeof clones!=='undefined'){for(let _i=0;_i<clones.length;_i++)_swList.push(clones[_i]);}
+ for(let _ai=0;_ai<_swList.length;_ai++){const a=_swList[_ai];
   if(a.under)continue;
   if(a.captive){if(dist(a,origin)>8.7)continue;escapePrison()}
   const f=liveRig(a),before=!!f.rag;

@@ -309,14 +309,14 @@ function exposeOrganMass(f,id,cfg){
  const g=new T.Group();
  g.frustumCulled=false;
  f.root.add(g);f.interior.push(g);
- const organMat=new T.MeshPhongMaterial({color:0x4b0b0c,specular:0xa85552,shininess:82});
- const darkOrganMat=new T.MeshPhongMaterial({color:0x2e0809,specular:0x884240,shininess:72});
- const vesselMat=new T.MeshPhongMaterial({color:0x660e11,specular:0xbb605c,shininess:90});
+ const organMat=window._sharedOrganMat||(window._sharedOrganMat=new T.MeshPhongMaterial({color:0x4b0b0c,specular:0xa85552,shininess:82}));
+ const darkOrganMat=window._sharedDarkOrganMat||(window._sharedDarkOrganMat=new T.MeshPhongMaterial({color:0x2e0809,specular:0x884240,shininess:72}));
+ const vesselMat=window._sharedVesselMat||(window._sharedVesselMat=new T.MeshPhongMaterial({color:0x660e11,specular:0xbb605c,shininess:90}));
  const addBlob=(mat,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0)=>{
   const m=new T.Mesh(R?R.sph:new T.SphereGeometry(1,8,6),mat);
   m.position.set(x,y,z);m.scale.set(sx,sy,sz);
   if(rx||ry||rz)m.rotation.set(rx,ry,rz);
-  if(R)m.userData.borrowed=true;
+  m.userData.borrowedMat=true;if(R)m.userData.borrowed=true;
   g.add(m);return m
  };
  let pulseTarget=null;
@@ -337,12 +337,12 @@ function exposeOrganMass(f,id,cfg){
   addBlob(darkOrganMat,0,.008,-.004,.028,.034,.024);
   addBlob(organMat,s*.008,-.014,-.006,.022,.024,.020);
  }else if(cfg.organ==='trachea'){
-  const cartMat=new T.MeshPhongMaterial({color:0xb89e92,specular:0x775550,shininess:52});
+  const cartMat=window._sharedCartMat||(window._sharedCartMat=new T.MeshPhongMaterial({color:0xb89e92,specular:0x775550,shininess:52}));
   for(let k=0;k<4;k++){
    const ring=new T.Mesh(R?R.cyl:new T.CylinderGeometry(1,1,1,8,1),cartMat);
    ring.position.set(0,-.015+k*.010,-.004);
    ring.scale.set(.014,.006,.013);
-   if(R)ring.userData.borrowed=true;
+   ring.userData.borrowedMat=true;if(R)ring.userData.borrowed=true;
    g.add(ring)
   }
   addBlob(vesselMat,-.015,0,-.002,.007,.026,.007);
@@ -511,7 +511,9 @@ function woundMesh(f,base,skin,history,face){
   }
   for(const [zoneKey,vertId] of eviscHits.entries())exposeEviscZone(f,zoneKey,vertId)
  }
- if(nVerts<=12000){geo.computeVertexNormals();g.normal.needsUpdate=true;}
+ // Throttle expensive full-mesh computeVertexNormals on high-poly meshes during multi-wound blasts
+ if(nVerts<=2800){geo.computeVertexNormals();g.normal.needsUpdate=true;}
+ else if(nVerts<=12000){const _nt=performance.now();if(!window._lastHeavyNormT||_nt-window._lastHeavyNormT>120){window._lastHeavyNormT=_nt;geo.computeVertexNormals();g.normal.needsUpdate=true;}}
  skin.geometry=geo
 }
 
@@ -582,7 +584,9 @@ function prewarmWoundResources(){
  const warm=[
   new T.Mesh(quad,_getSharedWoundMat()),
   new T.Mesh(quad,_getSharedStreakMat()),
-  new T.Mesh(_sharedFragGeo,_sharedFragMatA)
+  new T.Mesh(_sharedFragGeo,_sharedFragMatA),
+  new T.Mesh(_sharedFragGeo,window._sharedOrganMat||(window._sharedOrganMat=new T.MeshPhongMaterial({color:0x4b0b0c,specular:0xa85552,shininess:82}))),
+  new T.Mesh(_sharedFragGeo,window._sharedCartMat||(window._sharedCartMat=new T.MeshPhongMaterial({color:0xb89e92,specular:0x775550,shininess:52})))
  ];
  const tg=new T.BufferGeometry();
  tg.setAttribute('position',new T.Float32BufferAttribute([0,0,0,.01,0,0,0,.01,0],3));
