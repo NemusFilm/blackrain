@@ -254,7 +254,7 @@ window.resetCityArtillery = resetCityArtillery;
 
 // v0.36: Atmospheric artillery bombardment across the trimmed City map
 function tickCityArtillery() {
- if (!playing || !p) return;
+ if (!playing || !p || typeof prefs === 'undefined' || prefs.artillery !== true) return;
  cityArtillery.timer -= dt;
  cityArtillery.warn = max(0, cityArtillery.warn - dt);
 
@@ -311,6 +311,8 @@ function clearMissionWorldGroup() {
  staticBins.clear();
  solids[0].length = 0;
  solids[1].length = 0;
+ if (typeof BlackRainHitboxes !== 'undefined' && BlackRainHitboxes.clearAll) BlackRainHitboxes.clearAll();
+ if (typeof BlackRainDestructible !== 'undefined' && BlackRainDestructible.clearAll) BlackRainDestructible.clearAll();
  places.length = 0;
  rooms.length = 0;
  edgeRooms.length = 0;

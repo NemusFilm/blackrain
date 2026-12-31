@@ -580,17 +580,24 @@
     parent.add(g);
     g.updateMatrixWorld(true);
     let ownerId = opts.ownerId || null;
-    if (opts.destructible && typeof BlackRainDestructible !== 'undefined' && BlackRainDestructible.register) {
-      ownerId = BlackRainDestructible.register(g, {
-        kind: opts.kind || 'wood',
+    let builtByDest = false;
+    if (opts.destructible && typeof BlackRainDestructible !== 'undefined' && typeof BlackRainDestructible.registerProp === 'function') {
+      const prop = BlackRainDestructible.registerProp({
+        mesh: g,
+        parts: parts,
+        x, y, z,
+        yaw: rotY || 0,
+        scale: opts.scale || 1,
+        material: opts.explosive ? 'explosive_barrel' : (opts.kind || 'wood'),
         hp: opts.hp || 60,
-        explosive: !!opts.explosive,
         floor: 0,
+        tag: 'nw_' + (opts.kind || 'prop'),
         onDestroy: opts.onDestroy || null,
       });
+      if (prop) { ownerId = prop.id; builtByDest = !!prop.shape; }
     }
-    if (opts.hitbox !== false && typeof addMeshHitbox === 'function') {
-      addMeshHitbox(g, opts.kind || 'wood', 0, ownerId);
+    if (!builtByDest && opts.hitbox !== false && typeof BlackRainHitboxes !== 'undefined' && typeof BlackRainHitboxes.addObjectHitbox === 'function') {
+      BlackRainHitboxes.addObjectHitbox(g, { kind: 'vault', mat: opts.kind || 'wood', floor: 0, ownerId, tag: 'nw_' + (opts.kind || 'prop') });
     }
     return { group: g, ownerId };
   }
@@ -992,6 +999,7 @@
     }
 
     // Steep pitched shingled roof with overhanging eaves, gable triangles, rafters & thick snow blanket
+    const cabinRoofGrp = new T.Group();
     const roofAng = 0.48;
     const slopeLen = 3.75;
     for (const side of [-1, 1]) {
@@ -999,19 +1007,19 @@
       rWood.position.set(cx, cy + h + 0.72, cz + side * 1.52);
       rWood.rotation.x = side * roofAng;
       rWood.castShadow = true;
-      parent.add(rWood);
+      cabinRoofGrp.add(rWood);
 
       const rSnow = new T.Mesh(new T.BoxGeometry(w + 1.5, 0.26, slopeLen + 0.12), mSnow);
       rSnow.position.set(cx, cy + h + 0.90, cz + side * 1.54);
       rSnow.rotation.x = side * roofAng;
       rSnow.receiveShadow = true;
-      parent.add(rSnow);
+      cabinRoofGrp.add(rSnow);
     }
     // Ridge beam
     const ridge = new T.Mesh(new T.CylinderGeometry(0.14, 0.14, w + 1.7, 7), mFrame);
     ridge.rotation.z = PI / 2;
     ridge.position.set(cx, cy + h + 1.58, cz);
-    parent.add(ridge);
+    cabinRoofGrp.add(ridge);
     // Triangular timber gable ends
     const gableShape = new T.Shape();
     gableShape.moveTo(-d / 2, 0); gableShape.lineTo(d / 2, 0); gableShape.lineTo(0, 1.58); gableShape.closePath();
@@ -1020,7 +1028,11 @@
     for (const gx of [cx - w / 2 - 0.12, cx + w / 2 - 0.12]) {
       const gb = new T.Mesh(gableGeo, mLog);
       gb.position.set(gx, cy + h, cz);
-      parent.add(gb);
+      cabinRoofGrp.add(gb);
+    }
+    parent.add(cabinRoofGrp);
+    if (typeof BlackRainHitboxes !== 'undefined' && typeof BlackRainHitboxes.addObjectHitbox === 'function') {
+      BlackRainHitboxes.addObjectHitbox(cabinRoofGrp, { kind: 'wall', mat: 'wood', floor: 0, tag: 'nw_cabin_roof' });
     }
 
     // Recessed mullioned windows with warm glowing night panes
@@ -1055,12 +1067,15 @@
     pRoof.position.set(cx, cy + 2.52, cz + d / 2 + 1.05);
     pRoof.rotation.x = 0.22;
     parent.add(pRoof);
+    if (typeof BlackRainHitboxes !== 'undefined' && typeof BlackRainHitboxes.addObjectHitbox === 'function') {
+      BlackRainHitboxes.addObjectHitbox(pRoof, { kind: 'wall', mat: 'wood', floor: 0, tag: 'nw_cabin_porch' });
+    }
     const lantern = new T.Mesh(new T.BoxGeometry(0.22, 0.30, 0.22), mWinLit);
     lantern.position.set(cx + 0.92, cy + 2.15, cz + d / 2 + 0.45);
     parent.add(lantern);
 
     // Stone Chimney + drifting woodsmoke puffs
-    addSolidWall(parent, cx - 2.1, cy + h, cz - 1.4, 0.85, 2.35, 0.85, mStone, 'brick', true);
+    addSolidWall(parent, cx - 2.1, cy + h, cz - 1.4, 0.85, 2.35, 0.85, mStone, 'brick', false);
     const chCap = new T.Mesh(new T.BoxGeometry(1.02, 0.14, 1.02), mStone);
     chCap.position.set(cx - 2.1, cy + h + 2.4, cz - 1.4);
     parent.add(chCap);
@@ -1242,7 +1257,7 @@
 
     parent.add(spit);
     spit.updateMatrixWorld(true);
-    if (typeof addMeshHitbox === 'function') addMeshHitbox(spit, 'metal', 0, null);
+    if (typeof BlackRainHitboxes !== 'undefined' && typeof BlackRainHitboxes.addObjectHitbox === 'function') BlackRainHitboxes.addObjectHitbox(spit, { kind: 'wall', mat: 'metal', floor: 0, tag: 'nw_spitfire' });
 
     // Plowed snow crash trench & scattered torn metal wreckage plates
     const mSnow = getMat('nw_snow_cap', () => new T.MeshStandardMaterial({ map: _makeSnowTexture(), color: 0xd8e8f8, roughness: 0.84 }));
@@ -1453,7 +1468,7 @@
     if (typeof BlackRainDestructible !== 'undefined' && BlackRainDestructible.register) {
       truckOwner = BlackRainDestructible.register(truck, { kind: 'metal', hp: 160, explosive: true, floor: 0 });
     }
-    if (typeof addMeshHitbox === 'function') addMeshHitbox(truck, 'metal', 0, truckOwner);
+    if (typeof BlackRainHitboxes !== 'undefined' && typeof BlackRainHitboxes.addObjectHitbox === 'function') BlackRainHitboxes.addObjectHitbox(truck, { kind: 'vault', mat: 'metal', floor: 0, ownerId: truckOwner, tag: 'nw_truck' });
 
     // Wooden crossroads signpost + sandbag cover + explosive barrel
     addSolidWall(parent, tx - 5.2, ty, tz + 4.0, 0.18, 2.5, 0.18, mWood, 'wood');
@@ -1475,19 +1490,15 @@
     const mWinDark = getMat('win_dark', () => new T.MeshStandardMaterial({ color: 0x162230, roughness: 0.25, metalness: 0.45 }));
     const mFrame = getMat('base_frame', () => new T.MeshStandardMaterial({ color: 0x262b30, roughness: 0.7, metalness: 0.4 }));
 
-    // Pitched or overhanging roof with snow drift
-    const roofBase = new T.Mesh(new T.BoxGeometry(w + 0.8, 0.32, d + 0.8), roofMat);
-    roofBase.position.set(x, y + h + 0.16, z);
-    parent.add(roofBase);
-    const roofSnow = new T.Mesh(new T.BoxGeometry(w + 0.65, 0.24, d + 0.65), mSnow);
-    roofSnow.position.set(x, y + h + 0.40, z);
-    roofSnow.receiveShadow = true;
-    parent.add(roofSnow);
+    // Pitched or overhanging roof with snow drift (with exact colliders)
+    addSolidWall(parent, x, y + h, z, w + 0.8, 0.32, d + 0.8, roofMat, 'metal', false);
+    addSolidWall(parent, x, y + h + 0.28, z, w + 0.65, 0.24, d + 0.65, mSnow, 'concrete', false);
 
     // Chimney / roof exhaust vent
     const vent = new T.Mesh(new T.CylinderGeometry(0.24, 0.28, 1.35, 8), mFrame);
     vent.position.set(x + w * 0.28, y + h + 0.95, z - d * 0.22);
     parent.add(vent);
+    if (typeof BlackRainHitboxes !== 'undefined') BlackRainHitboxes.addCylinder({ x: x + w * 0.28, y: y + h + 0.95, z: z - d * 0.22, r: 0.26, h: 1.35, kind: 'wall', mat: 'metal', floor: 0, tag: 'nw_vent' });
 
     // Recessed windows along front (+z) and back (-z), some warmly lit in the night!
     const winCount = Math.max(2, Math.floor(w / 3.4));
@@ -1595,7 +1606,7 @@
     addSolidWall(parent, bx - 2.6, by, bz, 0.45, 3.3, 5.4, mConc, 'concrete');
     addSolidWall(parent, bx + 2.6, by, bz, 0.45, 3.3, 5.4, mConc, 'concrete');
     addSolidWall(parent, bx, by, bz - 2.6, 5.65, 3.3, 0.45, mConc, 'concrete');
-    addSolidWall(parent, bx, by + 3.3, bz, 6.0, 0.40, 5.8, mMetal, 'concrete', true);
+    addSolidWall(parent, bx, by + 3.3, bz, 6.0, 0.40, 5.8, mMetal, 'concrete', false);
     if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.registerWorldLight(0xff9f2e, 4.2, 16, 1.5, bx, by + 2.75, bz + 1.45);
     else { const bLight = new T.PointLight(0xff9f2e, 4.2, 16, 1.5); bLight.position.set(bx, by + 2.75, bz + 1.45); parent.add(bLight); }
     const signM = new T.Mesh(new T.BoxGeometry(1.9, 0.44, 0.14), new T.MeshBasicMaterial({ color: 0xffaa22 }));
@@ -1629,7 +1640,7 @@
     }
     // Elevated deck + pitched snow roof + waist-high sandbag/wood parapet
     addSolidWall(parent, tx, deckY - 0.24, tz, 3.7, 0.24, 3.7, mTowerWood, 'wood');
-    addSolidWall(parent, tx, deckY + 2.42, tz, 4.3, 0.26, 4.3, mSnow, 'wood', true);
+    addSolidWall(parent, tx, deckY + 2.42, tz, 4.3, 0.26, 4.3, mSnow, 'wood', false);
     addSolidWall(parent, tx, deckY, tz + 1.68, 3.5, 1.05, 0.26, mTowerWood, 'wood');
     addSolidWall(parent, tx - 1.68, deckY, tz, 0.26, 1.05, 3.5, mTowerWood, 'wood');
     addSolidWall(parent, tx + 1.68, deckY, tz, 0.26, 1.05, 3.5, mTowerWood, 'wood');
@@ -1803,7 +1814,7 @@
         },
       });
     }
-    if (typeof addMeshHitbox === 'function') addMeshHitbox(grp, 'metal', 0, aaOwnerId);
+    if (typeof BlackRainHitboxes !== 'undefined' && typeof BlackRainHitboxes.addObjectHitbox === 'function') BlackRainHitboxes.addObjectHitbox(grp, { kind: 'vault', mat: 'metal', floor: 0, ownerId: aaOwnerId, tag: 'nw_aa_gun' });
 
     _aaGun = {
       x, y, z,
@@ -1845,10 +1856,8 @@
     const mTrim  = getMat('bk_trim',  () => new T.MeshStandardMaterial({ color: 0x5d564c, roughness: 0.78, metalness: 0.25 }));
 
     for (const fy of [NW_BUNKER_F1_Y, NW_BUNKER_F2_Y]) {
-      const fl = new T.Mesh(new T.BoxGeometry(W, 0.3, D), mFloor);
-      fl.position.set(cx, fy - 0.15, cz); fl.receiveShadow = true; parent.add(fl);
-      const cl = new T.Mesh(new T.BoxGeometry(W, 0.3, D), mCeil);
-      cl.position.set(cx, fy + H + 0.15, cz); parent.add(cl);
+      addSolidWall(parent, cx, fy - 0.30, cz, W, 0.3, D, mFloor, 'concrete', false);
+      addSolidWall(parent, cx, fy + H, cz, W, 0.3, D, mCeil, 'concrete', false);
 
       // Perimeter reinforced concrete walls
       addSolidWall(parent, cx, fy, bz0, W, H, 0.6, mWall, 'concrete');
@@ -1906,11 +1915,9 @@
         : (() => { const l = new T.PointLight(0xffdea8, 5.2, 44, 1.25); l.position.set(22, fy + H - 0.45, -52); parent.add(l); return l; })();
       _bunkerLights.push(pl1, pl2);
 
-      // Metal lockers & lab cabinets
+      // Metal lockers & lab cabinets (with exact colliders)
       for (const [kx, kz] of [[-15.5, -52], [35.5, -52], [10, -45.2]]) {
-        const loc = new T.Mesh(new T.BoxGeometry(0.85, 2.05, 0.55), mSteel);
-        loc.position.set(kx, fy + 1.02, kz);
-        parent.add(loc);
+        addSolidWall(parent, kx, fy, kz, 0.85, 2.05, 0.55, mSteel, 'metal', false);
       }
 
       // Destructible props inside bunker

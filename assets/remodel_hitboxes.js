@@ -90,7 +90,9 @@
     const store = getStore(opts.floor || 0);
     const yaw = opts.yaw || 0;
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    const hx = (opts.w || 1) * 0.5, hy = (opts.h || 1) * 0.5, hz = (opts.d || 1) * 0.5;
+    const hx = opts.w != null ? opts.w * 0.5 : (opts.hx != null ? opts.hx : 0.5);
+    const hy = opts.h != null ? opts.h * 0.5 : (opts.hy != null ? opts.hy : 0.5);
+    const hz = opts.d != null ? opts.d * 0.5 : (opts.hz != null ? opts.hz : 0.5);
     const ex = Math.abs(c) * hx + Math.abs(s) * hz;
     const ez = Math.abs(s) * hx + Math.abs(c) * hz;
     const shape = {
@@ -254,7 +256,7 @@
     const finalBounds = ti === totalTris ? triBounds : triBounds.subarray(0, ti * 6);
 
     const shape = {
-      id: new Map(),
+      id: store.nextId++,
       type: 'trimesh',
       x: ox, y: oy, z: oz,
       yaw, scale: sc,
@@ -395,7 +397,7 @@
     // drums: Array<{ x, y, z, r?, h?, horizontal?, yaw? }>
     const out = [];
     for (const d of drums) {
-      if (d.horizontal) {
+      if (d.horizontal || d.fallen) {
         out.push(addCapsuleH({ x: d.x, y: d.y + (d.r || 0.28), z: d.z, len: d.h || 0.88, r: d.r || 0.28, yaw: d.yaw || 0, kind: 'vault', mat: 'metal', floor, tag: 'drum_h' }));
       } else {
         out.push(addCylinder({ x: d.x, y: d.y + (d.h || 0.89) * 0.5, z: d.z, r: d.r || 0.29, h: d.h || 0.89, kind: 'vault', mat: 'metal', floor, tag: 'drum' }));
@@ -787,9 +789,257 @@
     return null;
   }
 
+  // ---- True World-Space Contoured Triangle-Mesh Hitbox from THREE.Object3D / Group / Mesh ----
+  function addObjectHitbox(rootObj, opts) {
+    if (!rootObj || typeof THREE === 'undefined') return null;
+    opts = opts || {};
+    const store = getStore(opts.floor || 0);
+    rootObj.updateMatrixWorld(true);
+
+    const meshList = [];
+    let totalTris = 0;
+    rootObj.traverse(function(o) {
+      if (!o || !o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (o.userData && o.userData.noHitbox) return;
+      let vis = true, cur = o;
+      while (cur) { if (!cur.visible) { vis = false; break; } cur = cur.parent; }
+      if (!vis) return;
+      const mat = o.material;
+      if (mat && !Array.isArray(mat)) {
+        if (mat.transparent && mat.opacity < 0.35) return;
+        if (mat.alphaTest && mat.alphaTest > 0.3) return;
+      }
+      const g = o.geometry;
+      const idx = g.index;
+      const nTri = idx ? Math.floor(idx.count / 3) : Math.floor(g.attributes.position.count / 3);
+      if (nTri > 0) {
+        meshList.push({ mesh: o, geo: g, nTri });
+        totalTris += nTri;
+      }
+    });
+    if (totalTris === 0) return null;
+
+    const tris = new Float32Array(totalTris * 9);
+    const norms = new Float32Array(totalTris * 3);
+    const triBounds = new Float32Array(totalTris * 6);
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity;
+    let ti = 0;
+
+    for (let m = 0; m < meshList.length; m++) {
+      const { mesh, geo, nTri } = meshList[m];
+      const pos = geo.attributes.position;
+      const idx = geo.index;
+      const e = mesh.matrixWorld.elements;
+      const m00 = e[0], m01 = e[4], m02 = e[8],  m03 = e[12];
+      const m10 = e[1], m11 = e[5], m12 = e[9],  m13 = e[13];
+      const m20 = e[2], m21 = e[6], m22 = e[10], m23 = e[14];
+
+      for (let t = 0; t < nTri; t++) {
+        const i0 = idx ? idx.getX(t * 3) : t * 3;
+        const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+
+        const x0 = pos.getX(i0), y0 = pos.getY(i0), z0 = pos.getZ(i0);
+        const x1 = pos.getX(i1), y1 = pos.getY(i1), z1 = pos.getZ(i1);
+        const x2 = pos.getX(i2), y2 = pos.getY(i2), z2 = pos.getZ(i2);
+
+        const ax = m00 * x0 + m01 * y0 + m02 * z0 + m03;
+        const ay = m10 * x0 + m11 * y0 + m12 * z0 + m13;
+        const az = m20 * x0 + m21 * y0 + m22 * z0 + m23;
+        const bx = m00 * x1 + m01 * y1 + m02 * z1 + m03;
+        const by = m10 * x1 + m11 * y1 + m12 * z1 + m13;
+        const bz = m20 * x1 + m21 * y1 + m22 * z1 + m23;
+        const cx = m00 * x2 + m01 * y2 + m02 * z2 + m03;
+        const cy = m10 * x2 + m11 * y2 + m12 * z2 + m13;
+        const cz = m20 * x2 + m21 * y2 + m22 * z2 + m23;
+
+        const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+        const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+        let nx = e1y * e2z - e1z * e2y;
+        let ny = e1z * e2x - e1x * e2z;
+        let nz = e1x * e2y - e1y * e2x;
+        const nLen = Math.hypot(nx, ny, nz);
+        if (nLen < 1e-7) continue;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+
+        const o9 = ti * 9;
+        tris[o9] = ax; tris[o9 + 1] = ay; tris[o9 + 2] = az;
+        tris[o9 + 3] = bx; tris[o9 + 4] = by; tris[o9 + 5] = bz;
+        tris[o9 + 6] = cx; tris[o9 + 7] = cy; tris[o9 + 8] = cz;
+
+        const o3 = ti * 3;
+        norms[o3] = nx; norms[o3 + 1] = ny; norms[o3 + 2] = nz;
+
+        const tMinX = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+        const tMaxX = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+        const tMinY = ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy);
+        const tMaxY = ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy);
+        const tMinZ = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+        const tMaxZ = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+
+        const o6 = ti * 6;
+        triBounds[o6] = tMinX; triBounds[o6 + 1] = tMaxX;
+        triBounds[o6 + 2] = tMinY; triBounds[o6 + 3] = tMaxY;
+        triBounds[o6 + 4] = tMinZ; triBounds[o6 + 5] = tMaxZ;
+
+        if (tMinX < minX) minX = tMinX; if (tMaxX > maxX) maxX = tMaxX;
+        if (tMinY < minY) minY = tMinY; if (tMaxY > maxY) maxY = tMaxY;
+        if (tMinZ < minZ) minZ = tMinZ; if (tMaxZ > maxZ) maxZ = tMaxZ;
+        ti++;
+      }
+    }
+
+    if (ti === 0) return null;
+    const finalTris = ti === totalTris ? tris : tris.subarray(0, ti * 9);
+    const finalNorms = ti === totalTris ? norms : norms.subarray(0, ti * 3);
+    const finalBounds = ti === totalTris ? triBounds : triBounds.subarray(0, ti * 6);
+
+    const shape = {
+      id: store.nextId++,
+      type: 'trimesh',
+      x: (minX + maxX) * 0.5,
+      y: (minY + maxY) * 0.5,
+      z: (minZ + maxZ) * 0.5,
+      yaw: 0, scale: 1,
+      triCount: ti,
+      tris: finalTris,
+      norms: finalNorms,
+      triBounds: finalBounds,
+      minX, maxX, minY, maxY, minZ, maxZ,
+      kind: opts.kind || 'wall',
+      mat: opts.mat || 'concrete',
+      tag: opts.tag || '',
+      floor: opts.floor || 0,
+      ownerId: opts.ownerId != null ? opts.ownerId : null,
+    };
+    store.shapes.push(shape);
+    insertIntoGrid(store, shape);
+    return shape;
+  }
+
+  // ---- Global Collider Wireframe Debug Overlay (off by default) ----
+  let _debugOverlayOn = false;
+  let _debugOverlayGroup = null;
+
+  function _clearDebugOverlayMesh() {
+    if (_debugOverlayGroup) {
+      _debugOverlayGroup.traverse(function(o) {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      if (_debugOverlayGroup.parent) _debugOverlayGroup.parent.remove(_debugOverlayGroup);
+      _debugOverlayGroup = null;
+    }
+  }
+
+  function refreshDebugOverlay(parentGroup) {
+    _clearDebugOverlayMesh();
+    if (!_debugOverlayOn || typeof THREE === 'undefined') return null;
+    const parent = parentGroup || global.missionWorldGroup || global.worldRoot || global.city;
+    if (!parent) return null;
+
+    const grp = new THREE.Group();
+    grp.name = 'BlackRainHitboxDebugOverlay';
+
+    // 1. Batch all AABB solids[0] into a single cyan LineSegments draw call
+    const solidVerts = [];
+    const pushBoxEdges = function(arr, x0, y0, z0, x1, y1, z1) {
+      arr.push(
+        x0,y0,z0, x1,y0,z0,  x1,y0,z0, x1,y0,z1,  x1,y0,z1, x0,y0,z1,  x0,y0,z1, x0,y0,z0,
+        x0,y1,z0, x1,y1,z0,  x1,y1,z0, x1,y1,z1,  x1,y1,z1, x0,y1,z1,  x0,y1,z1, x0,y1,z0,
+        x0,y0,z0, x0,y1,z0,  x1,y0,z0, x1,y1,z0,  x1,y0,z1, x1,y1,z1,  x0,y0,z1, x0,y1,z1
+      );
+    };
+    const _solidsArr = (typeof solids !== 'undefined') ? solids : global.solids;
+    if (_solidsArr && Array.isArray(_solidsArr[0])) {
+      for (let i = 0; i < _solidsArr[0].length; i++) {
+        const b = _solidsArr[0][i];
+        if (!b) continue;
+        pushBoxEdges(solidVerts, b.l, b.base, b.n, b.r, b.top, b.s);
+      }
+    }
+    if (solidVerts.length > 0) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(solidVerts, 3));
+      const mat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.78 });
+      const lines = new THREE.LineSegments(geo, mat);
+      lines.renderOrder = 998;
+      grp.add(lines);
+    }
+
+    // 2. Draw BlackRainHitboxes shapes (trimesh in orange, obb/cyl/capsuleH in lime)
+    const triMat = new THREE.LineBasicMaterial({ color: 0xff9100, transparent: true, opacity: 0.88 });
+    const primMat = new THREE.LineBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.88 });
+    const shapes = floors[0].shapes;
+    for (let i = 0; i < shapes.length; i++) {
+      const s = shapes[i];
+      if (!s || s.disabled) continue;
+      if (s.type === 'trimesh' && s.tris && s.tris.length >= 9) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(s.tris, 3));
+        const edges = new THREE.EdgesGeometry(geo, 16);
+        const line = new THREE.LineSegments(edges, triMat);
+        line.renderOrder = 999;
+        grp.add(line);
+        geo.dispose();
+      } else if (s.type === 'obb') {
+        const bgeo = new THREE.BoxGeometry(s.hx * 2, s.hy * 2, s.hz * 2);
+        const edges = new THREE.EdgesGeometry(bgeo);
+        const line = new THREE.LineSegments(edges, primMat);
+        line.position.set(s.x, s.y, s.z);
+        line.rotation.y = s.yaw || 0;
+        line.renderOrder = 999;
+        grp.add(line);
+        bgeo.dispose();
+      } else if (s.type === 'cyl') {
+        const cgeo = new THREE.CylinderGeometry(s.r, s.r, s.hy * 2, 12);
+        const edges = new THREE.EdgesGeometry(cgeo, 16);
+        const line = new THREE.LineSegments(edges, primMat);
+        line.position.set(s.x, s.y, s.z);
+        line.renderOrder = 999;
+        grp.add(line);
+        cgeo.dispose();
+      } else if (s.type === 'capsuleH') {
+        const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
+        const cgeo = new THREE.CylinderGeometry(s.r, s.r, len, 10);
+        cgeo.rotateX(Math.PI * 0.5);
+        const edges = new THREE.EdgesGeometry(cgeo, 16);
+        const line = new THREE.LineSegments(edges, primMat);
+        line.position.set((s.ax + s.bx) * 0.5, s.y, (s.az + s.bz) * 0.5);
+        line.rotation.y = Math.atan2(s.bx - s.ax, s.bz - s.az);
+        line.renderOrder = 999;
+        grp.add(line);
+        cgeo.dispose();
+      }
+    }
+
+    parent.add(grp);
+    _debugOverlayGroup = grp;
+    return grp;
+  }
+
+  function setDebugOverlay(on, parentGroup) {
+    _debugOverlayOn = !!on;
+    if (_debugOverlayOn) refreshDebugOverlay(parentGroup);
+    else _clearDebugOverlayMesh();
+    return _debugOverlayOn;
+  }
+
+  function isDebugOverlayOn() {
+    return _debugOverlayOn;
+  }
+
+  global.toggleHitboxOverlay = function(force) {
+    const next = force != null ? !!force : !_debugOverlayOn;
+    return setDebugOverlay(next);
+  };
+
   function clearAll() {
     floors[0] = makeFloorStore();
     floors[1] = makeFloorStore();
+    _clearDebugOverlayMesh();
   }
 
   function getStats() {
@@ -806,6 +1056,10 @@
     addCylinder,
     addCapsuleH,
     addMeshHitbox,
+    addObjectHitbox,
+    setDebugOverlay,
+    isDebugOverlayOn,
+    refreshDebugOverlay,
     removeShape,
     removeByOwner,
     setOnChange,

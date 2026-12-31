@@ -848,6 +848,8 @@ function syncSettingsUI(){
  if($('setDismemberOff'))$('setDismemberOff').classList.toggle('active',prefs.dismember===false);
  if($('setSevereOn'))$('setSevereOn').classList.toggle('active',prefs.severeWounds!==false);
  if($('setSevereOff'))$('setSevereOff').classList.toggle('active',prefs.severeWounds===false);
+ if($('setArtilleryOn'))$('setArtilleryOn').classList.toggle('active',prefs.artillery===true);
+ if($('setArtilleryOff'))$('setArtilleryOff').classList.toggle('active',prefs.artillery!==true);
  const thirdOn=typeof p!=='undefined'&&p?!!p.third:(prefs.third!==false);
  if($('setCam3'))$('setCam3').classList.toggle('active',thirdOn);
  if($('setCam1'))$('setCam1').classList.toggle('active',!thirdOn);
@@ -963,6 +965,8 @@ if($('setDismemberOn'))$('setDismemberOn').onclick=()=>{prefs.dismember=true;pre
 if($('setDismemberOff'))$('setDismemberOff').onclick=()=>{prefs.dismember=false;preferences()};
 if($('setSevereOn'))$('setSevereOn').onclick=()=>{prefs.severeWounds=true;preferences();refreshWoundVisuals()};
 if($('setSevereOff'))$('setSevereOff').onclick=()=>{prefs.severeWounds=false;preferences();refreshWoundVisuals()};
+if($('setArtilleryOn'))$('setArtilleryOn').onclick=()=>{prefs.artillery=true;preferences()};
+if($('setArtilleryOff'))$('setArtilleryOff').onclick=()=>{prefs.artillery=false;if(typeof resetCityArtillery==='function')resetCityArtillery();preferences()};
 function refreshWoundVisuals(){
  try{
   const list=[];

@@ -101,10 +101,10 @@ function facade(x,z,dir,length,floors,t,c,open){
     if(a%2===1)part(u,y+.06,step,.13,.58,'wall',0x818181);
   }
   let y=3.05+cap*2.95;
-  part(u,y,step,.21,.78,'grit',0x9c988b);
+  part(u,y,step,.21,.78,'grit',0x9c988b,0,true);
   for(let n=0;n<4;n++){
     const H=ran(.12,1.23);
-    part(u+(n-1.5)*step*.25,y+.5*H,step*.25,H,.39,t,c);
+    part(u+(n-1.5)*step*.25,y+.5*H,step*.25,H,.39,t,c,0,true);
     scenery('grit',stone,x+(u+(n-1.5)*step*.25)*dx,y+H,z+(u+(n-1.5)*step*.25)*dz,.89,.68,.79,0xb2a79f,H,.4,H);
     if(rand()<.57)part(u+(n-1.6)*step*.25,y+H,.029,H+1,.04,'dry',0x2c2320)
   }
@@ -151,7 +151,7 @@ function beacon(x,z,id){
  let b=addPlace('beacon',x,z,id);
  if(_distBatcher){
   _distBatcher.add('beacon',{x,y:0,z});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x,y:0.75,z,hx:0.35,hy:0.75,hz:0.28,yaw:0,floor:0,kind:'wall',mat:'metal'});
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x,y:0.75,z,w:0.70,h:1.50,d:0.56,yaw:0,floor:0,kind:'wall',mat:'metal',tag:'beacon'});
  }else{
   pole('rust',x,1.32,z,.062,2.6,0x4f565b);box('rust',x,.74,z,.64,.9,.49,0x686b62);
  }
@@ -256,7 +256,7 @@ function addBookshelf(X,Z,y,rot){
  if(_distBatcher){
   if(!_spawnDestProp('bookshelf',X,y,Z,rot,'wood',70)){
    _distBatcher.add('bookshelf',{x:X,y,z:Z,ry:rot});
-   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+1.02,z:Z,hx:.64,hy:1.02,hz:.20,yaw:rot,floor:0,kind:'wall',mat:'wood'});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+1.02,z:Z,w:1.28,h:2.04,d:.40,yaw:rot,floor:0,kind:'wall',mat:'wood',tag:'bookshelf'});
   }
  }else{
   box('wood',X,y+.92,Z,1.16,1.84,.34,0x4f3f31,0,rot);
@@ -268,7 +268,7 @@ function addSofa(X,Z,y,rot){
  if(_distBatcher){
   if(!_spawnDestProp('sofa',X,y,Z,rot,'wood',75)){
    _distBatcher.add('sofa',{x:X,y,z:Z,ry:rot});
-   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.44,z:Z,hx:1.05,hy:.44,hz:.46,yaw:rot,floor:0,kind:'vault',mat:'wood'});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.44,z:Z,w:2.10,h:.88,d:.92,yaw:rot,floor:0,kind:'vault',mat:'wood',tag:'sofa'});
   }
  }else{
   box('wood',X,y+.20,Z,1.64,.36,.74,0x463a30,0,rot);
@@ -280,7 +280,7 @@ function addKitchenCounter(X,Z,y,rot){
  if(_distBatcher){
   if(!_spawnDestProp('counter',X,y,Z,rot,'metal',115)){
    _distBatcher.add('counter',{x:X,y,z:Z,ry:rot});
-   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.46,z:Z,hx:.84,hy:.46,hz:.34,yaw:rot,floor:0,kind:'vault',mat:'metal'});
+   if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addOBB({x:X,y:y+.46,z:Z,w:1.68,h:.92,d:.68,yaw:rot,floor:0,kind:'vault',mat:'metal',tag:'counter'});
   }
  }else{
   box('wood',X,y+.42,Z,1.18,.84,.54,0x5a4c3e,0,rot);
@@ -349,7 +349,7 @@ function drumCluster(x,z){
    _distBatcher.add('drumDent',{x:x+.32,y:0,z:z+.14,ry:1.1,color:0x8a5644});
   }
   _distBatcher.add('drum',{x:x-.02,y:.28,z:z+.62,rx:PI*.5,ry:.4,color:0x525c64});
-  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addBarrelClusterHitbox([{x:x-.02,y:.28,z:z+.62,r:.28,h:.86,fallen:true,yaw:.4}],0);
+  if(typeof BlackRainHitboxes!=='undefined')BlackRainHitboxes.addBarrelClusterHitbox([{x:x-.02,y:0,z:z+.62,r:.28,h:.86,horizontal:true,yaw:.4}],0);
  }else{
   pole('rust',x-.34,.44,z-.22,.28,.88,0x495c4e);
   solid(x,z,1.35,1.45,.90,0,'vault',0,'metal');
@@ -487,6 +487,7 @@ function edgeRoom(cx,cz,w,d,sideDir,floors,id){
  // Concrete floor & roof slab
  box('grit',cx,.02,cz,w,.08,d,0x73797c);
  box('grit',cx,floors*3.0+.08,cz,w+.24,.18,d+.24,0x525658);
+ solid(cx,cz,w+.24,d+.24,floors*3.0+.17,floors*3.0-.01,'floor',0,'concrete');
  // Open street-facing facade with real doorway + upper floors (2 to 5 stories)
  if(sideDir==='W'){
   facade(cx-w*.5,cz,PI*.5,d,floors,t,c,true);
@@ -685,8 +686,9 @@ function buildSouthernGates(x,z){
  const gateW=7.4, gateH=3.9;
  for(const sx of [-gateW*.5, gateW*.5]){
   box('wall',x+sx,gateH*.5,z,.95,gateH,1.15,0x5a5f63);
-  solid(x+sx,z,1.0,1.2,gateH,0,'wall',0,'concrete');
+  solid(x+sx,z,.95,1.15,gateH,0,'wall',0,'concrete');
   pole('rust',x+sx,gateH+.55,z,.09,1.1,0x3a4044);
+  solid(x+sx,z,.18,.18,gateH+1.1,gateH,'wall',0,'metal');
  }
  // Overhead steel gantry lintel
  box('rust',x,gateH-.18,z,gateW+.9,.42,.92,0x3b4145);

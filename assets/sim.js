@@ -1129,7 +1129,7 @@ function tick(){
  dirtTick(p);if(!window._labPaused)advanceGait(p,player,dt*(window._labTimeScale||1));breatheTick();dangerous(p);for(let i=0;i<enemy.length;i++)dangerous(enemy[i]);if(typeof clones!=='undefined'){for(let i=0;i<clones.length;i++)dangerous(clones[i]);}grenades();tickOrdnance();particles();if(typeof tickImpactVFX==='function')tickImpactVFX();if(typeof BlackRainDestructible!=='undefined')BlackRainDestructible.tick(dt);physicsTick();
  if(_isNwTick){if(typeof tickNorway==='function')tickNorway();}
  else if(_isLabTick){if(typeof tickTestLab==='function')tickTestLab();}
- else if(typeof tickCityArtillery==='function'){tickCityArtillery();}
+ else if(typeof tickCityArtillery==='function'&&typeof prefs!=='undefined'&&prefs.artillery===true){tickCityArtillery();}
  p.lootCooldown+=dt;if(p.lootCooldown>490){p.lootCooldown=0;p.looted={};updateItems()}
  if(notice>0&&(notice-=dt)<=0)$('note').textContent='';
  if(caption>0&&(caption-=dt)<=0)$('sub').textContent='';

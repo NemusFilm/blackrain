@@ -469,6 +469,10 @@
   }
 
   function _rebuildHitboxOverlay() {
+    if (global.BlackRainHitboxes && typeof global.BlackRainHitboxes.setDebugOverlay === 'function') {
+      global.BlackRainHitboxes.setDebugOverlay(_hitboxOverlayOn, _labGroup);
+      return;
+    }
     if (_hitboxOverlayGroup && _hitboxOverlayGroup.parent) {
       _hitboxOverlayGroup.parent.remove(_hitboxOverlayGroup);
     }
@@ -691,9 +695,9 @@
     ring.position.set(18, 0.065, 18);
     parent.add(ring);
 
-    // Full-length reference height grid wall on East wall (x = 28.6)
+    // Full-length reference height grid wall flush on East wall (x = 28.98)
     const refWall = new T.Mesh(new T.PlaneGeometry(11.0, 4.0), sm.refGrid);
-    refWall.position.set(28.55, 2.0, 18);
+    refWall.position.set(28.98, 2.0, 18);
     refWall.rotation.y = -PI / 2;
     parent.add(refWall);
 

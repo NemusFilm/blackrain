@@ -51,13 +51,16 @@ function apartments(X,Z,id){
    solid(stair.x,z,1.79,.30,h,0,'stair');
   }
  }
- for(let s of [-1,1])solid(stair.x+s*.88,Z,.08,5.34,slabTop+.94,0,'rail');
- // Guard the upper edge of the stairwell.
+ // v0.36 hotfix: removed full-height 4.06m ghost stair wall that blocked bullets through 1F/2F windows;
+ // exact stair steps + thin balusters are already built by addStairFlightHitbox() above.
+ // Guard the upper edge of the stairwell (exact upper-floor rail collider only).
  for(let k=-3;k<=3;k++)pole('rust',X+3.51,3.61,Z+.895*k,.024,1,0x535759);
  line(V(X+3.51,4.08,Z+2.7),V(X+3.51,4.08,Z-2.7),.055,0x484440,'rust');
+ solid(X+3.51,Z,.08,5.4,4.11,slabTop,'rail',0,'metal');
  block('rust',X+4.42,Z+2.7,1.83,.08,.96,0x665645,slabTop);
  sign(city,X+4.46,2.76,Z+2.92,'2   ↑',0,1.44,.39,'#fbdda9','#293638');
  box('grit',X,6.02,Z,11.92,.16,13.9,0x585b5d);
+ solid(X,Z,11.92,13.9,6.10,5.94,'floor',0,'concrete');
  for(const y of [0,slabTop]){
   let hue=[0x998f82,0x79928c,0x858a90,0x978574][(id+(y?2:0))%4];
   function wall(x,z,w,d,h=2.94,b=0){
