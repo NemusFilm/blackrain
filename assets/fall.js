@@ -3,7 +3,7 @@
 // The neck, pelvis and shoulders are braced. Hands and feet can swing on impact.
 const links=[[0,1],[1,2],[2,3],[3,4],[0,2],[1,3],[2,4],[0,5],[0,11],[5,11],[5,1],[11,1],[2,8],[2,14],[8,14],[3,8],[3,14],[1,8],[1,14],[5,14],[11,8]];
 const radii=[.128,.104,.133,.071,.128,.09,.062,.066,.071,.046,.054,.09,.062,.066,.071,.046,.054];
-const groundAt=(x,z,u=0)=>u?.008:((typeof isMountainKing==='function'&&isMountainKing())||(typeof isNorway==='function'&&isNorway()))?terrainY(x,z):(insideRoom(x,z)?.065:bedY(x,z));
+const groundAt=(x,z,u=0)=>u?.008:(typeof isNorway==='function'&&isNorway())?terrainY(x,z):(insideRoom(x,z)?.065:bedY(x,z));
 const fixedStep=1/80;
 function clearRag(f){
  f.rag=null;f.shadow.position.x=f.shadow.position.z=0;
@@ -138,8 +138,8 @@ function ragStep(a,f){
     const q=n[i],r=radii[i],last=prev[i];
     const base=(a.under&&!rag.preview?SEWER_Y:0)+(rag.preview?0:groundAt(q.x,q.z,a.under))+r;
     before.copy(q);
-    const _mkR=typeof isMountainKing==='function'&&isMountainKing();
-    if(_mkR){q.x=clamp(q.x,-55.8+r,55.8-r);q.z=clamp(q.z,-71.8+r,71.8-r);}
+    const _mkR=false;
+ if(_mkR){q.x=clamp(q.x,-55.8+r,55.8-r);q.z=clamp(q.z,-71.8+r,71.8-r);}
     else if(a.under){q.x=clamp(q.x,-25.3+r,25.3-r);q.z=clamp(q.z,-41.8+r,41.8-r);}
     else{q.x=clamp(q.x,-36.6+r,36.6-r);q.z=clamp(q.z,-83.8+r,83.8-r);}
     for(const b of walls)displace(q,b,r,last);

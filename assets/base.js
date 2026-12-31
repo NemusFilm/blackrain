@@ -246,7 +246,7 @@ function makeRoad(){
  makeTread();road=new T.Mesh(mudGrid(prefs.low),mat);road.userData.low=prefs.low;road.rotation.x=-PI/2;city.add(road)
 }
 function renderPuddles(){
- if(p.under||p.climb||(typeof isMountainKing==='function'&&isMountainKing()))return;
+ if(p.under||p.climb)return;
  road.position.x=Math.round(p.x*16)/16;road.position.z=Math.round(p.z*16)/16;
  wet.time.value=now;
  // Fast procedural wet sky/ripple reflection (no 2nd full-scene render pass -> 0 ms GPU stall, 0 shader compiles)
@@ -262,16 +262,10 @@ function makeRain(){
  rain.frustumCulled=false;city.add(rain)
 }
 function animateWeather(){
- const isMK=typeof isMountainKing==='function'&&isMountainKing();
- if(window._cinemaRig&&p)window._cinemaRig.updateShadowTarget(p.x,p.y,p.z);
+  if(window._cinemaRig&&p)window._cinemaRig.updateShadowTarget(p.x,p.y,p.z);
  if(window._cinemaVFX)window._cinemaVFX.tick(dt);
  clouds.position.copy(camera.position);clouds.material.uniforms.time.value=now;
- if(isMK){
-  lightning=0;
-  clouds.material.uniforms.flash.value=0;
-  return;
- }
- const drawVerts=prefs.low?1600:4800;
+  const drawVerts=prefs.low?1600:4800;
  rain.geometry.setDrawRange(0,drawVerts);
  const a=rain.geometry.attributes.position.array,lim=min(a.length,drawVerts*3);
  const x=camera.position.x,y0=camera.position.y,z=camera.position.z;
@@ -310,12 +304,11 @@ function applyCinemaMissionPreset(mode){
  if(typeof BlackRainCinema==='undefined'||!renderer||!city)return;
  const isLab=mode==='test_lab';
  const isNw=mode==='norway_snowball';
- const isMK=mode===true||mode==='mountain_king';
- const pr=isLab?BlackRainCinema.PRESETS.testLab:(isNw?BlackRainCinema.PRESETS.norway:(isMK?BlackRainCinema.PRESETS.mountainKing:BlackRainCinema.PRESETS.cityStorm));
+  const pr=isLab?BlackRainCinema.PRESETS.testLab:(isNw?BlackRainCinema.PRESETS.norway:BlackRainCinema.PRESETS.cityStorm);
  renderer.toneMappingExposure=pr.exposure;
  if(isLab&&!window._envMapLab)window._envMapLab=BlackRainCinema.buildStormPMREM(renderer,'test_lab');
  if(isNw&&!window._envMapNw)window._envMapNw=BlackRainCinema.buildStormPMREM(renderer,'norway_snowball');
- const env=isLab?window._envMapLab:(isNw?window._envMapNw:(isMK?window._envMapMK:window._envMapCity));
+ const env=isLab?window._envMapLab:(isNw?window._envMapNw:window._envMapCity);
  if(env){
   if(stage)stage.environment=env;
   if(typeof BlackRainPBR!=='undefined')BlackRainPBR.applyEnvMap(env);
@@ -344,13 +337,11 @@ function setupWorld(){
  city.fog=new T.FogExp2(0x6b7f91,.0255);
  shadowTex=glow([[0,1],[.35,.75],[.75,.21],[1,0]]);
  glowTex=glow([[0,1],[.075,.88],[.22,.33],[.53,.09],[1,0]]);
- const _isMKInit=typeof isMountainKing==='function'&&isMountainKing();
- if(typeof BlackRainCinema!=='undefined'){
-  window._envMapCity=BlackRainCinema.buildStormPMREM(renderer,false);
-  window._envMapMK=BlackRainCinema.buildStormPMREM(renderer,true);
-  const env=_isMKInit?window._envMapMK:window._envMapCity;
+  if(typeof BlackRainCinema!=='undefined'){
+  window._envMapCity=BlackRainCinema.buildStormPMREM(renderer,'city');
+  const env=window._envMapCity;
   if(env){stage.environment=env;if(typeof BlackRainPBR!=='undefined')BlackRainPBR.applyEnvMap(env);}
-  window._cinemaRig=BlackRainCinema.setupCinematicLighting(city,_isMKInit,prefs.low);
+  window._cinemaRig=BlackRainCinema.setupCinematicLighting(city,'city',prefs.low);
   if(typeof BlackRainPerf!=='undefined')BlackRainPerf.initWorldLights(city);
   streetLight=window._cinemaRig.hemi;
   viewSun=window._cinemaRig.key;

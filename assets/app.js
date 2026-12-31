@@ -182,7 +182,7 @@ function cameraTick(){
  if(player.gun&&(p.lostGun||p.hands||p.out||p.climb))player.gun.visible=false;
  hand.visible=false;
  injuredFirstPerson();
- const _enemyCull=(typeof isNorway==='function'&&isNorway())?86:((typeof isMountainKing==='function'&&isMountainKing())?60:46);
+ const _enemyCull=(typeof isNorway==='function'&&isNorway())?76:48;
  for(let a of enemy){
   const _nwSame=!(typeof isNorway==='function'&&isNorway())||((a.norwayZone==='bunker')===(p.norwayZone==='bunker'));
   a.model.root.visible=_nwSame&&(!!a.under===!!p.under||!!a.climb)&&dist(a,p)<_enemyCull;
@@ -203,13 +203,29 @@ function cameraTick(){
     const gp=a.model.gun.userData.muzzle.getWorldPosition(V());
     a.model._glintMesh.position.copy(gp).add(V(0,0.06,0));
     a.model._glintMesh.scale.setScalar(0.16+0.14*a.glint);
-    a.model._glintMesh.material.opacity=a.glint*0.62;
+    a.model._glintMesh.material.opacity=a.glint*0.78;
     a.model._glintMesh.visible=true;
-   }else if(a.model._glintMesh){
-    a.model._glintMesh.visible=false;
+    if(!a.model._sniperLaser){
+     const lg=new T.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,1)]);
+     const lm=new T.LineBasicMaterial({color:0xff4038,transparent:true,opacity:0.28,depthWrite:false});
+     a.model._sniperLaser=new T.Line(lg,lm);
+     a.model._sniperLaser.frustumCulled=false;
+     city.add(a.model._sniperLaser);
+    }
+    const tgtPt=p&&!p.out?V(p.x,p.y+(p.stance===2?.38:1.35),p.z):gp.clone().add(V(sin(a.yaw)*20,-1,-cos(a.yaw)*20));
+    const lp=a.model._sniperLaser.geometry.attributes.position;
+    lp.setXYZ(0,gp.x,gp.y+0.05,gp.z);
+    lp.setXYZ(1,tgtPt.x,tgtPt.y,tgtPt.z);
+    lp.needsUpdate=true;
+    a.model._sniperLaser.material.opacity=a.glint*0.32;
+    a.model._sniperLaser.visible=a.glint>0.16;
+   }else{
+    if(a.model._glintMesh)a.model._glintMesh.visible=false;
+    if(a.model._sniperLaser)a.model._sniperLaser.visible=false;
    }
-  }else if(a.model._glintMesh){
-   a.model._glintMesh.visible=false;
+  }else{
+   if(a.model._glintMesh)a.model._glintMesh.visible=false;
+   if(a.model._sniperLaser)a.model._sniperLaser.visible=false;
   }
  }
  if(typeof clones!=='undefined')for(let c of clones){
@@ -253,7 +269,7 @@ const _skyCity=new T.Color(0xcde6ff),_gndCity=new T.Color(0x706150),_skyMK=new T
 function draw(){
  updateCoat();cameraTick();if(typeof isTestLab==='function'&&isTestLab()&&typeof applyTestLabCamera==='function')applyTestLabCamera();if(typeof isNorway==='function'&&isNorway()&&typeof applyNorwayCamera==='function')applyNorwayCamera();mudContact();if(typeof flushSoilUpdates==='function')flushSoilUpdates();
  scene=city;
- const isMK=typeof isMountainKing==='function'&&isMountainKing();
+ const isMK=false;
  const isLab=typeof isTestLab==='function'&&isTestLab();
  const isNw=typeof isNorway==='function'&&isNorway();
  if(isNw&&p&&!p.out&&!p.norwayParachute&&!p.norwayCutscene&&p.norwayZone!=='bunker'&&typeof norwaySnowDepth==='function'){player.root.position.y-=norwaySnowDepth(p.x,p.z)*0.76;}
@@ -398,7 +414,7 @@ function ui(){
 
  const text=(k,v)=>{if($(k).textContent!==String(v))$(k).textContent=v};
  text('danger','');text('note','');text('sub','');
- if($('missionObj')&&!(typeof isMountainKing==='function'&&isMountainKing())&&!(typeof isNorway==='function'&&isNorway()))$('missionObj').hidden=true;
+ if($('missionObj'))$('missionObj').hidden=true;
  $('aim').classList.toggle('on',p.aim);
  $('hud').classList.toggle('quiet',!!p.out||(!p.striding&&p.time>awakeHud&&!p.aim));
  $('hurt').style.opacity=clamp(p.alert*1.8+(1-p.hp/(p.maxHp||250))*.38);
@@ -493,8 +509,7 @@ function resetWorldEntitiesOnly(){
   player.covered=null;
  }
  if(typeof cleanMud==='function')cleanMud();
- if(typeof resetMountainKingRuntime==='function')resetMountainKingRuntime();
-}
+ }
 window.resetWorldEntitiesOnly=resetWorldEntitiesOnly;
 function resetWorldForNewGame(){
  // Remove all enemies
@@ -652,60 +667,45 @@ function mapDraw(){
  let map=$('chart');
  if(typeof isNorway==='function'&&isNorway()&&typeof drawNorwayMap==='function'){drawNorwayMap(map);return;}
   if(typeof isTestLab==='function'&&isTestLab()&&typeof drawTestLabMap==='function'){drawTestLabMap(map);return;}
- if(typeof isMountainKing==='function'&&isMountainKing()&&typeof drawMountainKingMap==='function'){drawMountainKingMap(map);return;}
  let c=map.getContext('2d');
- // v0.25: Horizontal landscape projection for trimmed City + BOTH L-shaped Alley Bases (z +82 -> -82, x -40..+40)
+ // v0.36: Horizontal landscape projection for compact half-size City (z +38 -> -38, x -38..+38)
  const W=map.width,H=map.height;
- const sX=(W-32)/168,sY=(H-24)/84,sc=min(sX,sY);
+ const sX=(W-32)/80,sY=(H-24)/76,sc=min(sX,sY);
  const ox=W*0.5,oy=H*0.5;
  const X=z=>ox-z*sc;
  const Y=x=>oy+x*sc;
  c.fillStyle='#0d1d28';c.fillRect(0,0,W,H);
- // Subtle grid
  c.fillStyle='#192d3a';
- for(let z=-80;z<=80;z+=10)c.fillRect(X(z),0,1,H);
- for(let x=-40;x<=40;x+=10)c.fillRect(0,Y(x),W,1);
- // Playable road footprint: Sector 1 + South L-Alley Base (left) + North L-Alley Base (right)
+ for(let z=-35;z<=35;z+=10)c.fillRect(X(z),0,1,H);
+ for(let x=-35;x<=35;x+=10)c.fillRect(0,Y(x),W,1);
  c.fillStyle='#2a404e';
- c.fillRect(X(44.5),Y(-27),89*sc,54*sc); // City streets
- // South/Left L-shaped alley base (straight leg z +44..+70, bent leg x -27.5..-4.5, z +58..+70)
- c.fillRect(X(70.1),Y(-4.75),26.2*sc,9.5*sc);
- c.fillRect(X(70.1),Y(-27.6),12.4*sc,23.2*sc);
- // North/Right L-shaped alley base (straight leg z -70..-44, bent leg x +4.5..+27.5, z -70..-58)
- c.fillRect(X(-43.9),Y(-4.75),26.2*sc,9.5*sc);
- c.fillRect(X(-57.7),Y(4.4),12.4*sc,23.2*sc);
- // Outer playable enterable perimeter buildings (edgeRooms)
+ c.fillRect(X(24.5),Y(-27),49*sc,54*sc);
  for(let er of edgeRooms){
   c.fillStyle='#152733';c.strokeStyle='#395668';c.lineWidth=1;
   const rx=X(er.z+er.d*.5),ry=Y(er.x-er.w*.5),rw=er.d*sc,rh=er.w*sc;
   c.fillRect(rx,ry,rw,rh);c.strokeRect(rx,ry,rw,rh);
  }
- // Inner multi-room buildings (Sector 1 + Sector 2)
  for(let r of rooms){
   c.fillStyle='#0e1b23';c.strokeStyle='#334e5e';c.lineWidth=1;
   c.fillRect(X(r.z+7),Y(r.x-6),14*sc,12*sc);
   c.strokeRect(X(r.z+7),Y(r.x-6),14*sc,12*sc);
  }
- // Claimed shelter room star (per-room occupation!)
  if(p.home>=0&&shelterRooms[p.home]){
   const sr=shelterRooms[p.home];
   c.fillStyle='#ffa952';c.font='bold 16px sans-serif';c.textAlign='center';
   c.fillText('★',X(sr.z),Y(sr.x)+5);
  }
- // Barricades / cover
  c.fillStyle='#5c6e77';
  for(let v of solids[0])if(v.kind==='vault'||v.kind==='crawl'){
   c.fillRect(X(v.s),Y(v.l),max(2,v.d*sc),max(2,v.w*sc));
  }
- // Unified sewer tunnel network (dashed cyan, trimmed z -40..+40)
  c.strokeStyle='#6de2d8';c.lineWidth=p.under?4:1.5;c.setLineDash([6,5]);
  c.beginPath();
- for(let x of [-18.5,2.5,23.5]){c.moveTo(X(40),Y(x));c.lineTo(X(-40),Y(x))}
- for(let z of [40,0,-40]){c.moveTo(X(z),Y(-18.5));c.lineTo(X(z),Y(23.5))}
+ for(let x of [-18.5,2.5,23.5]){c.moveTo(X(20),Y(x));c.lineTo(X(-20),Y(x))}
+ for(let z of [20,-20]){c.moveTo(X(z),Y(-18.5));c.lineTo(X(z),Y(23.5))}
  c.stroke();c.setLineDash([]);
  function disc(a,r,color){c.beginPath();c.arc(X(a.z),Y(a.x),r,0,TAU);c.fillStyle=color;c.fill()}
  for(let a of vents){disc(a,5,'#70e8d9');disc(a,2.5,'#122431')}
- // v0.25: Open asphalt collapses / sinkholes into sewer
  if(typeof sewerBreaches!=='undefined'){
   for(let b of sewerBreaches){
    const bx=X(b.z),by=Y(b.x);
@@ -716,20 +716,11 @@ function mapDraw(){
    c.restore();
   }
  }
- // Beacons 1, 2, 3 (Beacon 1 right at Ethan's start in the L-alley!)
- for(let a of places)if(a.kind==='beacon'){
-  let color=p.beacons[a.id]?'#9efed0':'#ffad63';
-  const bx=X(a.z),by=Y(a.x);
-  c.fillStyle=color;c.fillRect(bx-9,by-9,18,18);
-  c.fillStyle='#0e1e29';c.font='bold 13px Arial';c.textAlign='center';c.fillText(a.id+1,bx,by+5);
- }
- // Compass labels for horizontal orientation (Left = South Base, Right = North Base)
- c.fillStyle='#d9e8ec';c.font='bold 13px sans-serif';c.textAlign='left';c.fillText('← Ю (БАЗА · СТАРТ)',12,20);
- c.textAlign='right';c.fillText('С (СЕВЕРНАЯ БАЗА) →',W-12,20);
- c.textAlign='left';c.font='11px sans-serif';c.fillStyle='#9dc5d4';c.fillText('▼ — Обвал в коллектор',12,H-10);
+ c.fillStyle='#d9e8ec';c.font='bold 13px sans-serif';c.textAlign='left';c.fillText('← Ю (ЮЖНЫЕ ВОРОТА)',12,20);
+ c.textAlign='right';c.fillText('С (СЕВЕР) →',W-12,20);
+ c.textAlign='left';c.font='11px sans-serif';c.fillStyle='#9dc5d4';c.fillText('▼ — Обвал в коллектор · Свободная игра',12,H-10);
  c.textAlign='center';
  if(p.lostGun){const q=p.lostGun;disc(q,8,'#edcc88');c.strokeStyle='#2d2417';c.lineWidth=2.5;c.beginPath();c.moveTo(X(q.z)-4,Y(q.x)+4);c.lineTo(X(q.z)+4,Y(q.x)-4);c.stroke()}
- if(p.beacons.every(Boolean)&&!p.finished){disc(extraction,9,'#80f4cb');c.fillStyle='#153729';c.font='bold 12px Arial';c.fillText('Э',X(extraction.z),Y(extraction.x)+4)}
  // Summoned clones (living = cyan arrows, fallen = X)
  if(typeof clones!=='undefined'){
   for(let cl of clones){

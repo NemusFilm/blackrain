@@ -404,7 +404,7 @@
       ['АВТОМАТ', M.buildPatrolWeapon('rifle'), 1.3],
       ['СНАЙПЕРСКАЯ', M.buildPatrolWeapon('sniper'), 1.25],
       ['ПУЛЕМЁТ', M.buildPatrolWeapon('mg'), 1.2],
-      ['СТАНОК ПУЛ.', M.buildMountedMg('dot'), 0.72],
+      ['СТАНОК ПУЛ.', M.buildMountedMg('city'), 0.72],
       ['ГРАНАТА', M.buildStickGrenade(), 2.2],
       ['НОЖ', M.buildCombatBlade(), 2.2],
       ['АПТЕЧКА', M.buildMedkit(), 1.8],
@@ -419,7 +419,7 @@
     placeObj('МЕШКИ', M.buildSandbagWall(), -23.4, -22.0, 0, 0, 1.0, { mat: 'sandbag', hp: 110 });
     placeObj('БЛОК ДЖЕРСИ', M.buildJerseyBarrier(), -19.8, -22.0, 0, 0, 1.0, { mat: 'concrete', hp: 220 });
     placeObj('БАРРИКАДА', M.buildBarricade(2.4, 1.22), -16.0, -22.0, 0, 0, 1.0, { mat: 'concrete', hp: 190 });
-    placeObj('БРУС ОКОПА', M.buildTrenchTimber(2.4), -12.2, -22.0, 0, 0, 1.0, { mat: 'wood', hp: 95 });
+    placeObj('СИГН. МАЯК', M.buildBeacon(), -12.2, -22.0, 0, 0, 0.85, { mat: 'metal', hp: 140 });
     placeObj('ЛАМПА', M.buildWorkLamp(2.05), -8.8, -22.2, 0, 0, 1.0, { mat: 'metal', hp: 45 });
 
     // Row C (z = -16.8): Full-scale Sedan Car, Kiosk, Barrels (incl. Explosive!), Crates, Pallet, Boulder
@@ -957,7 +957,7 @@
   // =========================================================================
   function spawnLabNpcs(type, count) {
     const t = type || _npcType;
-    const n = count || _npcCount || 1;
+    const n = (t === 'patrol_squad') ? (1 + Math.floor(Math.random() * 4)) : (count || _npcCount || 1);
     let spawned = 0;
 
     for (let i = 0; i < n; i++) {
@@ -975,7 +975,7 @@
         }
         continue;
       }
-      const kind = (t === 'wounded') ? 'soldier' : t;
+      const kind = (t === 'wounded' || t === 'patrol_squad') ? 'soldier' : t;
       const a = typeof spawn === 'function' ? spawn(kind, sx, sz, 0, {
         yaw: PI * 0.5,
         _labRoom: 'room3',
@@ -983,6 +983,11 @@
         alert: _npcAiMode === 'aggressive' ? 60 : 0,
       }) : null;
       if (a) {
+        if (t === 'patrol_squad') {
+          a.patrolSquad = true;
+          a.patrolSlot = i;
+          a._labAiMode = _npcAiMode === 'stand' ? 'patrol' : _npcAiMode;
+        }
         if (t === 'wounded') {
           a.hp = 35;
           a._minHp = 35;
@@ -1038,6 +1043,7 @@
         if (roomFilter && a._labRoom !== roomFilter) continue;
         if (a.model?.root) detachObj(a.model.root);
         if (a.model?._glintMesh) detachObj(a.model._glintMesh);
+        if (a.model?._sniperLaser) detachObj(a.model._sniperLaser);
         enemy.splice(i, 1);
       }
     }
@@ -1805,7 +1811,7 @@
           '<button data-act="vfx_clear">Очистить эффекты</button>' +
         '</div>';
     } else if (_currentRoomId === 'room3') {
-      const types = [['soldier','Солдат'],['sniper','Снайпер'],['mg','Пулемётчик'],['commander','Командир'],['ally','Союзник'],['wounded','Раненый']];
+      const types = [['soldier','Солдат'],['patrol_squad','Патруль (1–4)'],['sniper','Снайпер'],['mg','Пулемётчик'],['commander','Командир'],['ally','Союзник'],['wounded','Раненый']];
       const modes = [['stand','Стоит'],['patrol','Патруль'],['aggressive','Агрессивн.'],['peaceful','Мирный'],['frozen','Заморожен']];
       html =
         '<div class="labRow">' +

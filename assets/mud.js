@@ -89,8 +89,7 @@ function mudGrid(low=false){
 function bedY(x,z){const k=atGround(x,z);return max(soil[k],soil[k+1])*scaleY}
 function mudDrag(a){
  if(typeof isNorway==='function'&&isNorway()){if(a.norwayZone==='bunker')return 1;if(typeof norwayIsDeepSwamp==='function'&&norwayIsDeepSwamp(a.x,a.z))return 0.42;const sd=typeof norwaySnowDepth==='function'?norwaySnowDepth(a.x,a.z):0;return 1-sd*0.42;}
- if(typeof isMountainKing==='function'&&isMountainKing())return 0.94;
- if(a.under||a.y>.04||insideRoom(a.x,a.z))return 1;
+  if(a.under||a.y>.04||insideRoom(a.x,a.z))return 1;
  const i=atGround(a.x,a.z);
  return 1-(.255*soil[i]+.098*max(0,soil[i+1]-soil[i]))/255
 }

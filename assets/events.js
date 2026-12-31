@@ -1,6 +1,6 @@
 'use strict';
 // World objects and campaign state. Only plain serializable data goes in p.
-const extraction={x:-12.0,z:64.0,y:0};
+const extraction={x:0,z:22.0,y:0};
 let evacuation,groundGun,post;
 function fasten(o,b,x,y,z,rx=0,ry=0,rz=0){
  if(o.parent!==b)b.add(o);
@@ -98,7 +98,7 @@ function syncWeapon(){
 function pickup(){
  let q=p.lostGun;
  if(q&&q.u===p.under&&dist(q,p)<1.86&&abs(q.y-p.y)<1.05&&trace(eye(),V(q.x,q.y+.24,q.z),q.u)>.97)return {kind:'gun'};
- if(!p.finished&&p.beacons.every(Boolean)&&!p.under&&p.y<.3&&dist(extraction,p)<2.06)return {kind:'evac'}
+ // v0.36: free-play sandbox (no extraction objective)
 }
 function getWeapon(){
  p.lostGun=null;p.hands=!!goneArms(p);p.knife=false;p.returnRifle=p.hands;
@@ -318,7 +318,7 @@ function scenarioStart(){
  syncWeapon();
  if(p.captive){clearRag(player);pulling=false}
  if(p.lostGun){p.hands=true;p.aim=false}
- if(p.beacons.every(Boolean)&&!p.finished){openGate();say('Эвакуация · южные ворота на карте',5)}
+ // v0.36: free-play sandbox (no beacon/gate objective)
 }
 function openGate(){
  if(!evacuation){

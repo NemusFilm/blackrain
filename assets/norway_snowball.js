@@ -54,170 +54,101 @@
 
   // ── Key World Coordinates (faithful to H&D2 First Strike map) ──────────────
   // North = -z (fjord & pier), South = +z (forest & drop zone), West = -x, East = +x
-  const NW_BOUNDS = { x: 90, z: 94 };
-  const NW_DROP = { x: -42, z: 68 };            // SW forest parachute drop zone
-  const NW_CABIN = { x: -56, z: 56 };           // Wooden cabin in SW forest
-  const NW_SPITFIRE = { x: -22, z: 54 };        // Crashed Spitfire clearing
-  const NW_CAMPFIRE = { x: -16.8, z: 52.2 };    // Burning campfire beside Spitfire
-  const NW_TRUCK = { x: 44, z: 18 };            // Snow-stuck truck at crossroads
+  const NW_BOUNDS = { xMin: -48, xMax: 52, zMin: -80, zMax: 36, x: 52, z: 80 };
+  const NW_DROP = { x: -24, z: 24 };            // SW snowy forest parachute drop zone
+  const NW_CABIN = { x: -34, z: 14 };           // Wooden cabin in SW snowy forest
+  const NW_SPITFIRE = { x: -10, z: 14 };        // Crashed Spitfire clearing
+  const NW_CAMPFIRE = { x: -4.8, z: 12.2 };     // Burning campfire beside Spitfire
+  const NW_TRUCK = { x: 30, z: -4 };            // Snow-stuck truck on road to base
   const NW_BASE = { x0: -18, x1: 40, z0: -76, z1: -28, y: 2.4 };
-  const NW_TOWER = { x: -12, z: -34, deckY: 7.0 }; // Watchtower MG nest (base 2.4 + 4.6)
-  const NW_AA_POS = { x: 24, z: -48, y: 2.4 };     // Working AA Flak 38 gun
-  const NW_BUNKER_ENTRY = { x: 18, z: -56 };       // Entrance shaft (#4 on H&D2 map)
+  const NW_TOWER = { x: -12, z: -34, deckY: 7.0 };
+  const NW_AA_POS = { x: 24, z: -48, y: 2.4 };
+  const NW_BUNKER_ENTRY = { x: 18, z: -56 };
   const NW_BUNKER_F1_Y = -14.0;
   const NW_BUNKER_F2_Y = -19.0;
   const NW_BUNKER_BOX = { x0: -18, x1: 38, z0: -74, z1: -28 };
 
-  // Swamp islets (winding safe path across the central diagonal bog)
-  const SWAMP_ISLETS = [
-    { x: -32, z: 2,  rx: 4.8, rz: 4.0 },
-    { x: -20, z: 6,  rx: 4.6, rz: 3.8 },
-    { x: -9,  z: 11, rx: 4.4, rz: 3.6 },
-    { x: 2,   z: 14, rx: 4.6, rz: 3.8 },
-    { x: 13,  z: 18, rx: 4.8, rz: 4.0 },
-    { x: 23,  z: 22, rx: 4.4, rz: 3.6 },
-    { x: -14, z: 20, rx: 3.8, rz: 3.2 },
-  ];
+  // v0.36: Swamp, fjord, cliffs & pier removed — pure snowy forest!
+  const SWAMP_ISLETS = [];
 
-  // Road waypoints (SE map edge -> Crossroads -> Base Gate, plus East edge -> Crossroads)
   const ROAD_WAYPOINTS_EAST = [
-    { x: 84, z: 18 },
-    { x: 64, z: 18 },
-    { x: 44, z: 18 },
-    { x: 36, z: 4 },
-    { x: 28, z: -12 },
-    { x: 18, z: -26 },
-    { x: 14, z: -42 },
+    { x: 48, z: -4 },
+    { x: 30, z: -4 },
+    { x: 22, z: -16 },
+    { x: 16, z: -28 },
+    { x: 12, z: -42 },
   ];
   const ROAD_WAYPOINTS_SOUTH = [
-    { x: 52, z: 86 },
-    { x: 50, z: 58 },
-    { x: 48, z: 36 },
-    { x: 44, z: 18 },
-    { x: 36, z: 4 },
-    { x: 28, z: -12 },
-    { x: 18, z: -26 },
+    { x: 34, z: 32 },
+    { x: 32, z: 14 },
+    { x: 30, z: -4 },
+    { x: 22, z: -16 },
+    { x: 16, z: -28 },
     { x: 10, z: -44 },
   ];
 
-  // Two wide walkable concrete stairwells inside the 2-floor underground bunker
   const BUNKER_STAIRS = [
-    { x0: -14.5, x1: -9.5, zTop: -47.0, zBot: -57.0 }, // West stairwell
-    { x0: 29.5,  x1: 34.5, zTop: -47.0, zBot: -57.0 }, // East stairwell
+    { x0: -14.5, x1: -9.5, zTop: -47.0, zBot: -57.0 },
+    { x0: 29.5,  x1: 34.5, zTop: -47.0, zBot: -57.0 },
   ];
 
-  // ── Terrain & Snow Math ────────────────────────────────────────────────────
   function _roadDist(x, z) {
-    // Distance to main snowy road network (East branch + South branch + North-to-Base branch)
     const segDist = (px, pz, ax, az, bx, bz) => {
       const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
       const t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1);
       return hypot(px - (ax + dx * t), pz - (az + dz * t));
     };
     let d = 1e9;
-    d = min(d, segDist(x, z, 52, 92, 48, 36));
-    d = min(d, segDist(x, z, 48, 36, 44, 18));
-    d = min(d, segDist(x, z, 44, 18, 90, 18));
-    d = min(d, segDist(x, z, 44, 18, 36, 4));
-    d = min(d, segDist(x, z, 36, 4, 28, -12));
-    d = min(d, segDist(x, z, 28, -12, 16, -28));
+    d = min(d, segDist(x, z, 34, 34, 30, -4));
+    d = min(d, segDist(x, z, 30, -4, 50, -4));
+    d = min(d, segDist(x, z, 30, -4, 22, -16));
+    d = min(d, segDist(x, z, 22, -16, 16, -28));
     return d;
   }
 
-  // Diagonal central swamp mask (0..1; >0.45 is swamp basin)
-  function norwaySwampFactor(x, z) {
-    // Rotated ellipse from (-36, 0) to (26, 24)
-    const cx = -5, cz = 12;
-    const dx = x - cx, dz = z - cz;
-    const ang = 0.36; // diagonal NW->SE
-    const rx = dx * cos(ang) + dz * sin(ang);
-    const rz = -dx * sin(ang) + dz * cos(ang);
-    const ell = hypot(rx / 39, rz / 13.5);
-    if (ell >= 1.15) return 0;
-    let f = clamp((1.15 - ell) / 0.32, 0, 1);
-    // Carve out mossy safe islets
-    for (let i = 0; i < SWAMP_ISLETS.length; i++) {
-      const isl = SWAMP_ISLETS[i];
-      const di = hypot((x - isl.x) / isl.rx, (z - isl.z) / isl.rz);
-      if (di < 1.15) {
-        const mask = clamp((1.15 - di) / 0.35, 0, 1);
-        f *= (1 - mask);
-      }
-    }
-    // Keep road dry
-    const rd = _roadDist(x, z);
-    if (rd < 4.5) f *= clamp((rd - 2.6) / 1.9, 0, 1);
-    return f;
-  }
-
-  function norwayIsDeepSwamp(x, z) {
-    return norwaySwampFactor(x, z) > 0.55;
-  }
+  function norwaySwampFactor() { return 0; }
+  function norwayIsDeepSwamp() { return false; }
 
   function norwaySurfaceTerrainY(x, z) {
-    // Fjord water in the north (z < -76)
-    if (z < -76.5) {
-      // Pier deck
-      if (x >= 8 && x <= 14 && z >= -93 && z <= -76) return 0.9;
-      if (x >= 1 && x <= 14 && z >= -91 && z <= -86.5) return 0.9;
-      const t = clamp((-76.5 - z) / 5.5, 0, 1);
-      return mix(1.4, -0.45, t);
-    }
-
-    // Flat military base plateau (x: -18..40, z: -76..-28)
     const bx = max(0, max(NW_BASE.x0 - x, x - NW_BASE.x1));
     const bz = max(0, max(NW_BASE.z0 - z, z - NW_BASE.z1));
     const bDist = hypot(bx, bz);
 
-    // Base rolling Arctic hills
-    let h = 1.6
-      + 1.35 * sin(x * 0.045 + 0.5) * cos(z * 0.042 - 0.2)
-      + 0.72 * sin(x * 0.095 - z * 0.08)
-      + 0.35 * cos(x * 0.17 + z * 0.14);
+    // Gentle rolling snowy Arctic terrain (no swamp, no fjord drop-off)
+    let h = 1.65
+      + 1.15 * sin(x * 0.055 + 0.5) * cos(z * 0.052 - 0.2)
+      + 0.58 * sin(x * 0.11 - z * 0.09)
+      + 0.28 * cos(x * 0.18 + z * 0.15);
 
-    // Perimeter rocky ridges (West, East, far South)
-    const edgeX = max(0, (abs(x) - 66) / 24);
-    const edgeS = max(0, (z - 76) / 18);
-    h += (edgeX * edgeX * 8.5 + edgeS * edgeS * 5.2);
+    // Gentle snowy perimeter berms framing the compact map
+    const edgeW = max(0, (-38 - x) / 14);
+    const edgeE = max(0, (x - 42) / 14);
+    const edgeS = max(0, (z - 26) / 14);
+    const edgeN = max(0, (-74 - z) / 10);
+    h += (edgeW * edgeW + edgeE * edgeE + edgeS * edgeS + edgeN * edgeN) * 3.8;
 
-    // Blend smoothly onto military base plateau
-    if (bDist < 12) {
-      const u = clamp(1 - bDist / 12, 0, 1);
-      const s = u * u * (3 - 2 * u);
-      h = mix(h, NW_BASE.y, s);
+    if (bDist < 10) {
+      const u = clamp(1 - bDist / 10, 0, 1);
+      const sm = u * u * (3 - 2 * u);
+      h = mix(h, NW_BASE.y, sm);
     }
 
-    // Flatten wooden cabin pad & Spitfire clearing
     const dCab = hypot(x - NW_CABIN.x, z - NW_CABIN.z);
-    if (dCab < 11) {
-      const u = clamp(1 - dCab / 11, 0, 1);
+    if (dCab < 9.5) {
+      const u = clamp(1 - dCab / 9.5, 0, 1);
       h = mix(h, 1.5, u * u * (3 - 2 * u));
     }
     const dSpit = hypot(x - NW_SPITFIRE.x, z - NW_SPITFIRE.z);
-    if (dSpit < 12) {
-      const u = clamp(1 - dSpit / 12, 0, 1);
+    if (dSpit < 10.5) {
+      const u = clamp(1 - dSpit / 10.5, 0, 1);
       h = mix(h, 1.4, u * u * (3 - 2 * u));
     }
 
-    // Flatten snowy road slightly
     const rd = _roadDist(x, z);
-    if (rd < 5.5) {
-      const u = clamp(1 - rd / 5.5, 0, 1);
-      h = mix(h, clamp(h * 0.65 + 0.7, 0.9, 2.45), u * u * 0.7);
+    if (rd < 5.0) {
+      const u = clamp(1 - rd / 5.0, 0, 1);
+      h = mix(h, clamp(h * 0.65 + 0.7, 1.0, 2.45), u * u * 0.7);
     }
-
-    // Carve central swamp basin
-    const sw = norwaySwampFactor(x, z);
-    if (sw > 0.01) {
-      h = mix(h, -0.42, sw);
-    }
-
-    // Slope gently down toward fjord edge (-76.5..-72)
-    if (z < -72 && z >= -76.5) {
-      const u = clamp((-72 - z) / 4.5, 0, 1);
-      h = mix(h, 1.4, u * u);
-    }
-
     return h;
   }
 
@@ -773,8 +704,10 @@
 
   // ── 1. Build Terrain Mesh + Swamp + Fjord + Pier + Layered Granite Cliffs ──
   function _buildSurfaceTerrain(parent) {
-    const segs = 112;
-    const W = 192, H = 196;
+    // v0.36: Compact pure-snow terrain (112 x 128 m centered at x=2, z=-22) — zero swamp, fjord, cliffs or pier
+    const segs = 72;
+    const W = 112, H = 128;
+    const cx0 = 2, cz0 = -22;
     const geo = new T.PlaneGeometry(W, H, segs, segs);
     geo.rotateX(-PI / 2);
     const pos = geo.attributes.position;
@@ -784,43 +717,25 @@
     const cRoad = new T.Color(0x5d6876);
     const cRoadRut = new T.Color(0x3a404a);
     const cBase = new T.Color(0x58626e);
-    const cBog = new T.Color(0x1b2620);
-    const cMoss = new T.Color(0x3c4b38);
-    const cRock = new T.Color(0x434c58);
     const tmp = new T.Color();
 
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
+      const x = pos.getX(i) + cx0, z = pos.getZ(i) + cz0;
       const y = norwaySurfaceTerrainY(x, z);
-      pos.setY(i, y);
+      pos.setXYZ(i, x, y, z);
 
       tmp.copy(cSnow);
       const n = 0.5 + 0.5 * sin(x * 0.19 + z * 0.13);
       tmp.lerp(cShadowSnow, n * 0.28);
 
-      if (y > 4.0) tmp.lerp(cRock, clamp((y - 4.0) / 3.4, 0, 0.82));
-
       const rd = _roadDist(x, z);
-      if (rd < 3.8) {
-        const rf = clamp(1 - rd / 3.8, 0, 1);
-        tmp.lerp(cRoad, rf * 0.72);
-        // Tire-rut tracks along road shoulders
-        if (Math.abs(rd - 1.15) < 0.45) tmp.lerp(cRoadRut, 0.45);
+      if (rd < 3.6) {
+        const rf = clamp(1 - rd / 3.6, 0, 1);
+        tmp.lerp(cRoad, rf * 0.68);
+        if (Math.abs(rd - 1.15) < 0.42) tmp.lerp(cRoadRut, 0.42);
       }
       if (x >= NW_BASE.x0 && x <= NW_BASE.x1 && z >= NW_BASE.z0 && z <= NW_BASE.z1) {
-        tmp.lerp(cBase, 0.68);
-      }
-      const sw = norwaySwampFactor(x, z);
-      if (sw > 0.05) {
-        tmp.lerp(cBog, clamp(sw * 1.15, 0, 1));
-      } else {
-        for (let k = 0; k < SWAMP_ISLETS.length; k++) {
-          const isl = SWAMP_ISLETS[k];
-          if (hypot((x - isl.x) / (isl.rx + 1.2), (z - isl.z) / (isl.rz + 1.2)) < 1) {
-            tmp.lerp(cMoss, 0.58);
-            break;
-          }
-        }
+        tmp.lerp(cBase, 0.66);
       }
 
       cols[i * 3] = tmp.r;
@@ -843,141 +758,8 @@
     const mesh = new T.Mesh(geo, mat);
     mesh.receiveShadow = true;
     parent.add(mesh);
-
-    // Unfrozen dark reflective swamp bog water + icy shoreline rim
-    const bogGeo = new T.PlaneGeometry(82, 34);
-    bogGeo.rotateX(-PI / 2);
-    const bogMat = new T.MeshStandardMaterial({
-      color: 0x101c1a,
-      roughness: 0.12,
-      metalness: 0.55,
-      transparent: true,
-      opacity: 0.92,
-    });
-    const bog = new T.Mesh(bogGeo, bogMat);
-    bog.position.set(-5, -0.22, 12);
-    bog.rotation.y = -0.36;
-    parent.add(bog);
-
-    // Realistic Swamp Details on the 7 Islets: dead birch/alder stumps, frozen reeds, boulders & night mist
-    const mStump = getMat('swamp_stump', () => new T.MeshStandardMaterial({ map: _makeBarkTex(), color: 0x625a52, roughness: 0.92 }));
-    const mReed  = getMat('swamp_reed',  () => new T.MeshStandardMaterial({ color: 0x5c5b44, roughness: 0.88 }));
-    const mRock  = getMat('nw_granite',  () => new T.MeshStandardMaterial({ map: _makeGraniteTex(), roughness: 0.88, metalness: 0.08 }));
-    const mSnowRock = getMat('nw_snow_cap', () => new T.MeshStandardMaterial({ map: snowTex, color: 0xd8e8f8, roughness: 0.82 }));
-    const mMist = new T.MeshBasicMaterial({ color: 0x5b7fa6, transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide });
-
-    for (let k = 0; k < SWAMP_ISLETS.length; k++) {
-      const isl = SWAMP_ISLETS[k];
-      const iy = norwaySurfaceTerrainY(isl.x, isl.z);
-      // Dead gnarled tree stump
-      const stH = 1.1 + _hash(k * 7.1) * 1.3;
-      const stump = new T.Mesh(new T.CylinderGeometry(0.11, 0.24, stH, 7), mStump);
-      stump.position.set(isl.x + (k % 2 ? 0.8 : -0.7), iy + stH * 0.45, isl.z + 0.5);
-      stump.rotation.set(0.12, k * 1.1, (k % 2 ? -0.18 : 0.16));
-      parent.add(stump);
-      // Frozen reed stalks cluster
-      for (let r = 0; r < 6; r++) {
-        const ra = (r / 6) * TAU + k;
-        const rd = new T.Mesh(new T.CylinderGeometry(0.018, 0.03, 0.85 + (r % 3) * 0.22, 5), mReed);
-        rd.position.set(isl.x + cos(ra) * (isl.rx * 0.72), iy + 0.35, isl.z + sin(ra) * (isl.rz * 0.72));
-        rd.rotation.z = (r % 2 ? 0.14 : -0.14);
-        parent.add(rd);
-      }
-      // Mossy boulder
-      const bld = new T.Mesh(new T.DodecahedronGeometry(0.55 + (k % 3) * 0.18, 1), mRock);
-      bld.scale.set(1.2, 0.7, 1.0);
-      bld.position.set(isl.x - 0.6, iy + 0.15, isl.z - 0.5);
-      parent.add(bld);
-      // Subtle low-lying swamp mist patch
-      const mist = new T.Mesh(new T.CircleGeometry(isl.rx * 1.7, 12), mMist);
-      mist.rotation.x = -PI / 2;
-      mist.position.set(isl.x, iy + 0.28, isl.z);
-      parent.add(mist);
-    }
-
-    // Layered Jagged Granite Fjord Cliffs & Snow Ledges around Perimeter (instanced for low draw calls!)
-    const cliffPositions = [];
-    for (let z = -76; z <= 82; z += 11) {
-      cliffPositions.push({ x: -86 + (_hash(z * 1.3) - 0.5) * 6, z, sx: 6.5 + _hash(z) * 4, sy: 5.5 + _hash(z * 2) * 5, sz: 7.5 + _hash(z * 3) * 4, ry: _hash(z * 5) * TAU });
-      cliffPositions.push({ x: 86 + (_hash(z * 2.1) - 0.5) * 6, z, sx: 6.5 + _hash(z + 4) * 4, sy: 5.5 + _hash(z * 2 + 4) * 5, sz: 7.5 + _hash(z * 3 + 4) * 4, ry: _hash(z * 7) * TAU });
-    }
-    for (let x = -78; x <= 78; x += 13) {
-      if (x > -24 && x < 44) continue; // keep fjord pier & base open on north
-      cliffPositions.push({ x, z: -83 + (_hash(x * 1.7) - 0.5) * 4, sx: 7.5, sy: 6.5 + _hash(x * 3) * 4, sz: 6.0, ry: _hash(x * 9) * TAU });
-    }
-    const cliffGeo = new T.DodecahedronGeometry(1.0, 1);
-    const cp = cliffGeo.attributes.position;
-    for (let i = 0; i < cp.count; i++) {
-      const vx = cp.getX(i), vy = cp.getY(i), vz = cp.getZ(i);
-      const jag = 0.78 + 0.36 * _hash(i * 11.3);
-      cp.setXYZ(i, vx * jag, vy * (vy > 0 ? 0.95 : 0.65), vz * jag);
-    }
-    cliffGeo.computeVertexNormals();
-    const cliffMesh = new T.InstancedMesh(cliffGeo, mRock, cliffPositions.length);
-    const cliffSnowGeo = new T.DodecahedronGeometry(0.84, 1);
-    cliffSnowGeo.scale(1.02, 0.24, 1.02);
-    cliffSnowGeo.translate(0, 0.78, 0);
-    const cliffSnowMesh = new T.InstancedMesh(cliffSnowGeo, mSnowRock, cliffPositions.length);
-    const dObj = new T.Object3D();
-    for (let i = 0; i < cliffPositions.length; i++) {
-      const c = cliffPositions[i];
-      const cy = norwaySurfaceTerrainY(c.x, c.z);
-      dObj.position.set(c.x, cy + c.sy * 0.22, c.z);
-      dObj.rotation.set(0, c.ry, 0);
-      dObj.scale.set(c.sx, c.sy, c.sz);
-      dObj.updateMatrix();
-      cliffMesh.setMatrixAt(i, dObj.matrix);
-      cliffSnowMesh.setMatrixAt(i, dObj.matrix);
-    }
-    cliffMesh.instanceMatrix.needsUpdate = true;
-    cliffSnowMesh.instanceMatrix.needsUpdate = true;
-    parent.add(cliffMesh, cliffSnowMesh);
-
-    // Moonlit Arctic Fjord Water in the North
-    const fjordGeo = new T.PlaneGeometry(220, 48);
-    fjordGeo.rotateX(-PI / 2);
-    const fjordMat = new T.MeshStandardMaterial({
-      color: 0x091726,
-      roughness: 0.14,
-      metalness: 0.62,
-    });
-    const fjord = new T.Mesh(fjordGeo, fjordMat);
-    fjord.position.set(0, -0.32, -96);
-    parent.add(fjord);
-
-    // Detailed T-shaped Timber Fjord Pier with pilings, plank decking, bollards & warm dock lanterns
-    const mPierDeck = getMat('pier_deck', () => new T.MeshStandardMaterial({ map: _makePlankTex(), roughness: 0.85 }));
-    const mPiling   = getMat('pier_pile', () => new T.MeshStandardMaterial({ map: _makeBarkTex(), color: 0x382c22, roughness: 0.92 }));
-    const mBollard  = getMat('pier_boll', () => new T.MeshStandardMaterial({ color: 0x262c33, metalness: 0.72, roughness: 0.42 }));
-    addSolidWall(parent, 11, -0.1, -84.5, 5.6, 1.0, 17.0, mPierDeck, 'wood');
-    addSolidWall(parent, 7.5, -0.1, -88.8, 13.0, 1.0, 4.4, mPierDeck, 'wood');
-    // Heavy timber pilings descending into fjord water
-    const pileGeo = new T.CylinderGeometry(0.22, 0.25, 2.8, 8);
-    for (const [px, pz] of [
-      [8.3, -78], [13.7, -78], [8.3, -82.5], [13.7, -82.5], [8.3, -86.5], [13.7, -86.5],
-      [1.3, -86.8], [1.3, -90.8], [5.5, -90.8], [9.8, -90.8], [13.7, -90.8],
-    ]) {
-      const pl = new T.Mesh(pileGeo, mPiling);
-      pl.position.set(px, 0.05, pz);
-      parent.add(pl);
-    }
-    // Steel mooring bollards & warm glowing dock lanterns
-    const mDockGlow = new T.MeshBasicMaterial({ color: 0xffc66e });
-    for (const [bx, bz] of [[2.2, -90.4], [13.2, -90.4], [8.5, -79.5]]) {
-      const bol = new T.Mesh(new T.CylinderGeometry(0.14, 0.18, 0.48, 8), mBollard);
-      bol.position.set(bx, 1.12, bz);
-      parent.add(bol);
-    }
-    for (const [lx, lz] of [[1.6, -87.0], [13.6, -87.0], [13.6, -77.5]]) {
-      const post = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 2.4, 6), mBollard);
-      post.position.set(lx, 2.1, lz);
-      const lamp = new T.Mesh(new T.BoxGeometry(0.26, 0.34, 0.26), mDockGlow);
-      lamp.position.set(lx, 3.25, lz);
-      parent.add(post, lamp);
-    }
   }
 
-  // ── 2. Realistic Snowy Norwegian Spruce / Pine Forest (NO Cones!) ──────────
   function _buildSprucePrototype(variant) {
     const barkParts = [];
     const needleParts = [];
@@ -1112,16 +894,16 @@
     const buckets = [[], [], []];
     const allSpots = [];
 
-    for (let i = 0; i < 420 && allSpots.length < 142; i++) {
-      const x = -80 + rnd() * 160;
-      const z = -72 + rnd() * 154;
+    for (let i = 0; i < 280 && allSpots.length < 62; i++) {
+      const x = -44 + rnd() * 92;
+      const z = -74 + rnd() * 106;
       if (x > NW_BASE.x0 - 5 && x < NW_BASE.x1 + 5 && z > NW_BASE.z0 - 5 && z < NW_BASE.z1 + 5) continue;
       if (norwaySwampFactor(x, z) > 0.14) continue;
       if (_roadDist(x, z) < 5.6) continue;
       if (hypot(x - NW_CABIN.x, z - NW_CABIN.z) < 8.8) continue;
       if (hypot(x - NW_SPITFIRE.x, z - NW_SPITFIRE.z) < 10.2) continue;
       if (hypot(x - NW_TRUCK.x, z - NW_TRUCK.z) < 8.8) continue;
-      if (hypot(x - 12, z - 66) < 8.0) continue;
+      if (hypot(x - NW_DROP.x, z - NW_DROP.z) < 7.5) continue;
       let tooClose = false;
       for (let j = 0; j < allSpots.length; j++) {
         if (hypot(x - allSpots[j].x, z - allSpots[j].z) < 5.4) { tooClose = true; break; }
@@ -2235,6 +2017,7 @@
       // Pulsing tactical C4 placement marker
       const marker = new T.Mesh(new T.OctahedronGeometry(0.28, 0), new T.MeshBasicMaterial({ color: 0xff5522 }));
       marker.position.set(0, 2.68, 0);
+      marker.visible = false;
       tg.add(marker);
 
       // Hidden C4 satchel charge (shown when planted)
@@ -2309,6 +2092,7 @@
       );
       halo.rotation.x = -PI / 2;
       halo.position.y = 1.02;
+      halo.visible = false;
       ped.add(halo);
 
       parent.add(ped);
@@ -2692,130 +2476,96 @@
   function spawnNorwayEnemies() {
     if (typeof spawn !== 'function') return;
     _commander = null;
-    _cmdReinforceTimer = 26;
+    _cmdReinforceTimer = 32;
     _cmdWaveCount = 0;
 
     const addE = (kind, x, z, zone, extra = {}) => {
       const y = zone === 'bunker'
         ? (extra.bunkerFloor === -2 ? NW_BUNKER_F2_Y : NW_BUNKER_F1_Y)
-        : (extra.forceY != null ? extra.forceY : norwaySurfaceTerrainY(x, z));
+        : norwaySurfaceTerrainY(x, z);
       const a = spawn(kind, x, z, y, extra);
       if (a) {
         a.norwayZone = zone;
-        a.norwayFloor = zone === 'bunker' ? (extra.bunkerFloor || -1) : 0;
-        if (extra.forceY != null) a.y = extra.forceY;
+        if (zone === 'bunker') a.bunkerFloor = extra.bunkerFloor || -1;
       }
       return a;
     };
 
-    // 1. Forest, Wooden Cabin & Spitfire clearing (8 enemies)
-    const forestPts = [
-      [-50, 62], [-60, 52], [-44, 48], [-30, 58],
-      [-14, 46], [-26, 40], [-38, 32], [-18, 30],
-    ];
-    for (const [x, z] of forestPts) addE('soldier', x, z, 'surface');
-
-    // 2. Swamp edge & Crossroads stuck truck (7 enemies)
-    const roadPts = [
-      [40, 22], [47, 15], [42, 12], // around snow-stuck truck
-      [34, 4], [28, -8], [18, 28], [-22, 18],
-    ];
-    for (const [x, z] of roadPts) addE('soldier', x, z, 'surface');
-
-    // 3. Military Base Surface (19 enemies: 15 guards + 1 MG Watchtower + 2 AA Crew + 1 Base Commander)
-    const baseGuards = [
-      [14, -27], [20, -27], [8, -32], [24, -34], [4, -40],
-      [-2, -46], [14, -46], [28, -42], [32, -52], [22, -58],
-      [6, -58], [-4, -62], [14, -66], [24, -70], [11, -82], // pier guard
-    ];
-    for (const [x, z] of baseGuards) addE('soldier', x, z, 'surface');
-
-    // Watchtower MG Gunner (working mounted MG!)
-    addE('soldier', NW_TOWER.x, NW_TOWER.z + 0.5, 'surface', {
-      forceY: NW_TOWER.deckY,
-      mountedMg: { x: NW_TOWER.x, y: NW_TOWER.deckY + 1.08, z: NW_TOWER.z + 1.35, bearing: PI },
-      bearing: PI,
-      yaw: PI,
-    });
-
-    // AA Gun Crew (2 soldiers)
-    const aa1 = addE('soldier', NW_AA_POS.x - 1.2, NW_AA_POS.z - 0.8, 'surface');
-    const aa2 = addE('soldier', NW_AA_POS.x + 1.2, NW_AA_POS.z - 0.8, 'surface');
-    if (_aaGun) {
-      _aaGun.crew = [];
-      if (aa1) _aaGun.crew.push(aa1);
-      if (aa2) _aaGun.crew.push(aa2);
+    // 1. Forest & Spitfire / Cabin approaches (3 enemies)
+    for (const [x, z] of [[-24, 4], [-6, 2], [-18, -10]]) {
+      addE('soldier', x, z, 'surface');
     }
 
-    // Base Commander (calls infinite 10-man road reinforcements while alive!)
-    _commander = addE('commander', 8, -50, 'surface');
-    if (_commander) {
-      _commander.isNorwayCommander = true;
-      _commander.hp = 160;
-      _commander.maxHp = 160;
+    // 2. Snowy road & stuck truck (3 enemies)
+    for (const [x, z] of [[24, 2], [32, -10], [20, -20]]) {
+      addE('soldier', x, z, 'surface');
     }
 
-    // 4. 2-Floor Underground Bunker (16 enemies: 8 on Floor -1, 8 on Floor -2)
-    const bF1 = [
-      [12, -54], [4, -52], [-4, -52], [-10, -40],
-      [-8, -64], [10, -66], [24, -64], [26, -38],
-    ];
-    for (const [x, z] of bF1) addE('soldier', x, z, 'bunker', { bunkerFloor: -1 });
+    // 3. Military Base surface garrison (7 enemies + Watchtower MG + AA Gunner + Commander = 10)
+    for (const [x, z] of [
+      [-6, -34], [10, -34], [24, -36],
+      [-10, -52], [4, -48], [28, -56], [12, -66]
+    ]) {
+      addE('soldier', x, z, 'surface');
+    }
+    // Watchtower MG gunner
+    const towerGunner = spawn('mg', NW_TOWER.x, NW_TOWER.z, NW_TOWER.deckY, { bearing: 0, yaw: 0, hp: 120 });
+    if (towerGunner) { towerGunner.norwayZone = 'surface'; towerGunner._isTowerMg = true; }
+    // AA Flak 38 gunner
+    const aaGunner = addE('soldier', NW_AA_POS.x + 1.8, NW_AA_POS.z + 1.2, 'surface', { hp: 110 });
+    if (aaGunner) aaGunner._isAaGunner = true;
+    // Base Commander (triggers capped road reinforcements)
+    _commander = addE('commander', 8, -54, 'surface', { isCommander: true, hp: 155 });
 
-    const bF2 = [
-      [10, -52], [-2, -52], [-10, -40], [-8, -65],
-      [8, -38], [16, -65], [26, -64], [24, -40],
-    ];
-    for (const [x, z] of bF2) addE('soldier', x, z, 'bunker', { bunkerFloor: -2 });
+    // 4. Underground 2-floor Bunker garrison (6 enemies)
+    for (const [x, z, fl] of [
+      [10, -40, -1], [-8, -52, -1], [24, -52, -1],
+      [0, -40, -2], [18, -52, -2], [-8, -64, -2]
+    ]) {
+      addE('soldier', x, z, 'bunker', { bunkerFloor: fl });
+    }
   }
 
   function _recycleOldDeadEnemiesIfNeeded() {
     if (typeof enemy === 'undefined') return;
     let deadCount = 0;
-    for (let i = 0; i < enemy.length; i++) if (enemy[i].dead || enemy[i].hp <= 0) deadCount++;
-    if (deadCount < 32) return;
-    let removed = 0;
-    for (let i = enemy.length - 1; i >= 0 && removed < 10; i--) {
+    for (let i = 0; i < enemy.length; i++) if (enemy[i] && (enemy[i].dead || enemy[i].hp <= 0)) deadCount++;
+    if (deadCount < 16) return;
+    for (let i = 0; i < enemy.length && deadCount > 12; i++) {
       const e = enemy[i];
-      if ((e.dead || e.hp <= 0) && !e.isNorwayCommander) {
-        if (e.model?.root && typeof detachObj === 'function') detachObj(e.model.root);
+      if (e && (e.dead || e.hp <= 0)) {
+        if (e.model?.root && e.model.root.parent) e.model.root.parent.remove(e.model.root);
         enemy.splice(i, 1);
-        removed++;
+        i--;
+        deadCount--;
       }
     }
   }
 
   function spawnCommanderRoadReinforcements() {
-    if (typeof spawn !== 'function') return 0;
+    if (typeof spawn !== 'function') return;
+    if (_cmdWaveCount >= 2) return; // v0.36: capped at max 2 waves so map stays light
+    const aliveNow = (typeof enemy !== 'undefined') ? enemy.filter(e => e && !e.dead && e.hp > 0).length : 0;
+    if (aliveNow >= 18) return;
     _recycleOldDeadEnemiesIfNeeded();
     _cmdWaveCount++;
     const useEast = (_cmdWaveCount % 2 === 1);
-    const route = useEast ? ROAD_WAYPOINTS_EAST : ROAD_WAYPOINTS_SOUTH;
-    const start = route[0];
-    let spawned = 0;
-    for (let i = 0; i < 10; i++) {
-      const col = (i % 2 === 0 ? -1.4 : 1.4);
-      const row = Math.floor(i / 2) * 2.1;
-      const sx = clamp(start.x + (useEast ? -row : col), -88, 88);
-      const sz = clamp(start.z + (useEast ? col : -row), -88, 90);
+    const wps = useEast ? ROAD_WAYPOINTS_EAST : ROAD_WAYPOINTS_SOUTH;
+    const start = wps[0];
+    for (let i = 0; i < 4; i++) {
+      const sx = start.x + (i % 2 ? 1.5 : -1.5);
+      const sz = start.z + Math.floor(i / 2) * 1.8;
       const sy = norwaySurfaceTerrainY(sx, sz);
-      const a = spawn('soldier', sx, sz, sy, {});
+      const a = spawn('soldier', sx, sz, sy);
       if (a) {
         a.norwayZone = 'surface';
-        a.norwayFloor = 0;
-        a.norwayRoadRoute = route;
-        a.norwayRouteIdx = 1;
-        a.alert = 4.0;
-        spawned++;
+        a._roadWaypoints = wps.slice();
+        a._roadWpIdx = 1;
       }
     }
-    if (typeof say === 'function') {
-      say('⚠ Командир базы вызвал подкрепление! По дороге идёт отряд из ' + spawned + ' солдат!', 5);
-    }
-    return spawned;
+    if (typeof say === 'function') say('Командир вызвал подкрепление по снежной дороге', 3.5);
   }
 
-  // ── AA Gun & Flak VFX ──────────────────────────────────────────────────────
   function _aaGunOperational() {
     if (!_aaGun || !_aaGun.alive) return false;
     // Operational if at least one AA crew member is alive (or no crew spawned yet)
@@ -3446,23 +3196,6 @@
       return { kind: 'nw_exit_bunker', label: 'НА ПОВЕРХНОСТЬ' };
     }
 
-    // 5 Explosive plant spots
-    for (let i = 0; i < _c4Spots.length; i++) {
-      const sp = _c4Spots[i];
-      if (sp.planted || sp.detonated) continue;
-      if (abs(pObj.y - sp.y) < 2.2 && hypot(pObj.x - sp.x, pObj.z - sp.z) < 3.4) {
-        return { kind: 'nw_plant_c4', id: sp.id, label: 'ЗАЛОЖИТЬ ВЗРЫВЧАТКУ (' + (sp.id + 1) + '/5)' };
-      }
-    }
-
-    // 3 Stealable research models
-    for (let i = 0; i < _researchModels.length; i++) {
-      const rm = _researchModels[i];
-      if (rm.stolen) continue;
-      if (abs(pObj.y - rm.y) < 2.2 && hypot(pObj.x - rm.x, pObj.z - rm.z) < 3.0) {
-        return { kind: 'nw_steal_model', id: rm.id, label: 'УКРАСТЬ: ' + rm.name.toUpperCase() };
-      }
-    }
     return null;
   }
 
@@ -3475,7 +3208,7 @@
       pObj.z = NW_BUNKER_ENTRY.z + 1.4;
       pObj.y = NW_BUNKER_F1_Y;
       pObj.v = 0;
-      if (typeof say === 'function') say('Подземный бункер · Этаж −1 (5 точек подрыва и 3 модели исследований)', 4.5);
+      if (typeof say === 'function') say('Подземный бункер · Этаж −1', 3.5);
       return true;
     }
     if (act.kind === 'nw_exit_bunker') {
@@ -3542,42 +3275,23 @@
 
   function _updateObjectiveHud() {
     const el = (typeof $ === 'function') ? $('missionObj') : null;
-    if (!el || !(typeof p !== 'undefined' ? p : null)) return;
-    const c4Done = _c4Spots.filter(s => s.detonated).length;
-    const resDone = _researchModels.filter(r => r.stolen).length;
-    const aliveE = (typeof enemy !== 'undefined') ? enemy.filter(e => e && !e.dead && e.hp > 0).length : 0;
-    const zoneTag = (typeof p !== 'undefined' ? p : null).norwayZone === 'bunker'
-      ? ((typeof p !== 'undefined' ? p : null).y < -16.5 ? 'БУНКЕР · −2 ЭТ.' : 'БУНКЕР · −1 ЭТ.')
-      : ((typeof p !== 'undefined' ? p : null).norwayParachute ? 'ДЕСАНТ НА ПАРАШЮТЕ' : 'НОРВЕГИЯ · ПОВЕРХНОСТЬ');
-    const txt = zoneTag + '  ·  ВЗРЫВЧАТКА ' + c4Done + '/5  ·  МОДЕЛИ ' + resDone + '/3  ·  ВРАГИ ' + aliveE;
-    el.hidden = false;
-    if (el.textContent !== txt) el.textContent = txt;
+    if (el) el.hidden = true;
   }
 
   function drawNorwayMap(canvas) {
     if (!canvas || !(typeof p !== 'undefined' ? p : null)) return;
     const c = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
-    const mx = x => ((x + 92) / 184) * W;
-    const mz = z => ((z + 96) / 192) * H;
+    const mx = x => ((x - NW_BOUNDS.xMin) / (NW_BOUNDS.xMax - NW_BOUNDS.xMin)) * W;
+    const mz = z => ((z - NW_BOUNDS.zMin) / (NW_BOUNDS.zMax - NW_BOUNDS.zMin)) * H;
 
-    c.fillStyle = '#18222c';
+    c.fillStyle = '#1b2836';
     c.fillRect(0, 0, W, H);
-    // Fjord water
-    c.fillStyle = '#0e283b';
-    c.fillRect(0, 0, W, mz(-76));
-    // Swamp
-    c.save();
-    c.translate(mx(-5), mz(12));
-    c.rotate(0.36);
-    c.fillStyle = '#1f2d22';
-    c.beginPath(); c.ellipse(0, 0, W * 0.21, H * 0.07, 0, 0, TAU); c.fill();
-    c.restore();
-    // Military base red outline (matching H&D2 map #3)
+    // Military base outline
     c.strokeStyle = '#ff4444';
     c.lineWidth = 2.5;
     c.strokeRect(mx(NW_BASE.x0), mz(NW_BASE.z0), mx(NW_BASE.x1) - mx(NW_BASE.x0), mz(NW_BASE.z1) - mz(NW_BASE.z0));
-    // Bunker entry (#4)
+    // Bunker entry
     c.fillStyle = '#ffaa22';
     c.beginPath(); c.arc(mx(NW_BUNKER_ENTRY.x), mz(NW_BUNKER_ENTRY.z), 5, 0, TAU); c.fill();
     // Cabin, Spitfire, Stuck Truck

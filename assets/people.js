@@ -214,7 +214,7 @@ function buildKoreanHairGeometry(lowDetail=false){
     const thMax=hairline(ph);
     const th=v*thMax;
     const edge=v>.92?(v-.92)/.08:0;
-    const off=.0042-.0035*edge*edge+.0012*sin(th);
+    const off=.0052-.0035*edge*edge+.0016*sin(th)+.0032*max(0,cos(th));
     const p=surf(th,ph,off);
     const n=dirOf(th,ph).normalize();
     const shade=.70+.30*max(0,cos(th))*.6+.12*(1-v);
@@ -234,19 +234,19 @@ function buildKoreanHairGeometry(lowDetail=false){
  function flow(ph0,ph1,th0,th1,o){
   o=o||{};
   const n=o.n||6,ctrl=[];
-  const sway=o.sway==null?5:o.sway, phase=o.phase||0;
+  const sway=o.sway==null?6.8:o.sway, phase=o.phase||0;
   for(let i=0;i<=n;i++){
    const u=i/n;
    const th=mix(th0,th1,u);
    let ph=mix(ph0,ph1,Math.pow(u,o.ease||1));
    ph+=sway*sin(u*PI*(o.waves||1.6)+phase)*sin(PI*min(1,u*1.25+.08));
    if(o.flick&&u>.8)ph+=o.flick*(u-.8)/.2;
-   const off=mix(o.off0==null?.009:o.off0,o.off1==null?.010:o.off1,u)+(o.bulge||.006)*sin(PI*u);
+   const off=mix(o.off0==null?.0125:o.off0,o.off1==null?.013:o.off1,u)+(o.bulge||.0095)*sin(PI*u);
    const w=(o.w||.013)*K;
-   const lift=(o.lift||.0035)*sin(PI*min(1,u*1.1))+(o.tipLift&&u>.82?o.tipLift*(u-.82)/.18:0);
+   const lift=(o.lift||.0060)*sin(PI*min(1,u*1.1))+(o.tipLift&&u>.82?o.tipLift*(u-.82)/.18:0);
    ctrl.push({th,ph,off,w,lift});
   }
-  lock(ctrl,{color:tone(o.tone||0),twist:o.twist||0,seg:lowDetail?8:(o.seg||16),thick:o.thick||.0062,shade:o.shade,tipW:o.tipW});
+  lock(ctrl,{color:tone(o.tone||0),twist:o.twist||0,seg:lowDetail?8:(o.seg||16),thick:o.thick||.0070,shade:o.shade,tipW:o.tipW});
  }
  // ---- Under-layer: dense short locks covering the whole scalp so no cap gaps show ----
  {
@@ -258,23 +258,23 @@ function buildKoreanHairGeometry(lowDetail=false){
    const back=a>120;
    const th1=back?126-(a-120)*.05:104-(34-min(a,34))*0; 
    const thEnd=a<70?96:a<120?108:128-(a-120)*.08;
-   flow(ph*.55,ph,6,thEnd,{w:.0175,sway:3.2,phase:i*1.7,waves:1.4,off0:.006,off1:.005,bulge:.003,lift:.002,tone:i,shade:.86,seg:12});
+   flow(ph*.55,ph,6,thEnd,{w:.017,sway:4.2,phase:i*1.7,waves:1.5,off0:.0085,off1:.0065,bulge:.005,lift:.0035,tone:i,shade:.86,seg:12});
   }
  }
  // ---- Crown top: locks sweeping back from the part ----
  for(const s of [1,-1]){
   for(let i=0;i<4;i++){
    const ph0=s*(8+i*10);
-   flow(ph0,s*(150-i*22),4, i<2?70:60,{w:.012,sway:4*s,phase:i,waves:1.3,lift:.004,tone:i+1,bulge:.005});
+   flow(ph0,s*(150-i*22),4, i<2?74:64,{w:.0125,sway:6.4*s,phase:i,waves:1.45,off0:.014,off1:.013,lift:.0085,tone:i+1,bulge:.011,tipLift:.004});
   }
  }
  flow(180,180,2,128,{w:.013,sway:5,phase:.6,waves:1.8,lift:.004,tone:2,tipLift:.004});
  // ---- Sides: airy layered S-wave locks over the upper ears ----
  for(const s of [1,-1]){
-  flow(s*30,s*78,8,98,{w:.014,sway:5*s,phase:.4,waves:1.6,lift:.005,tone:0,bulge:.006});
-  flow(s*55,s*92,6,102,{w:.014,sway:-5*s,phase:.2,waves:1.7,lift:.005,tone:2,bulge:.006});
-  flow(s*85,s*104,6,106,{w:.014,sway:5*s,phase:.8,waves:1.7,lift:.005,tone:1,bulge:.006});
-  flow(s*110,s*124,6,116,{w:.014,sway:-5*s,phase:.5,waves:1.7,lift:.005,tone:3,bulge:.006});
+  flow(s*30,s*78,8,98,{w:.013,sway:7.2*s,phase:.4,waves:1.7,lift:.008,tone:0,bulge:.0105,tipLift:.0045});
+  flow(s*55,s*92,6,102,{w:.013,sway:-7.0*s,phase:.2,waves:1.75,lift:.008,tone:2,bulge:.0105,tipLift:.0045});
+  flow(s*85,s*104,6,106,{w:.013,sway:7.2*s,phase:.8,waves:1.75,lift:.008,tone:1,bulge:.010,tipLift:.004});
+  flow(s*110,s*124,6,116,{w:.013,sway:-7.0*s,phase:.5,waves:1.8,lift:.008,tone:3,bulge:.010,tipLift:.004});
   // shorter tucked lower layer around the ear (two-block)
   flow(s*62,s*70,52,100,{w:.010,sway:2.5*s,waves:1.2,off0:.005,off1:.004,lift:.002,tone:4,shade:.9,seg:10});
   flow(s*96,s*102,54,106,{w:.010,sway:-2.5*s,waves:1.2,off0:.005,off1:.004,lift:.002,tone:1,shade:.9,seg:10});
@@ -282,26 +282,26 @@ function buildKoreanHairGeometry(lowDetail=false){
  }
  // ---- Back: layered wavy locks tapering to the nape with flicked ends ----
  for(const s of [1,-1]){
-  flow(s*130,s*146,6,128,{w:.014,sway:6*s,phase:.3,waves:1.9,lift:.005,tone:0,bulge:.006,flick:5*s,tipLift:.005});
-  flow(s*150,s*160,4,132,{w:.014,sway:-6*s,phase:.7,waves:1.9,lift:.005,tone:2,bulge:.006,flick:-4*s,tipLift:.005});
-  flow(s*168,s*174,4,134,{w:.0135,sway:5*s,phase:1.1,waves:2.0,lift:.005,tone:1,bulge:.006,flick:4*s,tipLift:.006});
+  flow(s*130,s*146,6,127,{w:.0135,sway:7.8*s,phase:.3,waves:1.95,lift:.0075,tone:0,bulge:.0095,flick:6.5*s,tipLift:.007});
+  flow(s*150,s*160,4,131,{w:.0135,sway:-7.6*s,phase:.7,waves:1.95,lift:.0075,tone:2,bulge:.0095,flick:-5.5*s,tipLift:.007});
+  flow(s*168,s*174,4,133,{w:.013,sway:6.8*s,phase:1.1,waves:2.0,lift:.0075,tone:1,bulge:.0095,flick:5.5*s,tipLift:.0075});
   // lower nape layer
   flow(s*140,s*144,64,130,{w:.010,sway:3*s,waves:1.3,off0:.006,off1:.005,lift:.002,tone:3,shade:.9,flick:3*s,seg:12});
   flow(s*160,s*164,66,133,{w:.010,sway:-3*s,waves:1.3,off0:.006,off1:.005,lift:.002,tone:4,shade:.9,flick:-3*s,seg:12});
  }
  // ---- Front: soft middle part + S-wave curtain bangs framing the forehead ----
  for(const s of [1,-1]){
-  // main curtain: starts at the part, sweeps forward then outward along the temple, tip curling outward at brow level
+  // main curtain: airy root lift from soft middle part, sweeping outward in a loose S-wave
   lock([
-   {th:10,ph:s*5,off:.011,w:.0105*K,lift:.002},
-   {th:26,ph:s*8,off:.015,w:.0135*K,lift:.005},
-   {th:42,ph:s*15,off:.016,w:.0145*K,lift:.005},
-   {th:56,ph:s*26,off:.015,w:.014*K,lift:.004},
-   {th:68,ph:s*37,off:.014,w:.0125*K,lift:.004},
-   {th:78,ph:s*46,off:.014,w:.010*K,lift:.005},
-   {th:84,ph:s*54,off:.016,w:.006*K,lift:.008},
-   {th:84,ph:s*57,off:.015,w:.0025*K,lift:.005}
-  ],{color:tone(s>0?0:1),twist:.45*s,seg:20,thick:.0065});
+   {th:10,ph:s*4,off:.015,w:.0105*K,lift:.005},
+   {th:26,ph:s*8,off:.021,w:.0135*K,lift:.009},
+   {th:42,ph:s*16,off:.022,w:.014*K,lift:.009},
+   {th:56,ph:s*27,off:.020,w:.0135*K,lift:.007},
+   {th:68,ph:s*38,off:.018,w:.012*K,lift:.007},
+   {th:78,ph:s*47,off:.018,w:.0095*K,lift:.008},
+   {th:85,ph:s*55,off:.021,w:.006*K,lift:.011},
+   {th:85,ph:s*59,off:.019,w:.0025*K,lift:.007}
+  ],{color:tone(s>0?0:1),twist:.55*s,seg:20,thick:.0072});
   // second curtain layer behind, framing the cheekbone
   lock([
    {th:10,ph:s*14,off:.013,w:.010*K,lift:.002},
@@ -321,14 +321,20 @@ function buildKoreanHairGeometry(lowDetail=false){
    {th:74,ph:s*61,off:.016,w:.009*K,lift:.004},
    {th:86,ph:s*69,off:.016,w:.003*K,lift:.006}
   ],{color:tone(3),twist:.35*s,seg:18,thick:.0065});
-  // wispy strand along the part edge
+  // loose wispy strands framing the soft middle part & temple
   lock([
-   {th:18,ph:s*3,off:.013,w:.0045*K,lift:.002},
-   {th:34,ph:s*6,off:.017,w:.006*K,lift:.004},
-   {th:50,ph:s*13,off:.017,w:.0055*K,lift:.004},
-   {th:64,ph:s*24,off:.015,w:.004*K,lift:.003},
-   {th:75,ph:s*34,off:.015,w:.0018*K,lift:.004}
-  ],{color:tone(4),seg:14,thick:.005});
+   {th:16,ph:s*3,off:.017,w:.0048*K,lift:.005},
+   {th:34,ph:s*7,off:.022,w:.0062*K,lift:.008},
+   {th:50,ph:s*15,off:.022,w:.0055*K,lift:.007},
+   {th:65,ph:s*25,off:.019,w:.0042*K,lift:.006},
+   {th:78,ph:s*35,off:.020,w:.002*K,lift:.008}
+  ],{color:tone(4),twist:.35*s,seg:14,thick:.0055});
+  lock([
+   {th:22,ph:s*19,off:.018,w:.0042*K,lift:.006},
+   {th:40,ph:s*27,off:.024,w:.0052*K,lift:.009},
+   {th:58,ph:s*38,off:.022,w:.0046*K,lift:.007},
+   {th:76,ph:s*48,off:.021,w:.0024*K,lift:.009}
+  ],{color:tone(1),twist:-.4*s,seg:12,thick:.0052});
  }
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(P,3));
@@ -342,7 +348,7 @@ function buildKoreanHairGeometry(lowDetail=false){
 function makeKoreanHairMaterial(drift){
  const tx=koreanHairTextures();
  const mat=new T.MeshStandardMaterial({map:tx.map,bumpMap:tx.bump,bumpScale:.0022,vertexColors:true,color:0xffffff,roughness:.46,metalness:.02,side:T.DoubleSide});
- mat.customProgramCacheKey=()=>'ethan-korean-hair-035';
+ mat.customProgramCacheKey=()=>'ethan-korean-hair-036';
  mat.onBeforeCompile=shader=>{
   shader.uniforms.drift=drift;
   shader.vertexShader='uniform vec3 drift;\n'+shader.vertexShader.replace('#include <begin_vertex>',[
@@ -364,8 +370,8 @@ function attachKoreanHairToIshimura(f){
  const mat=makeKoreanHairMaterial(drift);
  const hair=new T.Mesh(_hairGeoCache,mat);
  hair.name='ethan_korean_hair';hair.userData.keep=true;
- hair.scale.set(.82,.74,.84);
- hair.position.set(.004,-.018,.006);
+ hair.scale.set(.84,.80,.86);
+ hair.position.set(.004,-.016,.007);
  hair.castShadow=false;hair.receiveShadow=true;
  f.head.add(hair);
  f.koreanHair=hair;

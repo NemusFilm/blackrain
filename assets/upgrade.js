@@ -118,31 +118,6 @@ function apartments(X,Z,id){
   }
   spikes.push({x:bx+.18,y,z:bz+.13})
  }
- // v0.20: Fortified MG nests & sniper nests inside Sector 1 & Sector 2 buildings!
- const mgIds=[1,2,6,7,8,11,14,17];
- const sniperIds=[0,3,4,5,9,10,12,13,15,16,18,19];
- if(mgIds.includes(id)||sniperIds.includes(id)){
-  const isMG=mgIds.includes(id);
-  const side=X<0?1:-1;
-  // Alternate between 2nd-floor firing windows and ground-floor fortified MG rooms overlooking streets & Sector 1->2 passage
-  const ny=isMG&&(id===2||id===6||id===8||id===14)?0:slabTop;
-  const x=X+side*5.18,z=Z-(isMG&&ny===0?4.6:5.55);
-  nests.push({kind:isMG?'mg':'sniper',x,y:ny,z,bearing:side*PI/2,inBuilding:true});
-  // Sandbag parapet shielding the nest window
-  for(let i=0;i<4;i++)for(let j=-1;j<=1;j++){
-   scenery('grit',ball,x+side*.46,ny+.13+i*.216,z+j*.58,.24,.136,.36,0x8a8065,0,.04,.06);
-  }
-  solid(x+side*.46,z,.34,1.96,ny+.92,ny,'nest');
-  if(isMG){
-   // 3D mounted heavy machine gun on steel tripod/bipod over the sandbag parapet
-   const gx=x+side*.46,gy=ny+1.06;
-   pole('rust',gx-side*.12,ny+.54,z,.042,1.02,0x252a2c);
-   for(let legS of [-1,1])line(V(gx-side*.12,ny+.88,z),V(gx-side*.42,ny+.04,z+legS*.32),.028,0x252a2c,'rust');
-   // v0.27: receiver + barrel are the traversing mountedMgRig
-   cityMgMounts.push({x:gx,y:gy,z,yaw:side*PI/2,kind:'bld'});
-   box('rust',gx-side*.06,gy-.04,z+.19,.20,.16,.14,0x494d3b); // Ammo box
-  }
- }
  seed=prev
 }
 function stairAt(x,z,margin=0,refY=null){
@@ -183,8 +158,7 @@ function edgeFloorAt(x,z,y){
 }
 function breachRampY(x,z,margin=0){
  if(typeof sewerBreaches==='undefined'||!sewerBreaches.length)return null;
- if(typeof isMountainKing==='function'&&isMountainKing())return null;
- for(let i=0;i<sewerBreaches.length;i++){
+  for(let i=0;i<sewerBreaches.length;i++){
   const b=sewerBreaches[i];
   if(abs(x-b.x)<=b.hw+margin&&abs(z-b.z)<=b.hd+margin){
    const u=clamp((z-b.rampTopZ)/(b.rampBotZ-b.rampTopZ),0,1);
@@ -243,11 +217,7 @@ function stepMove(a,dx,dz,h){
     else y=q>slabTop/2?slabTop:0
    }
   }
-  if(!curU&&typeof isMountainKing==='function'&&isMountainKing()&&!(a===p&&p.v)){
-   const ty=terrainY(x,z);
-   if(abs(ty-y)<0.95)y=ty;
-  }
-  if(!blockedProne(x,z,y)){
+    if(!blockedProne(x,z,y)){
    a.x=x;a.z=z;a.y=y;
    if(br&&a===p){
     if(!a.under&&a.y<SEWER_Y*0.5){a.under=1;a.y-=SEWER_Y;}

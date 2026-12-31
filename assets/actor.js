@@ -483,8 +483,7 @@ function suitCondition(a,f){
  U.scorch.value=min(6,a.burns||0);
  U.amount.value.set(a.dirt||0,a.smeared||0,.25+(a.wet||12)*.0075,!prefs.less&&a.holes?.length?1:0);
  U.mov.value=now*.48;
- const _mkSuit=typeof isMountainKing==='function'&&isMountainKing();
- if(f.hero&&!f.isIshimura)f.skin.material.reflectivity=_mkSuit?.035:(.128+(a.wet||0)*.00128);
+ if(f.hero&&!f.isIshimura)f.skin.material.reflectivity=.128+(a.wet||0)*.00128;
  if(f.isIshimura&&f.ishimuraMeshes?.body?.material)f.ishimuraMeshes.body.material.roughness=clamp(1.0-(a.wet||0)*.0035,0.58,1.0);
  const _bodyHoles=(a.holes||[]).filter(h=>h&&!h.edge&&!h.face&&!h.uv&&!h.headHit&&h.bone!==4);
  for(let j=0;j<24;j++){

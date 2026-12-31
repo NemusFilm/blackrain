@@ -300,7 +300,7 @@ function loadPose(f,pose,u){
 }
 function syncBodyPosition(a,rag){
  const q=rag.n[0];
- const isMK=typeof isMountainKing==='function'&&isMountainKing();
+ const isMK=false;
  if(isMK){a.x=clamp(q.x,-55.8,55.8);a.z=clamp(q.z,-71.8,71.8);}
  else{a.x=clamp(q.x,-36.6,36.6);a.z=clamp(q.z,-187.5,83.8);}
  if(!a.under){

@@ -81,7 +81,7 @@ function perceive(a,d,sn,mg,tgt=p){
  const quiet=(isP&&(p.under||p.out||p.guard>0))||(!isP&&(tgt.dead||tgt.hp<=0))||(a.hold>now&&a.alert>0&&!(mg&&a.mountedMg));
  const tgtAng=atan2(tgt.x-a.x,a.z-tgt.z);
  const rel=abs(turn(tgtAng-a.yaw));
- const mgArcLimit=PI/4; // Strict ±45° firing sector for mounted MG emplacements!
+ const mgArcLimit=(a._mgRig?.mount?.kind==='bld')?(PI*0.40):(PI/4); // ±72° for building street-control windows, ±45° for sandbag nests
  const mgOutOfArc=!!(mg&&a.mountedMg&&abs(turn(tgtAng-(a.mgBearing??a.bearing??PI)))>mgArcLimit);
  const range=(sn?58:mg?44:(a.alarmed||a.alert>0?52:30))*[1,.80,.52][tgt.stance||0]*(insideRoom(tgt.x,tgt.z)?.85:1);
  const tEye=_targetEye(tgt);
@@ -314,8 +314,17 @@ function patrol(a,gunner,sn,mg,d){
  if(a.pause>0){a.pause-=dt;a.yaw+=.51*cos(now*1.61+a.x)*dt;a.reload=(1+sin(now*2+a.z))*.34;return}
  a.reload=0;
  if(!a.path.length){
-  const q=(rooms&&rooms.length&&!(typeof isMountainKing==='function'&&isMountainKing()))?(rand()<.42?{x:pick(rooms).x,z:pick(rooms).z}:{x:pick(streets)+ran(-2,2),z:ran(-40,40)}):{x:clamp((a.lastX??a.x)+ran(-9,9),-48,48),z:clamp((a.lastZ??a.z)+ran(-9,9),-50,52)};
-  a.path=route(a,q);a.pause=ran(1.5,6.1);a.wait=0
+  let q;
+  if(a.patrolSquad&&typeof CITY_PATROL_LOOP!=='undefined'&&CITY_PATROL_LOOP.length){
+   a.patrolIdx=((a.patrolIdx||0)+(a.patrolDir||1)+CITY_PATROL_LOOP.length)%CITY_PATROL_LOOP.length;
+   const wp=CITY_PATROL_LOOP[a.patrolIdx];
+   const slot=a.patrolSlot||0;
+   q={x:wp.x+(slot%2?1.2:-1.2)*(slot?1:0), z:wp.z+(slot>=2?1.4:0)};
+   a.path=route(a,q);a.pause=ran(0.6,2.0);a.wait=0;
+  }else{
+   q=(rooms&&rooms.length)?(rand()<.35?{x:pick(rooms).x,z:pick(rooms).z}:{x:pick(streets)+ran(-2,2),z:ran(-20,20)}):{x:clamp((a.lastX??a.x)+ran(-9,9),-44,44),z:clamp((a.lastZ??a.z)+ran(-9,9),-46,46)};
+   a.path=route(a,q);a.pause=ran(1.5,5.0);a.wait=0;
+  }
  }
  march(a,.92,true)
 }
@@ -364,7 +373,7 @@ function npc(a){
   }
   a.wind=0;
   // Subtle realistic sniper lens glint right before shot (non-neon) + duck behind parapet between shots
-  a.glint=(sn&&a.see&&a.fire>0.08&&a.fire<0.95&&rel<0.28)?clamp(1-abs(a.fire-0.48)*2.2,0,1):0;
+  a.glint=(sn&&a.see&&a.fire>0.06&&a.fire<1.35&&rel<0.34)?clamp(1-abs(a.fire-0.62)*1.55,0,1):0;
   if(sn){a.stance=(a.fire>1.05&&a.fire<2.25)?1:0;}
   if(tgt===p&&sn&&a.fire<1.1)warn='БЛИК ПРИЦЕЛА';
   if(!gunner&&a.grenade<=0&&a.notice>1.45&&d>=9.5&&d<=24&&a.stock&&now>=(p.nextThrow||0)){
@@ -372,7 +381,8 @@ function npc(a){
    if(!a.burst&&rand()<.55&&toss(a,tgt))return
   }
   if(a.fire<=0&&rel<.22&&d>1.9){
-   const _mgOk=!(mg&&a.mountedMg)||abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-(a.mgBearing??a.bearing??PI)))<=PI/4;
+   const _mgLim=(a._mgRig?.mount?.kind==='bld')?(PI*0.40):(PI/4);
+   const _mgOk=!(mg&&a.mountedMg)||abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-(a.mgBearing??a.bearing??PI)))<=_mgLim;
    const _muz=(mg&&a.mountedMg)?mountedMgMuzzle(a):a.model.gun.userData.muzzle.getWorldPosition(V());
    if(_mgOk&&lineSafe(a,_muz,_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
@@ -446,8 +456,7 @@ function clearMountedMgRigs(){
 window.clearMountedMgRigs=clearMountedMgRigs;
 function buildMountedMgRigs(){
  clearMountedMgRigs();
- const isMK=typeof isMountainKing==='function'&&isMountainKing();
- const list=isMK?(typeof mkMgMounts!=='undefined'?mkMgMounts:[]):(typeof cityMgMounts!=='undefined'?cityMgMounts:[]);
+ const list=(typeof cityMgMounts!=='undefined'?cityMgMounts:[]);
  const parent=(typeof missionWorldGroup!=='undefined'&&missionWorldGroup)||city;
  const M=_mgMats();
  for(const m of list){
@@ -515,7 +524,8 @@ function updateMountedMgRig(a){
  const r=bindMountedGunner(a);if(!r)return;
  if(a.hp>0&&!a.dead&&a._mgHome){a.x=a._mgHome.x;a.z=a._mgHome.z}
  const base=a.mgBearing??a.bearing??PI;
- const off=clamp(turn((a.yaw??base)-base),-PI/4,PI/4);
+ const _lim=r.mount.kind==='bld'?(PI*0.40):(PI/4);
+ const off=clamp(turn((a.yaw??base)-base),-_lim,_lim);
  const yaw=turn(base+off);
  // pivot local +Z maps to (sin rot, cos rot); character forward is (sin yaw, -cos yaw) => rot = PI - yaw
  r.pivot.rotation.y=PI-yaw;

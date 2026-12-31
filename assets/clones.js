@@ -16,7 +16,7 @@ let _streetPatrolNodes = null;
 function _getStreetPatrolNodes() {
  if (_streetPatrolNodes) return _streetPatrolNodes;
  const xs = [-21, -12, 0, 12, 21];
- const zs = [-64, -52, -34, -22, -10, 4, 18, 32];
+ const zs = [-18, -10, 0, 10, 18];
  const pts = [];
  for (let x of xs) {
   for (let z of zs) {
@@ -96,16 +96,10 @@ function summonClone() {
   return null;
  }
  const seq = _cloneSpawnSeq++;
- // Spawn deep inside the bent leg of the Left-Center L-shaped Alley (x in [-26..-8], z in [60..68]), around the corner
- const col = seq % 6;
- const row = Math.floor(seq / 6) % 3;
- let sx = -9.0 - col * 2.6 + ran(-0.3, 0.3);
- let sz = 61.0 + row * 2.6 + ran(-0.3, 0.3);
- if (collides(sx, sz, 0, 1.64, 0.30, 0)) {
-  sx = -18.0 + ran(-4.0, 4.0);
-  sz = 64.0 + ran(-1.5, 1.5);
-  if (collides(sx, sz, 0, 1.64, 0.27, 0)) { sx = -20.5; sz = 66.5; }
- }
+ // Spawn near Southern Gates checkpoint in compact City
+ let sx = clamp((p ? p.x : -2.2) + ran(-3.2, 3.2), -6.5, 6.5);
+ let sz = clamp((p ? p.z : 19.5) + ran(-1.8, 1.8), 16.5, 22.0);
+ if (collides(sx, sz, 0, 1.64, 0.30, 0)) { sx = -2.0 + ran(-2.5, 2.5); sz = 19.5 + ran(-1.2, 1.2); }
 
  const model = person(true, 'soldier', true);
  city.add(model.root);

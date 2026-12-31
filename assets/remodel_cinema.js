@@ -23,22 +23,6 @@
       rimPos: [18, 14, 22],
       wetness: 0.85,
     },
-    mountainKing: {
-      exposure: 1.18,
-      skyHex: 0x9ab0bc,
-      fogHex: 0x96a9b2,
-      fogDensity: 0.0115,
-      hemiSky: 0xcfe2ee,
-      hemiGround: 0x786e5e,
-      hemiInt: 1.72,
-      keyHex: 0xfff0d6,
-      keyInt: 2.65,
-      keyPos: [-22, 34, 16],
-      rimHex: 0x9ec5e6,
-      rimInt: 0.65,
-      rimPos: [20, 12, -24],
-      wetness: 0.25,
-    },
     norway: {
       exposure: 1.24,
       skyHex: 0x070d18,
@@ -85,12 +69,12 @@
   }
 
   // Zero-per-frame-cost procedural PMREM environment map for wet steel, puddles, gunmetal & glass
-  function buildStormPMREM(renderer, isMountainKing) {
+  function buildStormPMREM(renderer, mode) {
     if (!renderer || !T || !T.PMREMGenerator) return null;
     const pmrem = new T.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new T.Scene();
-    const p = isMountainKing === 'test_lab' ? PRESETS.testLab : (isMountainKing === 'norway_snowball' ? PRESETS.norway : (isMountainKing ? PRESETS.mountainKing : PRESETS.cityStorm));
+    const p = mode === 'test_lab' ? PRESETS.testLab : (mode === 'norway_snowball' ? PRESETS.norway : PRESETS.cityStorm);
     envScene.background = new T.Color(p.skyHex);
 
     // Upper overcast sky dome + bright cloud break + dark wet ground bounce
@@ -107,7 +91,7 @@
     ground.position.y = -4;
     envScene.add(ground);
     // Specular key highlight patch in sky (smaller bright moon + subtle aurora arc for Norway night)
-    const isNwNight = isMountainKing === 'norway_snowball';
+    const isNwNight = mode === 'norway_snowball';
     const sunPatch = new T.Mesh(
       new T.CircleGeometry(isNwNight ? 2.4 : 4.5, 16),
       new T.MeshBasicMaterial({ color: isNwNight ? 0xdcecff : p.keyHex })
@@ -130,9 +114,9 @@
     return rt.texture;
   }
 
-  function setupCinematicLighting(scene, isMountainKing, lowMode) {
+  function setupCinematicLighting(scene, mode, lowMode) {
     if (!scene || !T) return null;
-    const p = isMountainKing ? PRESETS.mountainKing : PRESETS.cityStorm;
+    const p = mode === 'test_lab' ? PRESETS.testLab : (mode === 'norway_snowball' ? PRESETS.norway : PRESETS.cityStorm);
     scene.background = new T.Color(p.skyHex);
     scene.fog = new T.FogExp2(p.fogHex, p.fogDensity);
 
