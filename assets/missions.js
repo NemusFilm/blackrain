@@ -349,6 +349,7 @@ function buildMissionWorld(missionId) {
   city.add(missionWorldGroup);
  }
  clearMissionWorldGroup();
+ if (typeof BlackRainCullLOD !== 'undefined') BlackRainCullLOD.clearAll();
  currentMission = missionId;
  activeWorldId = missionId;
  window.worldRoot = missionWorldGroup;
@@ -358,7 +359,8 @@ function buildMissionWorld(missionId) {
   if (road) road.visible = false;
   if (cellar) cellar.visible = false;
   if (typeof buildTestLab === 'function') buildTestLab(missionWorldGroup);
-  if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.optimizeStaticWorld(missionWorldGroup, { cellSize: 36 });
+  if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.optimizeStaticWorld(missionWorldGroup, { cellSize: 22, zoneClassifier: typeof BlackRainCullLOD !== 'undefined' ? BlackRainCullLOD.classifyLabZone : null });
+  if (typeof BlackRainCullLOD !== 'undefined') BlackRainCullLOD.rebuildOccludersFromSolids();
  } else if (missionId === 'norway_snowball') {
   if (road) road.visible = false;
   if (cellar) cellar.visible = false;
@@ -367,7 +369,8 @@ function buildMissionWorld(missionId) {
   if (road) road.visible = true;
   buildDistrict(missionWorldGroup);
   buildTunnels();
-  if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.optimizeStaticWorld(missionWorldGroup, { cellSize: 48 });
+  if (typeof BlackRainPerf !== 'undefined') BlackRainPerf.optimizeStaticWorld(missionWorldGroup, { cellSize: 24 });
+  if (typeof BlackRainCullLOD !== 'undefined') BlackRainCullLOD.rebuildOccludersFromSolids();
  }
 }
 

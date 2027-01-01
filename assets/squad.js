@@ -383,7 +383,7 @@ function npc(a){
   if(a.fire<=0&&rel<.22&&d>1.9){
    const _mgLim=(a._mgRig?.mount?.kind==='bld')?(PI*0.40):(PI/4);
    const _mgOk=!(mg&&a.mountedMg)||abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-(a.mgBearing??a.bearing??PI)))<=_mgLim;
-   const _muz=(mg&&a.mountedMg)?mountedMgMuzzle(a):a.model.gun.userData.muzzle.getWorldPosition(V());
+   const _muz=(typeof BlackRainCullLOD!=='undefined')?BlackRainCullLOD.getLiveMuzzleWorld(a,a.model.gun,V()):((mg&&a.mountedMg)?mountedMgMuzzle(a):a.model.gun.userData.muzzle.getWorldPosition(V()));
    if(_mgOk&&lineSafe(a,_muz,_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
   }

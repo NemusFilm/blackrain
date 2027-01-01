@@ -176,6 +176,11 @@
     let h = '<h4>ДИАГНОСТИКА FPS · ' + Math.round(fpsAvg) + ' FPS · ' + fmt1(msAvg) + ' мс</h4>';
     h += '<div class="sub">Вызовы отрисовки: ' + lastCalls + ' · треугольники: ' + lastTris + ' · шейдеры: ' + lastProgs + ' (компиляций: ' + shaderTotal + ')</div>';
     h += '<div class="sub">Клоны: ' + clonesN + ' · враги: ' + enemiesN + ' · кровь/жидкости: ' + fl + '</div>';
+    if (typeof BlackRainCullLOD !== 'undefined' && BlackRainCullLOD.getStats) {
+      const cs = BlackRainCullLOD.getStats();
+      h += '<div class="sub">Отсечение: видно ' + cs.visible + ' · скрыто ' + cs.culledTotal + ' (фруст. ' + cs.culledFrustum + ' · оккл. ' + cs.culledOcclusion + ' · зоны ' + cs.culledZone + ')</div>';
+      h += '<div class="sub">LOD: L0 ' + cs.lod0 + ' · L1 ' + cs.lod1 + ' · L2 ' + cs.lod2 + (cs.lodFading ? ' (переход ' + cs.lodFading + ')' : '') + ' · Симуляция: полн. ' + cs.simFull + ' · фон ' + cs.simReducedVisual + '</div>';
+    }
     for (let k = 0; k < 5; k++) {
       const b = order[k];
       let extra = '';
@@ -316,6 +321,7 @@
       o.banner = banner.classList.contains('on') ? banner.textContent : '';
       o.pill = pill.classList.contains('on') ? pillText.textContent : '';
       o.expanded = card.classList.contains('on');
+      o.cullLod = (typeof BlackRainCullLOD !== 'undefined' && BlackRainCullLOD.getStats) ? BlackRainCullLOD.getStats() : null;
       return o;
     },
     expand(v) { expanded = v !== false; card.classList.toggle('on', expanded && enabled); if (expanded) refreshCard(now()); },

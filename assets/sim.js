@@ -708,7 +708,7 @@ function hostileFire(a,d,tgt=p){
  const gun=a.model.gun;
  a.model.root.updateMatrixWorld(true);
  tf.root.updateMatrixWorld(true);
- const A=(a.mountedMg?(typeof mountedMgMuzzle==='function'?mountedMgMuzzle(a):V(a.x+sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-cos(a.yaw)*1.12)):gun.userData.muzzle.getWorldPosition(V())),B=V();
+ const A=(typeof BlackRainCullLOD!=='undefined'?BlackRainCullLOD.getLiveMuzzleWorld(a,gun,V()):(a.mountedMg?(typeof mountedMgMuzzle==='function'?mountedMgMuzzle(a):V(a.x+sin(a.yaw)*1.12,(a.mgPos?.y??(a.y+1.16)),a.z-cos(a.yaw)*1.12)):gun.userData.muzzle.getWorldPosition(V()))),B=V();
  const node=tf.r[boneIdx];
  node.getWorldPosition(B);
  if(boneIdx===0){B.y+=ran(-.06,.05);B.x+=ran(-.07,.07);B.z+=ran(-.07,.07)}

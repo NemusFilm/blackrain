@@ -2778,8 +2778,12 @@
 
     // 1. Surface <-> Underground Bunker visibility & atmosphere culling
     const inBunker = pObj.norwayZone === 'bunker';
-    if (_surfaceGroup) _surfaceGroup.visible = !inBunker;
-    if (_bunkerGroup) _bunkerGroup.visible = inBunker;
+    if (_surfaceGroup) {
+      if (_surfaceGroup.visible !== !inBunker) { _surfaceGroup.visible = !inBunker; _surfaceGroup.matrixWorldAutoUpdate = !inBunker; if (!inBunker) _surfaceGroup.updateMatrixWorld(true); }
+    }
+    if (_bunkerGroup) {
+      if (_bunkerGroup.visible !== inBunker) { _bunkerGroup.visible = inBunker; _bunkerGroup.matrixWorldAutoUpdate = inBunker; if (inBunker) _bunkerGroup.updateMatrixWorld(true); }
+    }
     if (typeof enemy !== 'undefined') {
       for (let i = 0; i < enemy.length; i++) {
         const e = enemy[i];
@@ -3326,6 +3330,7 @@
     _surfaceGroup = new T.Group();
     _bunkerGroup = new T.Group();
     _bunkerGroup.visible = false;
+    _bunkerGroup.matrixWorldAutoUpdate = false;
     _root.add(_surfaceGroup, _bunkerGroup);
     parent.add(_root);
 
@@ -3348,8 +3353,12 @@
         ..._researchModels.map(r => r?.mesh || r),
         ..._c4Spots.flatMap(sp => [sp?.marker, sp?.chargeMesh, sp?.targetGroup]),
       ].filter(Boolean);
-      BlackRainPerf.optimizeStaticWorld(_surfaceGroup, { cellSize: 48, skip: surfSkip });
-      BlackRainPerf.optimizeStaticWorld(_bunkerGroup, { cellSize: 40, skip: bnkSkip });
+      BlackRainPerf.optimizeStaticWorld(_surfaceGroup, { cellSize: 28, skip: surfSkip });
+      BlackRainPerf.optimizeStaticWorld(_bunkerGroup, { cellSize: 22, skip: bnkSkip });
+      if (typeof BlackRainCullLOD !== 'undefined') {
+        if (_aaGun && _aaGun.group) BlackRainCullLOD.registerHeroGroupLOD(_aaGun.group, { groupRoot: _surfaceGroup });
+        BlackRainCullLOD.rebuildOccludersFromSolids();
+      }
     }
   }
 

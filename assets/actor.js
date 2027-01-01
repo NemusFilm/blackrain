@@ -842,6 +842,23 @@ function animate(a,f){
   }
  }
  if(hero&&!dead&&typeof applyIshimuraLocomotion==='function')applyIshimuraLocomotion(a,f,r,stride,guard,flat,low,walk,sprint);
+ // v0.37: Inertialization-style smooth pose blend on off-screen -> visible re-entry (zero snap/pop)
+ if(!hero&&!dead&&f._lodReenterBlend>0&&r){
+  if(!f._prevQuats){f._prevQuats=r.map(b=>b?b.quaternion.clone():null);}
+  else{
+   const alpha=1-Math.exp(-Math.max(0.008,dt||0.016)*16);
+   for(let bi=0;bi<r.length;bi++){
+    if(r[bi]&&f._prevQuats[bi]){
+     f._prevQuats[bi].slerp(r[bi].quaternion,alpha);
+     r[bi].quaternion.copy(f._prevQuats[bi]);
+    }
+   }
+  }
+  f._lodReenterBlend=Math.max(0,f._lodReenterBlend-(dt||0.016));
+ }else if(!hero&&!dead&&r){
+  if(!f._prevQuats)f._prevQuats=r.map(b=>b?b.quaternion.clone():null);
+  else for(let bi=0;bi<r.length;bi++)if(r[bi]&&f._prevQuats[bi])f._prevQuats[bi].copy(r[bi].quaternion);
+ }
  if(!dead&&typeof applyHealAnimPose==='function')applyHealAnimPose(a,f,r);
  if(!dead&&typeof applyCombatAnimPose==='function')applyCombatAnimPose(a,f,r);
  if((!dead||a.agony?.active)&&typeof applyRpAnimPose==='function')applyRpAnimPose(a,f,r);

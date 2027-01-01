@@ -182,10 +182,33 @@ function cameraTick(){
  if(player.gun&&(p.lostGun||p.hands||p.out||p.climb))player.gun.visible=false;
  hand.visible=false;
  injuredFirstPerson();
- const _enemyCull=(typeof isNorway==='function'&&isNorway())?76:48;
+ const _cullLOD=typeof BlackRainCullLOD!=='undefined'?BlackRainCullLOD:null;
+ const _perfR=typeof BlackRainPerf!=='undefined'?BlackRainPerf:null;
+ if(_cullLOD&&camera)_cullLOD.update(camera,dt);
+ const _focalPx=_cullLOD?_cullLOD.getStats().focalPx:600;
+ if(_cullLOD&&player){
+  if(!player._lodReg){_cullLOD.registerActorLOD(player,{isHero:true});player._lodReg=true;}
+  _cullLOD.updateActorLOD(player,third?camera.position.distanceTo(player.root.position):0.5,_focalPx,dt);
+ }
+ let _simFull=0,_simRedVis=0;
+ const _enemyCull=(typeof isNorway==='function'&&isNorway())?78:50;
  for(let a of enemy){
   const _nwSame=!(typeof isNorway==='function'&&isNorway())||((a.norwayZone==='bunker')===(p.norwayZone==='bunker'));
-  a.model.root.visible=_nwSame&&(!!a.under===!!p.under||!!a.climb)&&dist(a,p)<_enemyCull;
+  const _zoneOk=_nwSame&&(!!a.under===!!p.under||!!a.climb);
+  const _visNow=_zoneOk&&(_cullLOD?_cullLOD.testActorVisible(a,_enemyCull):(dist(a,p)<_enemyCull));
+  if(_visNow){
+   if(a.model._wasCulled){a.model._wasCulled=false;a.model._lodReenterBlend=0.22;}
+   if(_perfR)_perfR.setActorVisible(a.model.root,true); else a.model.root.visible=true;
+   if(_cullLOD){
+    if(!a.model._lodReg){_cullLOD.registerActorLOD(a.model,{isHero:false});a.model._lodReg=true;}
+    _cullLOD.updateActorLOD(a.model,hypot(a.x-camera.position.x,a.z-camera.position.z),_focalPx,dt);
+   }
+   _simFull++;
+  }else{
+   a.model._wasCulled=true;
+   if(_perfR)_perfR.setActorVisible(a.model.root,false); else a.model.root.visible=false;
+   _simRedVis++;
+  }
   if(a.model.root.visible){
    const settled=a.dead&&a.model.rag&&a.model.rag.age>4;
    if(!settled||!a.model._frozenPose){
@@ -231,7 +254,21 @@ function cameraTick(){
  if(typeof clones!=='undefined')for(let c of clones){
   const cd=dist(c,p);
   const _cNwSame=!(typeof isNorway==='function'&&isNorway())||((c.norwayZone==='bunker')===(p.norwayZone==='bunker'));
-  c.model.root.visible=_cNwSame&&!p.under&&cd<84;
+  const _cZoneOk=_cNwSame&&!p.under;
+  const _cVisNow=_cZoneOk&&(_cullLOD?_cullLOD.testActorVisible(c,84):(cd<84));
+  if(_cVisNow){
+   if(c.model._wasCulled){c.model._wasCulled=false;c.model._lodReenterBlend=0.22;}
+   if(_perfR)_perfR.setActorVisible(c.model.root,true); else c.model.root.visible=true;
+   if(_cullLOD){
+    if(!c.model._lodReg){_cullLOD.registerActorLOD(c.model,{isHero:false});c.model._lodReg=true;}
+    _cullLOD.updateActorLOD(c.model,hypot(c.x-camera.position.x,c.z-camera.position.z),_focalPx,dt);
+   }
+   _simFull++;
+  }else{
+   c.model._wasCulled=true;
+   if(_perfR)_perfR.setActorVisible(c.model.root,false); else c.model.root.visible=false;
+   _simRedVis++;
+  }
   if(c.model.root.visible){
    const settled=c.dead&&c.model.rag&&c.model.rag.age>3.5;
    if(!settled||!c.model._frozenPose){
@@ -248,6 +285,7 @@ function cameraTick(){
    }
   }
  }
+ if(_cullLOD)_cullLOD.setSimStats(_simFull,_simRedVis);
 }
 const _ctR=new T.Vector3(),_ctU=new T.Vector3(),_ctA=new T.Vector3(),_ctB=new T.Vector3();
 function cameraTrace(from,to,floor=0,pad=0.16){
@@ -361,6 +399,7 @@ function draw(){
     const _d=Math.sqrt(_d2);
     if(_dot<_d*0.42){_setVis(_m.root,false);continue;}
    }
+   if(typeof BlackRainCullLOD!=='undefined'&&!BlackRainCullLOD.testActorVisible(_e,Math.sqrt(_maxD2))){_setVis(_m.root,false);continue;}
    _setVis(_m.root,true);
    if(_m.loadout&&_m.loadout.web)_m.loadout.web.visible=_d2<484&&!((_m.loss||0)&bodyBits);
    if(_m.gun&&!_e.mountedMg)_m.gun.visible=_m.gun.visible&&_d2<784;

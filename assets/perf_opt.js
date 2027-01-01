@@ -435,6 +435,135 @@
     return out;
   }
 
+
+  // v0.37: Split huge monolithic static mesh (e.g. City 209k-tri buildings) into spatial cells for culling + LOD
+  function _splitHugeMeshByCells(mesh, cellSize, rootGroup, zoneClassifier) {
+    const g = mesh.geometry;
+    if (!g || !g.attributes || !g.attributes.position) return null;
+    const posAttr = g.attributes.position;
+    const normAttr = g.attributes.normal || null;
+    const uvAttr = g.attributes.uv || null;
+    const colAttr = g.attributes.color || null;
+    const idxAttr = g.index;
+    const triCount = Math.floor((idxAttr ? idxAttr.count : posAttr.count) / 3);
+    if (triCount < 60) return null;
+
+    const matW = mesh.matrixWorld;
+    if (normAttr) _tmpNormalMat.getNormalMatrix(matW);
+    const cells = new Map();
+    const va = new T.Vector3(), vb = new T.Vector3(), vc = new T.Vector3();
+
+    for (let t = 0; t < triCount; t++) {
+      const t3 = t * 3;
+      const i0 = idxAttr ? idxAttr.getX(t3) : t3;
+      const i1 = idxAttr ? idxAttr.getX(t3 + 1) : t3 + 1;
+      const i2 = idxAttr ? idxAttr.getX(t3 + 2) : t3 + 2;
+      va.fromBufferAttribute(posAttr, i0).applyMatrix4(matW);
+      vb.fromBufferAttribute(posAttr, i1).applyMatrix4(matW);
+      vc.fromBufferAttribute(posAttr, i2).applyMatrix4(matW);
+      const cx = (va.x + vb.x + vc.x) / 3;
+      const cz = (va.z + vb.z + vc.z) / 3;
+      const zPrefix = zoneClassifier ? zoneClassifier(cx, cz) + '|' : '';
+      const key = zPrefix + Math.floor(cx / cellSize) + ',' + Math.floor(cz / cellSize);
+      let b = cells.get(key);
+      if (!b) { b = { pos: [], norm: normAttr ? [] : null, uv: uvAttr ? [] : null, col: colAttr ? [] : null, zoneId: zoneClassifier ? zoneClassifier(cx, cz) : null }; cells.set(key, b); }
+      b.pos.push(va.x, va.y, va.z, vb.x, vb.y, vb.z, vc.x, vc.y, vc.z);
+      if (b.norm) {
+        const inds = [i0, i1, i2];
+        for (let k = 0; k < 3; k++) {
+          _tmpV.fromBufferAttribute(normAttr, inds[k]).applyMatrix3(_tmpNormalMat).normalize();
+          b.norm.push(_tmpV.x, _tmpV.y, _tmpV.z);
+        }
+      }
+      if (b.uv) {
+        b.uv.push(uvAttr.getX(i0), uvAttr.getY(i0), uvAttr.getX(i1), uvAttr.getY(i1), uvAttr.getX(i2), uvAttr.getY(i2));
+      }
+      if (b.col) {
+        const isz = colAttr.itemSize;
+        const inds = [i0, i1, i2];
+        for (let k = 0; k < 3; k++) {
+          for (let j = 0; j < isz; j++) b.col.push(colAttr.array[inds[k] * isz + j]);
+        }
+      }
+    }
+    if (cells.size <= 1) return null;
+
+    const out = [];
+    for (const [k, b] of cells.entries()) {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(b.pos, 3));
+      if (b.norm) geo.setAttribute('normal', new T.Float32BufferAttribute(b.norm, 3));
+      if (b.uv) geo.setAttribute('uv', new T.Float32BufferAttribute(b.uv, 2));
+      if (b.col) geo.setAttribute('color', new T.Float32BufferAttribute(b.col, colAttr.itemSize));
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      const m = new T.Mesh(geo, mesh.material);
+      m.name = (mesh.name || 'chunk') + '_' + k;
+      m.castShadow = mesh.castShadow;
+      m.receiveShadow = mesh.receiveShadow;
+      m.renderOrder = mesh.renderOrder;
+      m.matrixAutoUpdate = false;
+      m.matrixWorldAutoUpdate = false;
+      m.userData._zoneId = b.zoneId;
+      out.push(m);
+    }
+    return out;
+  }
+
+  // v0.37: Split static InstancedMesh (e.g. Norway spruces) into spatial sectors with accurate world AABB + 3-level LOD
+  function _splitInstancedMeshByCells(im, cellSize, parentGroup, rootGroup) {
+    const count = im.count || 0;
+    const g = im.geometry;
+    if (count < 2 || !g) return null;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const gBox = g.boundingBox;
+    const matW = im.matrixWorld;
+    const instM = new T.Matrix4();
+    const worldM = new T.Matrix4();
+    const cells = new Map();
+    const pos = new T.Vector3();
+
+    for (let i = 0; i < count; i++) {
+      im.getMatrixAt(i, instM);
+      worldM.multiplyMatrices(matW, instM);
+      pos.setFromMatrixPosition(worldM);
+      const key = Math.floor(pos.x / cellSize) + ',' + Math.floor(pos.z / cellSize);
+      let list = cells.get(key);
+      if (!list) { list = []; cells.set(key, list); }
+      list.push(worldM.clone());
+    }
+    if (cells.size <= 1) return null;
+
+    const out = [];
+    const tmpB = new T.Box3();
+    for (const [k, mats] of cells.entries()) {
+      const sub = new T.InstancedMesh(g, im.material, mats.length);
+      sub.name = (im.name || 'inst') + '_' + k;
+      sub.castShadow = im.castShadow;
+      sub.receiveShadow = im.receiveShadow;
+      sub.renderOrder = im.renderOrder;
+      sub.matrixAutoUpdate = false;
+      sub.matrixWorldAutoUpdate = false;
+      const cellBox = new T.Box3();
+      for (let i = 0; i < mats.length; i++) {
+        sub.setMatrixAt(i, mats[i]);
+        tmpB.copy(gBox).applyMatrix4(mats[i]);
+        cellBox.union(tmpB);
+      }
+      sub.instanceMatrix.needsUpdate = true;
+      const cellSph = new T.Sphere();
+      cellBox.getBoundingSphere(cellSph);
+      sub.userData._worldBox = cellBox;
+      sub.userData._worldSphere = cellSph;
+      parentGroup.add(sub);
+      if (global.BlackRainCullLOD) {
+        global.BlackRainCullLOD.registerInstancedBatchLOD(parentGroup, sub, cellBox, cellSph, { groupRoot: rootGroup });
+      }
+      out.push(sub);
+    }
+    return out;
+  }
+
   function optimizeStaticWorld(rootGroup, opts) {
     if (!rootGroup) return { merged: 0, batches: 0 };
     const o = opts || {};
@@ -493,16 +622,18 @@
 
       // Split huge monolithic static meshes (> 30k verts & > 58m span) into spatial chunks for frustum culling
       const vCount = g.index ? g.index.count : g.attributes.position.count;
-      if (vCount > 30000) {
+      const span = _tmpSphere.radius * 2;
+      if (vCount > 20000 || (vCount > 5000 && span > cellSize * 1.6)) {
         hugeMeshes.push(obj);
         obj.matrixAutoUpdate = false;
         obj.matrixWorldAutoUpdate = false;
         return;
       }
 
+      const zId = o.zoneClassifier ? o.zoneClassifier(_tmpCenter.x, _tmpCenter.z) : '';
       const cx = Math.floor(_tmpCenter.x / cellSize);
       const cz = Math.floor(_tmpCenter.z / cellSize);
-      const key = obj.material.id + '|' + (obj.castShadow ? 1 : 0) + '|' + (obj.receiveShadow ? 1 : 0) + '|' + (obj.renderOrder || 0) + '|' + cx + ',' + cz;
+      const key = zId + '|' + obj.material.id + '|' + (obj.castShadow ? 1 : 0) + '|' + (obj.receiveShadow ? 1 : 0) + '|' + (obj.renderOrder || 0) + '|' + cx + ',' + cz;
       let list = buckets.get(key);
       if (!list) { list = []; buckets.set(key, list); }
       list.push(obj);
@@ -516,9 +647,8 @@
     for (let i = 0; i < staticInstanced.length; i++) {
       const im = staticInstanced[i];
       if (!im.userData?.dynamic) {
-        const subs = null;
+        const subs = _splitInstancedMeshByCells(im, Math.max(20, cellSize), instSplitGroup, rootGroup);
         if (subs && subs.length > 1 && im.parent) {
-          for (let k = 0; k < subs.length; k++) instSplitGroup.add(subs[k]);
           im.parent.remove(im);
           continue;
         }
@@ -538,10 +668,28 @@
     splitGroup.matrixWorldAutoUpdate = false;
     for (let i = 0; i < hugeMeshes.length; i++) {
       const hm = hugeMeshes[i];
-      const chunks = null;
+      const chunks = _splitHugeMeshByCells(hm, cellSize, rootGroup, o.zoneClassifier || null);
       if (chunks && chunks.length > 1 && hm.parent) {
-        for (let k = 0; k < chunks.length; k++) splitGroup.add(chunks[k]);
+        for (let k = 0; k < chunks.length; k++) {
+          const ch = chunks[k];
+          splitGroup.add(ch);
+          if (global.BlackRainCullLOD) {
+            global.BlackRainCullLOD.registerStaticBatchLOD(splitGroup, ch, { groupRoot: rootGroup, zoneId: ch.userData._zoneId });
+            if (ch.userData._zoneId) global.BlackRainCullLOD.registerZoneObject(ch.userData._zoneId, ch);
+          }
+        }
         hm.parent.remove(hm);
+      } else if (global.BlackRainCullLOD && hm.parent) {
+        // Even if it stayed 1 chunk, bake world-space LOD/culling if large
+        const g = _mergeMeshList([hm]);
+        if (g) {
+          const wm = new T.Mesh(g, hm.material);
+          wm.castShadow = hm.castShadow; wm.receiveShadow = hm.receiveShadow; wm.renderOrder = hm.renderOrder;
+          wm.matrixAutoUpdate = false; wm.matrixWorldAutoUpdate = false;
+          splitGroup.add(wm);
+          global.BlackRainCullLOD.registerStaticBatchLOD(splitGroup, wm, { groupRoot: rootGroup });
+          hm.parent.remove(hm);
+        }
       }
     }
     if (splitGroup.children.length > 0) {
@@ -556,16 +704,13 @@
     mergedGroup.matrixAutoUpdate = false;
     mergedGroup.matrixWorldAutoUpdate = false;
 
-    for (const list of buckets.values()) {
-      if (list.length < 2) {
-        // Still freeze single static mesh matrix
-        const m = list[0];
-        m.matrixAutoUpdate = false;
-        m.matrixWorldAutoUpdate = false;
+    for (const [bKey, list] of buckets.entries()) {
+      const zId = bKey.split('|')[0] || null;
+      const geo = _mergeMeshList(list);
+      if (!geo) {
+        for (let i = 0; i < list.length; i++) { list[i].matrixAutoUpdate = false; list[i].matrixWorldAutoUpdate = false; }
         continue;
       }
-      const geo = _mergeMeshList(list);
-      if (!geo) continue;
       const ref = list[0];
       const merged = new T.Mesh(geo, ref.material);
       merged.castShadow = ref.castShadow;
@@ -575,6 +720,12 @@
       merged.matrixAutoUpdate = false;
       merged.matrixWorldAutoUpdate = false;
       mergedGroup.add(merged);
+      if (global.BlackRainCullLOD) {
+        const entry = global.BlackRainCullLOD.registerStaticBatchLOD(mergedGroup, merged, { groupRoot: rootGroup, zoneId: zId });
+        if (zId && entry) {
+          for (let lv = 0; lv < entry.levels.length; lv++) global.BlackRainCullLOD.registerZoneObject(zId, entry.levels[lv].mesh);
+        }
+      }
       batchCount++;
       mergedCount += list.length;
 
@@ -667,6 +818,14 @@
         const flRest = global.prewarmFluidResources();
         if (Array.isArray(flRest)) for (const m of flRest) restoreInstanced.push(m);
       }
+      // 5b. Prewarm Bayer 4x4 dither LOD shaders so zero shader compiles happen mid-game
+      if (global.BlackRainCullLOD && typeof global.BlackRainCullLOD.getPrewarmMeshes === 'function') {
+        const lodMeshes = global.BlackRainCullLOD.getPrewarmMeshes();
+        for (let i = 0; i < lodMeshes.length; i++) {
+          scene.add(lodMeshes[i]);
+          tempMeshes.push(lodMeshes[i]);
+        }
+      }
       // 6. Compile all shaders in scene once
       rendererRef.compile(scene, cam);
     } catch (e) {
@@ -689,5 +848,6 @@
     setActorVisible,
     setSubtreeVisible,
     prewarmAllPools,
+    getStats: () => (global.BlackRainCullLOD ? global.BlackRainCullLOD.getStats() : null),
   };
 })(window);
