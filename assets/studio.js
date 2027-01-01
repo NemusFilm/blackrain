@@ -53,7 +53,7 @@ function examineBody(){
  clearRag(standIn);demoRing.visible=demoFlash.visible=false;movementView=false;injuryView=true;
  sampleMood(rememberMood);
  Object.assign(poseSample,{loss:p.loss,holes:(p.holes||[]).slice(),examining:true,hands:true,burns:p.burns||0,injury:p.injury.slice()});
- if(standIn.stream){standIn.stream.array.fill(0);standIn.stream.needsUpdate=true}
+ if(standIn.stream){standIn.stream.array.fill(0);standIn.stream.needsUpdate=true}if(standIn.headStream){standIn.headStream.array.fill(0);standIn.headStream.needsUpdate=true}
  standIn.covered=null;
  examMarks=[null,...poseSample.holes.filter(h=>{
   const l=byFlag[h.edge]||zoneAt(h);

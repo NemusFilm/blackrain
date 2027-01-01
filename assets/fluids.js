@@ -1165,16 +1165,18 @@ function tickBloodStreams() {
 
    const wPos = woundWorldPos(a, f, h);
    if (!wPos) continue;
-   const dripEdge = _woundDripEdge(a, f, h, wPos);
+   const isHeadW = !!(h.headHit || h.face || h.uv || h.bone === 4);
+   const dripEdge = (isHeadW && h.headTipWorld) ? h.headTipWorld.clone() : _woundDripEdge(a, f, h, wPos);
 
    // Advance surface rivulet flow from exact wound point down to drip edge
    const flowSpeed = sv.art ? 1.55 : sv.hard ? 0.95 : 0.48;
    h.flowProg = clamp((h.flowProg || 0) + dt * flowSpeed * pressureFactor, 0, 1);
 
    // Render visible wet crimson surface rivulet hugging the body from wPos -> currentTip
+   // (On separate head meshes, real vertex-walked runoff renders the curved surface stream cleanly without chord clipping)
    const curTip = wPos.clone().lerp(dripEdge, h.flowProg);
    const rivLen = wPos.distanceTo(curTip);
-   if (rivLen > 0.008 && rivCounts[u] < MAX_BLOOD_RIVULETS) {
+   if (!(isHeadW && !f.isFuse && h.headPath?.length) && rivLen > 0.008 && rivCounts[u] < MAX_BLOOD_RIVULETS) {
     const rMesh = _getRivuletMesh(u);
     _rivPos.copy(wPos).add(curTip).multiplyScalar(0.5);
     _rivDir.subVectors(curTip, wPos).normalize();

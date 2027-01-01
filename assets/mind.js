@@ -65,14 +65,200 @@ function flee(){
   say('Управление вернулось',1.9);voice(4,true)
  }
 }
+
+let _earGeoCache = [null, null], _cloneEarGeoCache = [null, null], _earMatCache = null;
+
+function _distToPolyline2D(py, pz, pts) {
+  let bestD = Infinity, bestT = 0, totalLen = 0;
+  const segLens = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    segLens.push(l); totalLen += l;
+  }
+  let acc = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ay = pts[i][0], az = pts[i][1], by = pts[i + 1][0], bz = pts[i + 1][1];
+    const dy = by - ay, dz = bz - az;
+    const lenSq = dy * dy + dz * dz || 1e-9;
+    let t = ((py - ay) * dy + (pz - az) * dz) / lenSq;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(py - (ay + dy * t), pz - (az + dz * t));
+    if (d < bestD) { bestD = d; bestT = (acc + segLens[i] * t) / (totalLen || 1); }
+    acc += segLens[i];
+  }
+  return [bestD, bestT];
+}
+
+function buildAnatomicalEarGeometry(side, isClone) {
+  const cache = isClone ? _cloneEarGeoCache : _earGeoCache;
+  const ci = side < 0 ? 0 : 1;
+  if (cache[ci]) return cache[ci];
+
+  // Single continuous sculpted human auricle mesh (zero sphere seams or disconnected blobs)
+  // Built in right-ear local space: +X outward, +Y up, -Z forward (toward face), +Z back
+  const segU = isClone ? 12 : 24;
+  const segV = isClone ? 10 : 20;
+  const geo = new T.SphereGeometry(1, segU, segV);
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+
+  // Anatomical curves in normalized ear-plane coordinates (yn in [-1,1], zn in [-1,1])
+  const helixCurve = [
+    [ 0.10, -0.26], // crus of helix inside upper concha
+    [ 0.38, -0.74], // anterior ascending helix
+    [ 0.78, -0.52], // anterosuperior arch
+    [ 0.94,  0.06], // superior apex
+    [ 0.76,  0.68], // posterosuperior curve
+    [ 0.28,  0.88], // posterior mid rim
+    [-0.24,  0.76], // lower posterior rim
+    [-0.64,  0.42], // helix tail blending smoothly into lobule
+  ];
+  const antiHelixCurve = [
+    [-0.44,  0.14], // lower stem above antitragus
+    [-0.08,  0.44], // mid antihelix ridge
+    [ 0.30,  0.42], // upper stem
+    [ 0.44,  0.02], // inferior crus
+    [ 0.38, -0.36], // anterior inferior crus under helix
+  ];
+  const supCrusCurve = [
+    [ 0.30,  0.42],
+    [ 0.56,  0.26],
+    [ 0.72,  0.00],
+  ];
+  const gauss = (d, w) => Math.exp(-(d * d) / (w * w));
+
+  for (let i = 0; i < pos.count; i++) {
+    const ux = pos.getX(i), uy = pos.getY(i), uz = pos.getZ(i);
+
+    // 1. Organic human ear silhouette: fuller upper ear, gracefully tapered lobule, straighter anterior edge
+    const lobeTaper = uy < 0 ? 1.0 - 0.28 * (-uy) * (-uy) : 1.0 + 0.08 * Math.sin(uy * Math.PI);
+    const yn = uy;
+    const zn = uz * lobeTaper + uy * 0.10;
+
+    // Base metric dimensions (~56mm tall, ~31mm wide)
+    let sy = yn * 0.0285;
+    let sz = zn * 0.0155;
+    // Slight natural backward cup/flare toward posterior rim (+Z)
+    const flare = Math.max(0, zn + 0.55) * 0.0068;
+
+    let sx, ao = 1.0;
+    if (ux >= 0) {
+      // Base smooth outer shell thickness
+      const dome = Math.pow(ux, 0.72) * 0.0046;
+      // Compute smooth anatomical relief heightfield on lateral face
+      const [dHelix, tHelix] = _distToPolyline2D(yn, zn, helixCurve);
+      const helixRoll = 0.0052 * gauss(dHelix, 0.18) * (0.72 + 0.28 * Math.sin(tHelix * Math.PI));
+
+      // Scapha groove tucked just inside posterior/superior helix
+      const rEdge = Math.hypot((yn - 0.14) / 0.76, (zn - 0.08) / 0.74);
+      const scapha = (zn > -0.15 && yn > -0.35) ? 0.0020 * gauss(rEdge - 0.80, 0.14) : 0;
+
+      // Antihelix main ridge + inferior crus + superior crus
+      const [dAnti] = _distToPolyline2D(yn, zn, antiHelixCurve);
+      const [dSup] = _distToPolyline2D(yn, zn, supCrusCurve);
+      const antiRidge = 0.0036 * gauss(dAnti, 0.15) + 0.0024 * gauss(dSup, 0.13);
+
+      // Triangular fossa subtle depression between superior and inferior crura
+      const dFossa = Math.hypot((yn - 0.54) / 0.16, (zn + 0.10) / 0.20);
+      const fossaDip = 0.0022 * gauss(dFossa, 1.0);
+
+      // Deep concave concha bowl (cymba + cavum)
+      const dConcha = Math.hypot((yn + 0.08) / 0.34, (zn + 0.16) / 0.34);
+      const conchaBowl = 0.0066 * gauss(dConcha, 1.0);
+
+      // Ear canal meatus recess behind tragus
+      const dCanal = Math.hypot((yn + 0.19) / 0.15, (zn + 0.42) / 0.16);
+      const canalDip = 0.0044 * gauss(dCanal, 1.0);
+
+      // Tragus (smooth anterior cartilaginous flap over canal)
+      const dTragus = Math.hypot((yn + 0.18) / 0.17, (zn + 0.68) / 0.18);
+      const tragusBump = 0.0046 * gauss(dTragus, 1.0);
+
+      // Antitragus & intertragic notch
+      const dAntiTragus = Math.hypot((yn + 0.46) / 0.15, (zn + 0.10) / 0.18);
+      const antiTragusBump = 0.0030 * gauss(dAntiTragus, 1.0);
+      const dNotch = Math.hypot((yn + 0.44) / 0.13, (zn + 0.40) / 0.15);
+      const notchDip = 0.0024 * gauss(dNotch, 1.0);
+
+      // Soft fleshy lobule (earlobe) at bottom
+      const dLobe = Math.hypot((yn + 0.78) / 0.28, (zn + 0.04) / 0.46);
+      const lobeFull = 0.0026 * gauss(dLobe, 1.0);
+
+      // Blend relief smoothly to zero right at the silhouette edge (ux -> 0)
+      const faceW = Math.min(1.0, ux * 2.2);
+      const relief = (helixRoll + antiRidge + tragusBump + antiTragusBump + lobeFull - scapha - fossaDip - conchaBowl - canalDip - notchDip) * faceW;
+      sx = flare + dome + relief;
+
+      // Subtle warm anatomical AO shading in crevices (concha, canal, scapha, triangular fossa, notch)
+      ao = 1.0
+        - 0.36 * gauss(dConcha, 0.95) * faceW
+        - 0.38 * gauss(dCanal, 0.95) * faceW
+        - 0.14 * gauss(dFossa, 0.95) * faceW
+        - 0.12 * (scapha / 0.0020) * faceW
+        - 0.14 * gauss(dNotch, 0.95) * faceW;
+      ao = Math.max(0.32, Math.min(1.02, ao));
+    } else {
+      // Smooth medial back surface: cupped posteriorly, anterior/central root embeds ~9mm into skull (zero gap)
+      const rootMask = Math.exp(-(((zn + 0.35) / 0.65) ** 2 + ((yn + 0.05) / 0.78) ** 2));
+      sx = flare + ux * 0.0045 - rootMask * 0.0095;
+      ao = 0.86;
+    }
+
+    pos.setXYZ(i, sx, sy, sz);
+    // Warm rosy subsurface-like crevice tint matching Ethan's skin tone
+    col[i * 3]     = ao;
+    col[i * 3 + 1] = ao * (0.88 + 0.12 * ao);
+    col[i * 3 + 2] = ao * (0.85 + 0.15 * ao);
+  }
+
+  geo.setAttribute('color', new T.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+
+  if (side < 0) {
+    const p = geo.attributes.position, n = geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      p.setX(i, -p.getX(i));
+      n.setX(i, -n.getX(i));
+    }
+    const ix = geo.index.array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const tmp = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = tmp;
+    }
+    geo.computeBoundingSphere();
+  }
+  cache[ci] = geo;
+  return geo;
+}
+
+function getAnatomicalEarMaterial() {
+  if (_earMatCache) return _earMatCache;
+  // Exact match to Classic Ethan's sideSkin linear(0.605, 0.405, 0.376) -> sRGB 0xd6b1a8, with matching subtle emissive lift
+  const mat = new T.MeshStandardMaterial({
+    color: 0xd6b1a8,
+    vertexColors: true,
+    roughness: 0.64,
+    metalness: 0.0,
+    side: T.FrontSide,
+  });
+  mat.customProgramCacheKey = () => 'ethan-ear-01';
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.30;'
+    );
+  };
+  _earMatCache = mat;
+  return mat;
+}
+
 let skinMap,_faceGeoCache=null,_cloneFaceGeoCache=null,_cloneFaceMat=null,_cloneFaceU=null;
 function facialMesh(head,isClone=false){
  let geo=isClone?_cloneFaceGeoCache:_faceGeoCache;
  if(!geo){
  const points=[],uv=[],idx=[],slices=isClone?24:98,rows=isClone?24:102;
- const profile=[[-.114,.016,-.075],[-.107,.039,-.053],[-.085,.062,-.026],[-.052,.085,-.011],[-.018,.095,-.003],[.025,.095,.001],[.085,.092,.006],[.118,.061,.009],[.138,.01,.01]];
+ const profile=[[-.118,0,-.044],[-.115,.022,-.056],[-.107,.044,-.048],[-.085,.066,-.024],[-.052,.086,-.010],[-.018,.095,-.003],[.025,.095,.001],[.085,.092,.006],[.118,.061,.009],[.138,.018,.010],[.141,0,.010]];
  for(let j=0;j<=rows;j++){
-  let y=mix(-.114,.138,j/rows),hi=profile.findIndex(r=>r[0]>=y);
+  let y=mix(-.118,.141,j/rows),hi=profile.findIndex(r=>r[0]>=y);
   if(hi<0)hi=profile.length-1;
   let [y0,w0,z0]=profile[max(0,hi-1)],[y1,w1,z1]=profile[hi],u=(y-y0)/(y1-y0||1);
   let W=mix(w0,w1,u),Z=mix(z0,z1,u);
@@ -88,6 +274,24 @@ function facialMesh(head,isClone=false){
   }
  }
  geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+ {
+  // Smooth back-of-head seam normals and closed chin/crown pole normals (no shading pinch or chin hole)
+  const na=geo.attributes.normal;
+  for(let j=0;j<=rows;j++){
+   const rowStart=j*(slices+1);
+   if(j===0||j===rows){
+    const py=j===0?-1:1;
+    for(let i=0;i<=slices;i++)na.setXYZ(rowStart+i,0,py,0);
+   }else{
+    const a=rowStart,b=rowStart+slices;
+    const nx=na.getX(a)+na.getX(b),ny=na.getY(a)+na.getY(b),nz=na.getZ(a)+na.getZ(b);
+    const l=Math.hypot(nx,ny,nz)||1;
+    na.setXYZ(a,nx/l,ny/l,nz/l);na.setXYZ(b,nx/l,ny/l,nz/l);
+   }
+  }
+  na.needsUpdate=true;
+ }
+ geo.setAttribute('runoff',new T.Uint8BufferAttribute(new Uint8Array(points.length/3),1,true));
  if(!isClone){
   // Three relative morph targets move the jaw, the inner eyebrows and the cheeks.
   geo.morphTargetsRelative=true;
@@ -115,12 +319,12 @@ function facialMesh(head,isClone=false){
   skin=_cloneFaceMat;U=_cloneFaceU;
  }else{
  skin=new T.MeshStandardMaterial({map:skinMap,roughness:.64,side:T.DoubleSide});
- skin.customProgramCacheKey=()=>'ethan-face-01';
+ skin.customProgramCacheKey=()=>'ethan-face-02';
  U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()}};
  skin.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,U);clayVarying(shader);surfaceShader(shader);
-  shader.vertexShader='varying float frontFaceE;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfrontFaceE=-position.z;');
-  shader.fragmentShader='varying float frontFaceE;uniform vec3 bruises;uniform sampler2D mudTexture;uniform vec4 mimic,emotion;uniform sampler2D customMap;uniform float photoAmount;uniform mat3 photoMatrix;uniform vec2 faceHit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.vertexShader='attribute float runoff;varying float frontFaceE;varying float vein;varying vec3 vHeadPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfrontFaceE=-position.z;vein=runoff;vHeadPos=position;');
+  shader.fragmentShader='varying float frontFaceE;varying float vein;varying vec3 vHeadPos;uniform vec3 bruises;uniform sampler2D mudTexture;uniform vec4 mimic,emotion;uniform sampler2D customMap;uniform float photoAmount;uniform mat3 photoMatrix;uniform vec2 faceHit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 st=vMapUv;
    float x=st.x-.511, d=abs(x), C=st.y-.589;
    float region=1.-smoothstep(.032,.064,abs(d-.097));
@@ -153,7 +357,16 @@ function facialMesh(head,isClone=false){
    col*=1.-drip*.24*(1.-smoothstep(.002,.008,abs(tX)));
    col+=vec3(.12,.17,.19)*drip*(1.-smoothstep(.0002,.0019,abs(tX-.002)));
    col.gb*=1.-emotion.y*eyelid*.22;
-   col=mix(vec3(.31,.17,.13),col,smoothstep(.014,.059,frontFaceE)*(1.-smoothstep(.159,.212,d)*smoothstep(.017,.087,-C)));
+   float jawW=mix(.112,.160,smoothstep(.30,.50,st.y));
+   jawW=mix(jawW,.158,smoothstep(.52,.64,st.y));
+   jawW=mix(jawW,.138,smoothstep(.65,.73,st.y));
+   float faceMaskX=1.-smoothstep(jawW-.030,jawW,d);
+   float faceMaskY=smoothstep(.285,.345,st.y)*(1.-smoothstep(.66,.71,st.y));
+   float faceMaskZ=smoothstep(.020,.064,frontFaceE);
+   float skinGrain=(texture2D(mudTexture,st*5.2).r-.5)*.024;
+   float jawShade=smoothstep(-.115,-.02,vHeadPos.y);
+   vec3 sideSkin=mix(vec3(.495,.320,.292),vec3(.605,.405,.376),jawShade)+vec3(skinGrain);
+   col=mix(sideSkin,col,faceMaskX*faceMaskY*faceMaskZ);
    float impactSide=x<0.?bruises.x:bruises.y;
    float freckles=texture2D(mudTexture,st*2.81).r;
    float socket=length(vec2((d-.106)/.077,(C+.036+.017*(d-.1))/.051))+.29*freckles;
@@ -171,18 +384,31 @@ function facialMesh(head,isClone=false){
    col=mix(col,vec3(.055,.038,.021)+mud*.19,smoothstep(.07,.54,mudDepth));
    float wound=1.-smoothstep(.014,.026,length(vMapUv-faceHit));
    col=mix(col,vec3(.17,.003,.003),emotion.z*wound);
-   col=mix(col,vec3(.16,.003,.002)+.035*freckles,smoothstep(.08,.72,scarShade.x));
-   col=mix(col,vec3(.025,.0005,.001),smoothstep(.52,.95,scarShade.y));
-   diffuseColor.rgb=col;totalEmissiveRadiance+=col*.30;
+   col=mix(col,vec3(.105,.002,.0025)+.025*freckles,smoothstep(.08,.72,scarShade.x));
+   col=mix(col,vec3(.022,.0004,.0008),smoothstep(.52,.95,scarShade.y));
+   float headVeinMask=0.0;
+   if(vein>.04){
+    headVeinMask=smoothstep(.06,.55,vein+.14*(freckles-.35));
+    vec3 bloodStreamCol=mix(vec3(.110,.0022,.0030),vec3(.036,.0005,.0008),smoothstep(.55,.96,vein));
+    col=mix(col,bloodStreamCol,headVeinMask*.95);
+   }
+   diffuseColor.rgb=col;totalEmissiveRadiance+=col*(.30*(1.-headVeinMask*.75));
+  `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+   if(vein>.06){roughnessFactor=mix(roughnessFactor,.14,smoothstep(.08,.55,vein));}
   `)
  };
  if(isClone){_cloneFaceMat=skin;_cloneFaceU=U}
  }
  let mesh=isClone?new T.Mesh(geo,skin):new T.SkinnedMesh(geo,skin);if(isClone)mesh.castShadow=false;head.add(mesh);head.userData.face={U,mesh};
+ const earMat=getAnatomicalEarMaterial();
  for(let s of [-1,1]){
-  // hotfix: ear/cheek side matches the face skin tone (no darker brown patch beside the face mask)
-  oval(head,0xd0a08f,s*.090,-.019,.006,.013,.027,.012);
-  oval(head,0xb07d70,s*.096,-.016,-.002,.005,.015,.006)
+  const earMesh=new T.Mesh(buildAnatomicalEarGeometry(s,isClone),earMat);
+  earMesh.name=s<0?'ethan_ear_L':'ethan_ear_R';
+  earMesh.position.set(s*.0935,-.004,.010);
+  earMesh.rotation.set(-.16,s*-.22,s*-.06);
+  earMesh.castShadow=!isClone;
+  earMesh.receiveShadow=true;
+  head.add(earMesh);
  }
  // v0.22: Detailed 3D face anatomy (eye cutouts/eyeballs/eyelids, sculpted lips, opening lower jaw, oral cavity, teeth, 3D tongue)
  const fRes=window._faceAnatRes||(window._faceAnatRes={

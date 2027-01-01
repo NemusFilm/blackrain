@@ -542,7 +542,7 @@ function resetWorldEntitiesOnly(){
  if(typeof player!=='undefined'&&player){
   if(typeof clearRag==='function')clearRag(player);
   if(typeof applyLoss==='function')applyLoss(player,0);
-  if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}
+  if(player.stream){player.stream.array.fill(0);player.stream.needsUpdate=true}if(player.headStream){player.headStream.array.fill(0);player.headStream.needsUpdate=true}if(player.headStream){player.headStream.array.fill(0);player.headStream.needsUpdate=true}
   if(player.headWounds){for(let w of player.headWounds)if(w.mesh)w.mesh.visible=false}
   if(player.bodyWounds){for(let w of player.bodyWounds)if(w.mesh)w.mesh.visible=false}
   if(player.fluidOverlays){if(player.fluidOverlays.uMesh)player.fluidOverlays.uMesh.visible=false;if(player.fluidOverlays.dMesh)player.fluidOverlays.dMesh.visible=false;player.fluidOverlays.uDeg=0;player.fluidOverlays.dDeg=0}

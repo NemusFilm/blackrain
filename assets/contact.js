@@ -156,9 +156,132 @@ function streamLayer(a,f){
 }
 // v0.27: BlackRain 0.10 runoff — downhill vertex walking in the current pose (slope > .035),
 // up to 160 vertices per trail, trail values 226..254, crisp vein in the shader.
+function headStreamLayer(a,f,headMesh){
+ let g=headMesh.geometry;
+ if(g===_faceGeoCache||g===_cloneFaceGeoCache){g=g.clone();headMesh.geometry=g}
+ if(!f.headStream||f.headStream.count!==g.attributes.position.count){
+  f.headStream=bytesAttr(g.attributes.position.count);
+ }
+ if(g.attributes.runoff!==f.headStream){
+  g.setAttribute('runoff',f.headStream);
+  for(const h of a.holes||[])for(const i of h.headPath||[])if(i<f.headStream.count)f.headStream.array[i]=235;
+  f.headStream.needsUpdate=true;
+ }
+ return f.headStream;
+}
+function headBloodFlow(a,f){
+ const marks=a.holes;
+ if(!marks?.length||prefs.less||!f||f.isFuse)return [];
+ const headMesh=f.isIshimura?f.ishimuraMeshes?.head:f.head?.userData?.face?.mesh;
+ if(!headMesh||!headMesh.geometry||!headMesh.visible)return [];
+ if(f.head&&!f.head.visible)return [];
+ headMesh.updateMatrixWorld(true);
+ const layer=headStreamLayer(a,f,headMesh);
+ const g=headMesh.geometry;
+ const pos=g.attributes.position;
+ const n=Math.min(pos.count,layer.array.length);
+ const adj=runoffGraph(g);
+ if(!adj||!adj.length)return [];
+ const isSkinned=!!(headMesh.isSkinnedMesh&&headMesh.skeleton&&headMesh.getVertexPosition);
+ const world=i=>(isSkinned?headMesh.getVertexPosition(i,V()):V().fromBufferAttribute(pos,i)).applyMatrix4(headMesh.matrixWorld);
+ const headTips=[];
+ for(const h of marks.slice(0,12)){
+  if(h.edge)continue;
+  if(!(h.headHit||h.uv||h.face||h.bone===4))continue;
+  if(h.bandaged&&!((h.bandageSoak||0)>.55))continue;
+  if(h.headPath&&(h.headPath[0]>=n))h.headPath=null;
+  if(!h.headPath){
+   let best=Infinity,id=-1;
+   if(!f.isIshimura&&h.face){
+    const q=V(h.face[0],h.face[1],h.face[2]),pt=V();
+    for(let i=0;i<n;i++){
+     const d=q.distanceToSquared(pt.fromBufferAttribute(pos,i));
+     if(d<best){id=i;best=d}
+    }
+   }else if(!f.isIshimura&&h.uv&&g.attributes.uv){
+    const uva=g.attributes.uv;
+    for(let i=0;i<n;i++){
+     const du=uva.getX(i)-h.uv[0],dv=uva.getY(i)-h.uv[1];
+     const d=du*du+dv*dv;
+     if(d<best){id=i;best=d}
+    }
+   }else{
+    const targetW=(h.face&&f.head?.localToWorld)?f.head.localToWorld(V(h.face[0],h.face[1],h.face[2])):(typeof woundWorldPos==='function'?woundWorldPos(a,f,h):null);
+    if(targetW){
+     for(let i=0;i<n;i++){
+      const d=targetW.distanceToSquared(world(i));
+      if(d<best){id=i;best=d}
+     }
+    }
+   }
+   if(id<0||id>=n)continue;
+   h.headPath=[id];
+   h.headReachedBottom=false;
+   layer.array[id]=250;
+   for(const nb of adj[id]||[]){
+    if(nb<n)layer.array[nb]=max(layer.array[nb],205+Math.floor(rand()*35));
+   }
+   layer.needsUpdate=true;
+  }
+  let index=h.headPath[h.headPath.length-1];
+  if(index>=n)continue;
+  let A=world(index);
+  let moved=false;
+  const stepDt=clamp(typeof dt==='number'&&dt>0?dt:0.016,0.008,0.25);
+  h._headStepAcc=(h._headStepAcc||0)+stepDt*32;
+  const maxSteps=Math.min(28,Math.max(1,Math.floor(h._headStepAcc)));
+  h._headStepAcc=Math.max(0,h._headStepAcc-maxSteps);
+  for(let step=0;step<maxSteps&&h.headPath.length<130;step++){
+   let slope=.022,point=null,next=-1;
+   for(const j of adj[index]||[]){
+    if(j>=n||h.headPath.includes(j))continue;
+    const q=world(j),grade=(A.y-q.y)/max(.0001,A.distanceTo(q));
+    if(grade>slope){slope=grade;point=q;next=j}
+   }
+   if(next<0){
+    // Bridge small anatomical overhangs/creases (nostril, eyelid, lip) to nearest lower vertex within 18mm
+    let bestDrop=Infinity,bPt=null,bId=-1;
+    for(let k=0;k<n;k++){
+     if(h.headPath.includes(k))continue;
+     const q=world(k);
+     const dy=A.y-q.y;
+     if(dy<0.003||dy>0.026)continue;
+     const dx=q.x-A.x,dz=q.z-A.z,dh2=dx*dx+dz*dz;
+     if(dh2>0.00032)continue;
+     const sc=dh2+dy*dy*0.25;
+     if(sc<bestDrop){bestDrop=sc;bPt=q;bId=k}
+    }
+    if(bId>=0){next=bId;point=bPt;}
+    else{h.headReachedBottom=true;break;}
+   }
+   h.headPath.push(next);
+   layer.array[next]=232+Math.floor(rand()*23);
+   // Organic taper: slightly wider near the wound, natural slender rivulet down the cheek/jaw/neck
+   const taper=Math.max(0.45,1.0-h.headPath.length*0.009);
+   const baseRad=(h.deep||h.open||h.serious)?0.0052:0.0038;
+   const radSq=(baseRad*taper)*(baseRad*taper);
+   for(const nb of adj[next]||[]){
+    if(nb>=n)continue;
+    const qn=world(nb);
+    if(qn.distanceToSquared(point)<radSq){
+     const v=175+Math.floor(rand()*58);
+     if(v>layer.array[nb])layer.array[nb]=v;
+    }
+   }
+   A=point;index=next;moved=true;
+  }
+  if(moved)layer.needsUpdate=true;
+  if(h.headPath.length>=34)h.headReachedBottom=true;
+  h.headTipWorld=A.clone();
+  headTips.push({pos:A.clone(),h,edge:false,len:h.headPath.length,isHead:true});
+ }
+ return headTips;
+}
 function bloodFlow(a,f){
  const marks=a.holes;
  if(!marks?.length||prefs.less||!f?.skin)return;
+ const headTips=headBloodFlow(a,f);
+ const hasSeparateHead=!f.isFuse&&!!(f.isIshimura?f.ishimuraMeshes?.head:f.head?.userData?.face?.mesh);
  const layer=streamLayer(a,f);
  const g=f.baseGeo||(f.hero?mainSuit:skinGeo),adj=runoffGraph(g),mask=cutRegions(g,f.hero),skin=f.skin;
  const world=i=>skin.getVertexPosition(i,V()).applyMatrix4(skin.matrixWorld);
@@ -167,9 +290,12 @@ function bloodFlow(a,f){
  const tips=[];
  // v0.27: more small wounds -> up to 12 trails (was 6)
  for(const h of marks.slice(0,12)){
-  if(h.uv||h.y<0)continue;
+  const isHeadWound=!!(h.headHit||h.uv||h.face||h.bone===4);
+  if((!isHeadWound&&h.y<0)||(h.uv&&!hasSeparateHead))continue;
   // Soaked bandages bleed through and drip again from the trail tip
   if(h.bandaged&&!((h.bandageSoak||0)>.55))continue;
+  // Continuous head->body handoff: wait until blood flows down the head to jaw/neck before starting suit trail
+  if(isHeadWound&&hasSeparateHead&&!h.headReachedBottom)continue;
   if(h.edge){
    const cap=f.caps?.find(m=>m.userData.region===h.edge);
    if(cap?.localToWorld&&cap.geometry?.attributes?.position){
@@ -182,16 +308,24 @@ function bloodFlow(a,f){
   if(h.path&&(h.path[0]>=n))h.path=null;
   if(!h.path){
    let best=Infinity,id=-1;
-   // Head/face wounds live on the face; start the trail at the nearest suit vertex (incl. mh.driver rig)
-   if(h.ids&&!h.face&&!h.headHit)id=h.ids[h.weights.indexOf(max(...h.weights))];
+   if(h.ids&&!isHeadWound)id=h.ids[h.weights.indexOf(max(...h.weights))];
    if(id<0||id>=n){
     id=0;
-    const hy=h.face?1.50+(h.face[1]||0):(h.y??1.2),hx=h.face?(h.face[0]||0):(h.x||0),hz=h.face?(h.face[2]||-.09):(h.z||0);
-    const q=V(hx,hy,hz),pt=V();
-    for(let i=0;i<n;i++){
-     if(mask[i]&a.loss)continue;
-     const d=q.distanceToSquared(pt.fromBufferAttribute(g.attributes.position,i));
-     if(d<best){id=i;best=d}
+    if(isHeadWound&&(h.headTipWorld||(f.isFuse&&h.face&&f.r?.[4]?.localToWorld))){
+     const targetW=h.headTipWorld?h.headTipWorld:f.r[4].localToWorld(V(h.face[0],h.face[1],h.face[2]));
+     for(let i=0;i<n;i++){
+      if(mask[i]&a.loss)continue;
+      const d=targetW.distanceToSquared(world(i));
+      if(d<best){id=i;best=d}
+     }
+    }else{
+     const hy=h.face?1.50+(h.face[1]||0):(h.y??1.2),hx=h.face?(h.face[0]||0):(h.x||0),hz=h.face?(h.face[2]||-.09):(h.z||0);
+     const q=V(hx,hy,hz),pt=V();
+     for(let i=0;i<n;i++){
+      if(mask[i]&a.loss)continue;
+      const d=q.distanceToSquared(pt.fromBufferAttribute(g.attributes.position,i));
+      if(d<best){id=i;best=d}
+     }
     }
    }
    h.path=[id];layer.array[id]=235
@@ -227,6 +361,7 @@ function bloodFlow(a,f){
   h.tipLen=h.path.length;
   tips.push({pos:drip,h,edge:false,len:h.path.length})
  }
+ if(headTips.length){for(const ht of headTips)tips.push(ht);if(!tip)tip=headTips[0].pos;}
  f.runoffTips=tips;
  return tip||bleedPos(a,f)
 }
