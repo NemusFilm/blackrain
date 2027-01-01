@@ -433,6 +433,7 @@ function draw(){
   if(typeof mountedMgRigs!=='undefined'){for(let i=0;i<mountedMgRigs.length;i++){const mg=mountedMgRigs[i];if(mg&&mg.root){const dx=mg.x-_px,dz=mg.z-_pz;mg.root.visible=(dx*dx+dz*dz)<_mgMax2;}}}
   if(typeof loot!=='undefined'){for(let i=0;i<loot.length;i++){const b=loot[i];if(b&&b.obj){const dx=b.x-_px,dz=b.z-_pz;b.obj.visible=!p.looted?.[b.id]&&((dx*dx+dz*dz)<_doorMax2);}}}
  }
+ if(typeof WW2Weapons!=='undefined'){WW2Weapons.tickDroppedParts(dt);if(camera)WW2Weapons.updateWeaponLODs(camera.position,camera.fov/55);}
  if(camera&&typeof BlackRainPerf!=='undefined')BlackRainPerf.updateWorldLights(camera.position);
  if(renderer.shadowMap&&renderer.shadowMap.enabled){
   const _lsp=window._lastShadowPos;

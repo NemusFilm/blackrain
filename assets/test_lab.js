@@ -398,21 +398,40 @@
       _room1Group.add(lbl);
     }
 
-    // Row A (z = -25.6): Weapons & Pickups on white studio pedestals
+    // Row A (z = -25.6): Weapons & Pickups on white studio pedestals (v0.38: 4 new realistic WWII guns!)
     const rowA = [
       ['ВИНТОВКА ГЕРОЯ', M.buildHeroRifle(), 1.3],
-      ['АВТОМАТ', M.buildPatrolWeapon('rifle'), 1.3],
-      ['СНАЙПЕРСКАЯ', M.buildPatrolWeapon('sniper'), 1.25],
-      ['ПУЛЕМЁТ', M.buildPatrolWeapon('mg'), 1.2],
-      ['СТАНОК ПУЛ.', M.buildMountedMg('city'), 0.72],
+      ['DE LISLE', null, 1.35, 'delisle'],
+      ['MP40', null, 1.35, 'mp40'],
+      ['KAR98K ZF 39', null, 1.25, 'kar98k'],
+      ['MG 42 (СОШКИ)', null, 1.15, 'mg42'],
       ['ГРАНАТА', M.buildStickGrenade(), 2.2],
       ['НОЖ', M.buildCombatBlade(), 2.2],
       ['АПТЕЧКА', M.buildMedkit(), 1.8],
       ['ПАТРОНЫ', M.buildAmmoBoxPickup(), 1.8],
     ];
-    rowA.forEach(([lbl, parts, sc], idx) => {
-      placeObj(lbl, parts, -27.2 + idx * 2.15, -25.6, 0, PI * 0.15, sc, { pedestal: true });
+    rowA.forEach(([lbl, parts, sc, wKey], idx) => {
+      const x = -27.2 + idx * 2.15, z = -25.6;
+      if (wKey && typeof WW2Weapons !== 'undefined') {
+        const ped = new T.Mesh(new T.CylinderGeometry(0.55, 0.62, 0.92, 16), new T.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 }));
+        ped.position.set(x, 0.46, z); ped.castShadow = true; ped.receiveShadow = true; _room1Group.add(ped);
+        const w = WW2Weapons.buildWeapon(wKey, { deployedBipod: wKey === 'mg42' });
+        w.position.set(x, 1.15, z); w.rotation.set(0, PI * 0.5, 0); w.scale.setScalar(sc);
+        _room1Group.add(w);
+        const fl = _makeFloorLabel(lbl, 1.8, 0.36, '#f1f5f9', '#0f172a');
+        fl.position.set(x, 0.018, z + 0.95); _room1Group.add(fl);
+      } else {
+        placeObj(lbl, parts, x, z, 0, PI * 0.15, sc, { pedestal: true });
+      }
     });
+    window._testLabTriggerReloads = () => {
+      if (typeof enemy === 'undefined' || typeof WW2Weapons === 'undefined') return 0;
+      let n = 0;
+      for (const e of enemy) {
+        if (e.hp > 0 && !e.dead) { e.mag = 0; if (WW2Weapons.startNpcReload(e, false)) n++; }
+      }
+      return n;
+    };
 
     // Row B (z = -22.0): Full-scale Fortifications, Cover & Nature (1.0x soldier scale!)
     placeObj('ДЕРЕВО (5.8 М)', M.buildTree(7, 5.8), -26.8, -21.8, 0, 0, 1.0, { mat: 'wood', hp: 260, excludeMats: ['foliage'] });

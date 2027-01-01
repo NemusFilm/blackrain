@@ -29,7 +29,8 @@ function loadRecordings(){
   if(name==='rain'){
    const source=audio.createBufferSource();source.buffer=buf;source.loop=true;source.connect(wind);source.start()
   }
- }).catch(e=>console.warn('s'+name,e))
+ }).catch(e=>console.warn('s'+name,e));
+ if(typeof WW2Weapons!=='undefined')WW2Weapons.loadWeaponAudio(audio,recordings)
 }
 function sound(name,gain=1,where=null,rate=1,delay=0,echo=false){
  if(!audio||!recordings[name]||prefs.mute)return;
@@ -182,7 +183,8 @@ function spawnCityDynamicEnemies(){
  const offsets=[[0,0],[-1.5,1.2],[1.5,1.2],[0,2.3]];
  for(let i=0;i<patrolCount;i++){
   const ox=offsets[i][0], oz=offsets[i][1];
-  spawn('soldier', startWp.x+ox, startWp.z+oz, 0, {
+  const squadKind=(patrolCount>=3&&i===0)?'commander':'soldier';
+  spawn(squadKind, startWp.x+ox, startWp.z+oz, 0, {
    patrolSquad:true, patrolIdx:startIdx, patrolDir:dir, patrolSlot:i
   });
  }
@@ -293,7 +295,7 @@ function spawn(kind,x,z,y,state){
   }
  }
  if(kind==='commander')a.isCommander=true;
- if(!a.uid&&p)a.uid=p.nextUid++;kit(a);a.model=person(false,kind==='commander'?'soldier':kind);
+ if(!a.uid&&p)a.uid=p.nextUid++;kit(a);a.model=person(false,kind);if(typeof WW2Weapons!=='undefined')WW2Weapons.initNpcWeaponState(a);
  if(a.isCommander&&typeof attachCommanderAccents==='function')attachCommanderAccents(a.model);
  if(a.mountedMg&&typeof bindMountedGunner==='function')bindMountedGunner(a);
  city.add(a.model.root);enemy.push(a);return a
@@ -696,10 +698,16 @@ function grenades(){
  }
 }
 function hostileFire(a,d,tgt=p){
+ if(a.rActive)return;
  const mg=a.kind==='mg',sn=a.kind==='sniper';
+ const wSpec=(typeof WW2Weapons!=='undefined')?WW2Weapons.SPECS[a.weaponType||WW2Weapons.weaponTypeForKind(a.kind)]:null;
+ if(wSpec&&a.mag!=null&&a.mag<=0){WW2Weapons.startNpcReload(a,false);return;}
  const tf=tgt===p?player:tgt.model;
- if(!a.burst)a.burst=sn?1:mg?12:3;
- a.burst--;a.fire=a.burst>0?(mg?.092:.175):ran(1.6,2.8)+(sn?1.55:mg?1.15:0);
+ const wasNewBurst=!a.burst;
+ if(!a.burst)a.burst=wSpec?(wSpec.burstMin===wSpec.burstMax?wSpec.burstMin:Math.floor(ran(wSpec.burstMin,wSpec.burstMax+1))):(sn?1:mg?12:3);
+ a.burst--;
+ if(wSpec&&a.mag!=null)a.mag=Math.max(0,a.mag-1);
+ a.fire=a.burst>0?(wSpec?wSpec.fireInterval:(mg?.050:.115)):(wSpec?ran(wSpec.burstCooldown[0],wSpec.burstCooldown[1]):ran(1.6,2.8)+(sn?1.55:mg?1.15:0));
  let chance=clamp((sn?.82:mg?.46:.58)-d*(sn?.006:.011)-(tgt.striding||0)*.12-(tgt.stance||0)*.085,.12,.93);
  // v0.15: Full-body aim distribution (head/face, chest, abdomen, pelvis/groin/buttocks, arms, thighs/knees/shins)
  const roll=rand();
@@ -715,11 +723,23 @@ function hostileFire(a,d,tgt=p){
  else if(boneIdx===4){B.y+=ran(-.04,.07);B.x+=ran(-.04,.04)}
  if(!land){B.x+=ran(-1.25,1.25);B.z+=ran(-1.25,1.25);B.y+=ran(-.65,.55)}
  const end=A.clone().addScaledVector(delta(B,A).normalize(),75);
- spark(A,null);eject(a);
- if(window._cinemaVFX&&dist(a,p)<55)window._cinemaVFX.spawnMuzzleFlash(A,delta(B,A).normalize());
- if(window._cinemaAudio&&dist(a,p)<65)window._cinemaAudio.playGunshot(sn?'sniper':mg?'mg':'m16',A,p,p.yaw);
- sound(sn?'scope':'auto',clamp(5/max(1,dist(a,p)),.09,.73),a,mg?.86:1,0,true);
- if(lineSafe(a,A,B))ordnance(patrolAmmo('5.56-bullet'),a,A,end,0,sn?830:720);
+ const _sup=!!(wSpec&&wSpec.suppressed);
+ if(!_sup){spark(A,null);if(window._cinemaVFX&&dist(a,p)<55)window._cinemaVFX.spawnMuzzleFlash(A,delta(B,A).normalize());}
+ eject(a);
+ const _vol=clamp(5.2/max(1,dist(a,p)),.10,.82);
+ if(wSpec&&recordings[wSpec.shotSound]){
+  sound(wSpec.shotSound,_sup?_vol*.48:_vol,a,1,0,!_sup);
+  if(wSpec.burstSound&&wasNewBurst&&recordings[wSpec.burstSound])sound(wSpec.burstSound,_vol*.78,a,1,0.015,true);
+ }else{
+  if(!_sup&&window._cinemaAudio&&dist(a,p)<65)window._cinemaAudio.playGunshot(sn?'sniper':mg?'mg':'m16',A,p,p.yaw);
+  sound(sn?'scope':'auto',_sup?_vol*.32:_vol,a,mg?.86:1,0,!_sup);
+ }
+ if(wSpec&&wSpec.boltSound&&a.mag>0){
+  a.boltCycle=1;
+  if(recordings[wSpec.boltSound])sound(wSpec.boltSound,clamp(3.2/max(1,dist(a,p)),.08,.55),a,1,0.28,false);
+ }
+ if(wSpec&&a.mag!=null&&a.mag<=0){a.burst=0;WW2Weapons.startNpcReload(a,false);}
+ if(lineSafe(a,A,B))ordnance(patrolAmmo('5.56-bullet'),a,A,end,0,wSpec?wSpec.bulletSpeed:(sn?830:720));
  if(!land&&tgt===p){p.fear=min(100,p.fear+6);p.stress=min(100,p.stress+2);fx(2400,.18,.1)}
 }
 function fight(a,d,tgt=p){

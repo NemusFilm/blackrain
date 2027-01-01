@@ -310,9 +310,8 @@ function patrol(a,gunner,sn,mg,d){
   const lines=insideRoom(a.x,a.z)?['Я на входе. Проверь окно.','Когда нас сменят?','Здесь хотя бы сухо.']:['Третий, доложи.','Снова ливень…','Проверю двор.','На улице чисто.'];
   sub((mg?'Пулемётчик':sn?'Снайпер':'Патруль')+'  /  '+pick(lines));chatterTimer=ran(8,15)
  }
- if(gunner){const _b=mg&&a.mountedMg?(a.mgBearing??a.bearing??PI):a.bearing;const _amp=mg&&a.mountedMg?0.55:0.92;a.yaw=turn(_b+sin(now*.52+a.x)*_amp);a.pause=2;a.reload=max(0,sin(now*.6+a.z)-.65)*2;return}
- if(a.pause>0){a.pause-=dt;a.yaw+=.51*cos(now*1.61+a.x)*dt;a.reload=(1+sin(now*2+a.z))*.34;return}
- a.reload=0;
+ if(gunner){const _b=mg&&a.mountedMg?(a.mgBearing??a.bearing??PI):a.bearing;const _amp=mg&&a.mountedMg?0.55:0.92;a.yaw=turn(_b+sin(now*.52+a.x)*_amp);a.pause=2;return}
+ if(a.pause>0){a.pause-=dt;a.yaw+=.51*cos(now*1.61+a.x)*dt;return}
  if(!a.path.length){
   let q;
   if(a.patrolSquad&&typeof CITY_PATROL_LOOP!=='undefined'&&CITY_PATROL_LOOP.length){
@@ -329,6 +328,7 @@ function patrol(a,gunner,sn,mg,d){
  march(a,.92,true)
 }
 function npc(a){
+ if(typeof WW2Weapons!=='undefined')WW2Weapons.tickNpcReload(a,dt);
  if(a.mountedMg&&typeof updateMountedMgRig==='function')updateMountedMgRig(a);
  if(a.climb){tickNpcLadder(a);return;}
  if(!a.dead&&a.hp>0&&typeof vents!=='undefined'&&vents.length&&(!!a.under!==!!p.under)&&a.alert>0){
@@ -380,14 +380,14 @@ function npc(a){
    a.grenade=2.6;
    if(!a.burst&&rand()<.55&&toss(a,tgt))return
   }
-  if(a.fire<=0&&rel<.22&&d>1.9){
+  if(!a.rActive&&a.fire<=0&&rel<.22&&d>1.9){
    const _mgLim=(a._mgRig?.mount?.kind==='bld')?(PI*0.40):(PI/4);
    const _mgOk=!(mg&&a.mountedMg)||abs(turn(atan2(tgt.x-a.x,a.z-tgt.z)-(a.mgBearing??a.bearing??PI)))<=_mgLim;
    const _muz=(typeof BlackRainCullLOD!=='undefined')?BlackRainCullLOD.getLiveMuzzleWorld(a,a.model.gun,V()):((mg&&a.mountedMg)?mountedMgMuzzle(a):a.model.gun.userData.muzzle.getWorldPosition(V()));
    if(_mgOk&&lineSafe(a,_muz,_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
   }
- }else{a.wind=0;a.glint=0;if(sn&&a.fire>1.1)a.stance=1;else if(sn)a.stance=0;}
+ }else{a.wind=0;a.glint=0;if(sn&&a.fire>1.1)a.stance=1;else if(sn)a.stance=0;if(typeof WW2Weapons!=='undefined'&&!a.rActive&&a.mag>0&&a.mag<=Math.ceil((a.magMax||5)*0.35)&&rand()<dt*0.28)WW2Weapons.startNpcReload(a,true);}
  if(gunner||a.throwTime>0)return;
  if(a.see&&d<6.9){
   const dir=atan2(a.x-tgt.x,a.z-tgt.z),x=sin(dir)*dt*2.35,z=cos(dir)*dt*2.35;
@@ -466,7 +466,13 @@ function buildMountedMgRigs(){
   const baseYaw=m.kind==='mk'?m.yaw:(m.kind==='bld'?PI/2-m.yaw:m.yaw+PI); // pivot local +Z -> mount forward
   pivot.rotation.y=baseYaw;
   const L=m.kind==='mk'?0.96:1.02;
-  if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
+  let mgWeapon=null;
+  if(typeof WW2Weapons!=='undefined'){
+   mgWeapon=WW2Weapons.buildWeapon('mg42',{deployedBipod:true});
+   mgWeapon.rotation.y=PI; // align weapon -Z muzzle with pivot +Z forward
+   mgWeapon.position.set(0,0.04,0.18);
+   pivot.add(mgWeapon);
+  }else if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
    window._mountedMgParts=window._mountedMgParts||{};
    const mkKey=m.kind==='mk'?'mk':'city';
    if(!window._mountedMgParts[mkKey])window._mountedMgParts[mkKey]=BlackRainModels.buildMountedMg(mkKey);
@@ -481,7 +487,7 @@ function buildMountedMgRigs(){
   pivot.userData.mountedMgRig=true;
   parent.add(pivot);
   const fx=m.kind==='mk'?Math.sin(m.yaw):Math.sin(m.yaw), fz=m.kind==='mk'?Math.cos(m.yaw):-Math.cos(m.yaw); // bld: forward (sin b, -cos b)
-  mountedMgRigs.push({pivot,mount:m,baseYaw,fx,fz,len:L,
+  mountedMgRigs.push({pivot,weapon:mgWeapon,mount:m,baseYaw,fx,fz,len:L,
    muzzle:new T.Vector3(m.x+fx*L*0.76,m.y+0.02,m.z+fz*L*0.76),
    gripX:m.x-fx*L*0.40,gripZ:m.z-fz*L*0.40});
  }
@@ -530,6 +536,7 @@ function updateMountedMgRig(a){
  // pivot local +Z maps to (sin rot, cos rot); character forward is (sin yaw, -cos yaw) => rot = PI - yaw
  r.pivot.rotation.y=PI-yaw;
  r.pivot.visible=true;
+ if(r.weapon&&typeof WW2Weapons!=='undefined')WW2Weapons.applyWeaponReloadAnim(a,r.weapon);
 }
 window.updateMountedMgRig=updateMountedMgRig;
 

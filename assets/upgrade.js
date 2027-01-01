@@ -233,19 +233,18 @@ function stepMove(a,dx,dz,h){
 // Patrol weapons have separate muzzle and ejection sockets. Cartridge profiles are cached.
 const _patrolWeaponParts={};
 function patrolWeapon(root,kind){
- const g=group(root),sn=kind==='sniper',mg=kind==='mg';
- g.name=sn?'Снайперская винтовка':mg?'Пулемёт':'M16';
- const end=sn?-.92:mg?-.98:-.78;
- if(typeof BlackRainModels!=='undefined'&&typeof partsToGroup==='function'){
-  const k=kind||'m16';
-  if(!_patrolWeaponParts[k])_patrolWeaponParts[k]=BlackRainModels.buildPatrolWeapon(k);
-  g.add(partsToGroup(_patrolWeaponParts[k],true,false));
- }else{
-  const steel=0x2e3436;
-  rod(g,steel,0,.039,(end-.04)/2,mg?.023:.013,-end-.04,PI/2,0,0,31);
-  cube(g,steel,0,.011,-.079,.071,.096,.28);
-  combine(g);
+ if(typeof WW2Weapons!=='undefined'){
+  const w=WW2Weapons.buildWeapon(kind);
+  root.add(w);
+  return w;
  }
+ const g=group(root),sn=kind==='sniper',mg=kind==='mg';
+ g.name=sn?'Kar98k ZF 39':mg?'MG 42':kind==='commander'?'De Lisle':'MP40';
+ const end=sn?-.77:mg?-.88:-.53;
+ const steel=0x2e3436;
+ rod(g,steel,0,.039,(end-.04)/2,mg?.023:.013,-end-.04,PI/2,0,0,31);
+ cube(g,steel,0,.011,-.079,.071,.096,.28);
+ combine(g);
  g.userData.muzzle=group(g,0,.039,end);g.userData.port=group(g,.04,.043,-.054);
  return g;
 }

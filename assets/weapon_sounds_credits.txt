@@ -1,0 +1,59 @@
+BlackRain v0.38 — Weapon Sound Credits & Licences
+==================================================
+All weapon gunshot and reload audio files in assets/w_*.ogg are derived from real recordings under CC0 (Public Domain) or CC-BY 4.0 licences, trimmed and normalized to mono 44.1 kHz Ogg Vorbis with ffmpeg.
+
+1. MG 42 (w_mg42_shot.ogg, w_mg42_burst.ogg)
+   Source: Wikimedia Commons — File:Maschinengewehr_42.ogv
+   URL: https://commons.wikimedia.org/wiki/File:Maschinengewehr_42.ogv
+   Licence: CC0 1.0 Universal (Public Domain)
+
+2. MG 42 Reload — Feed Cover & Charging Handle (w_mg42_cover_open.ogg, w_mg42_cover_close.ogg)
+   Source: Freesound — "Machine_Gun_Reload.wav" by ken788
+   URL: https://freesound.org/s/386777
+   Licence: CC0 1.0 Universal (Public Domain)
+   Note: Closest real machine-gun feed cover & charging mechanism recording.
+
+3. MG 42 Reload — Belt & Drum Handling (w_mg42_belt.ogg)
+   Source: Freesound — "Handling machine gun and ammos, putting on strap" by YannSauvin
+   URL: https://freesound.org/people/YannSauvin/sounds/779238/
+   Licence: Creative Commons Attribution 4.0 (CC-BY 4.0)
+   Note: Closest real machine-gun ammo/belt handling recording.
+
+4. MP40 Gunshot (w_mp40_shot.ogg)
+   Source: Freesound — "mp40 12 shots.wav" by eCo77
+   URL: https://freesound.org/people/eCo77/sounds/257874/
+   Licence: CC0 1.0 Universal (Public Domain)
+
+5. MP40 Reload — Stick Magazine & Cocking Handle (w_mp40_mag_out.ogg, w_mp40_mag_in.ogg, w_mp40_cock.ogg)
+   Source: Freesound — "Assault Rifle Reload" by qubodup
+   URL: https://freesound.org/people/qubodup/sounds/815879/
+   Licence: CC0 1.0 Universal (Public Domain)
+   Note: Closest real box-magazine detach/insert and metallic cocking handle recording.
+
+6. Kar98k ZF 39 Gunshot (w_kar98k_shot.ogg)
+   Source: Freesound — "Sniper Shots & Reload.flac" by qubodup
+   URL: https://freesound.org/s/184360
+   Licence: CC0 1.0 Universal (Public Domain)
+   Note: Closest real high-powered bolt-action sniper rifle gunshot recording.
+
+7. Kar98k ZF 39 Bolt Action (w_kar98k_bolt_open.ogg, w_kar98k_bolt_close.ogg)
+   Source: Freesound — "Mauser 98k - bolt-action mechanism sound" by Walking.With.Microphones
+   URL: https://freesound.org/people/Walking.With.Microphones/sounds/802673/
+   Licence: CC0 1.0 Universal (Public Domain)
+
+8. Kar98k Stripper Clip / De Lisle Bolt Cycle (w_kar98k_clip.ogg, w_delisle_bolt.ogg)
+   Source: Freesound — "Bolt Action Rifle Reload" by AugustSandberg
+   URL: https://freesound.org/people/AugustSandberg/sounds/508747/
+   Licence: CC0 1.0 Universal (Public Domain)
+
+9. De Lisle Commando Carbine Suppressed Shot (w_delisle_shot.ogg)
+   Source: Freesound — "92FS- Suppressed Gunshot" by Astronaut77890
+   URL: https://freesound.org/people/Astronaut77890/sounds/714331/
+   Licence: Creative Commons Attribution 4.0 (CC-BY 4.0)
+   Note: Closest real suppressed pistol-caliber gunshot recording (EQ-shaped to subsonic .45 ACP integral suppressor click-thump; no public-domain De Lisle recording exists online).
+
+10. De Lisle Magazine Out / In (w_delisle_mag_out.ogg, w_delisle_mag_in.ogg)
+    Source: Freesound — "Pistol - Reload, cock, shoot sound effects." by Stepper321
+    URL: https://freesound.org/s/317659
+    Licence: CC0 1.0 Universal (Public Domain)
+    Note: Real pistol box-magazine detach/insert (De Lisle uses a modified M1911 .45 ACP pistol magazine).
