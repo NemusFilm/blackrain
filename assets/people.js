@@ -49,6 +49,12 @@ function combine(g){
 }
 let _heroRifleProto=null,_heroRifleParts=null;
 function rifle(parent,hero=true,fp=false){
+ if(hero&&typeof WW2Weapons!=='undefined'){
+  const gun=WW2Weapons.buildWeapon('delisle',{isHero:true,fp});
+  parent.add(gun);
+  if(fp&&typeof loadingGlove==='function')gun.userData.fpGlove=loadingGlove(gun);
+  return gun;
+ }
  if(hero&&!fp&&_heroRifleProto){
   let gun=_heroRifleProto.clone(true);gun.userData={};parent.add(gun);if(typeof buildReceiver==='function')buildReceiver(gun,false);return gun;
  }

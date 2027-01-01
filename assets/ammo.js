@@ -211,6 +211,59 @@ function supportGlove(gun){
  combine(handgrip)
 }
 function positionAction(a,gun,F){
+ if(gun?.userData?.weaponType==='delisle'&&gun.userData.anim){
+  const anim=gun.userData.anim;
+  const {s,t,focus,hold,pinch}=F;
+  const e=(lo,hi)=>easeBand(t,lo,hi);
+  // Reset De Lisle animatable parts to rest
+  if(anim.bolt){anim.bolt.position.copy(anim.boltRestPos);anim.bolt.rotation.copy(anim.boltRestRot);}
+  if(anim.mag){anim.mag.position.copy(anim.magRestPos);anim.mag.rotation.copy(anim.magRestRot);anim.mag.visible=true;}
+  if(anim.freshMag){anim.freshMag.visible=false;}
+  if(focus<.005&&!a.reload)return null;
+  let handPos=V(-0.014,-0.012,-0.245),side=-1;
+  if(s===0){
+   // Stage 0: Pull De Lisle .45 box magazine straight down out of magwell & drop physically at t>=0.631
+   const reach=e(0,.28),pull=e(.26,.63);
+   const dropped=!!a.ejected||t>=.631;
+   anim.mag.visible=!dropped;
+   anim.mag.position.y=anim.magRestPos.y-pull*.135;
+   handPos.set(mix(-.014,-.012,reach),mix(-.012,anim.mag.position.y-.018,reach),mix(-.245,anim.magRestPos.z,reach));
+   if(dropped)handPos.lerp(V(-.11,-.24,.02),e(.63,1));
+   side=-1;
+  }else if(s===1){
+   // Stage 1: Bring fresh .45 box magazine from waist pouch on a smooth arc and seat into magwell
+   const arc=e(.05,.70),seat=e(.68,.95);
+   anim.mag.visible=t>=.70;
+   const mx=mix(-.13,anim.magRestPos.x,arc)-sin(arc*PI)*.045;
+   const my=mix(-.30,anim.magRestPos.y-.032*(1-seat),arc);
+   const mz=mix(.02,anim.magRestPos.z,arc);
+   if(anim.freshMag){
+    anim.freshMag.visible=t<.70;
+    anim.freshMag.position.set(mx,my,mz);
+    anim.freshMag.rotation.set(.14,0,mix(.42,0,arc));
+   }
+   if(t>=.70)anim.mag.position.y=anim.magRestPos.y-.024*(1-seat);
+   handPos.set(mx,my-.018,mz);
+   side=-1;
+  }else{
+   // Stage 2: Right hand lifts, pulls back, pushes forward and locks the Lee-Enfield turned-down bolt
+   const lift=e(.06,.26)*(1-e(.74,.96));
+   const pull=e(.22,.50)*(1-e(.54,.80));
+   anim.bolt.rotation.z=lift*1.44;
+   anim.bolt.position.z=anim.boltRestPos.z+pull*.088;
+   handPos=V(.044,-.036,.026).applyEuler(anim.bolt.rotation).add(anim.bolt.position);
+   side=1;
+  }
+  if(gun.userData.fpGlove){
+   const h=gun.userData.fpGlove;
+   h.palm.visible=focus>.02;
+   h.palm.position.copy(handPos).add(V(side>0?.02:-.02,-.01,.02));
+   const rolled=clamp(hold+pinch);
+   h.palm.rotation.set(-.08*rolled-.28*(1-rolled),-.12*side,-.22*side);
+  }
+  handPos.side=side;
+  return handPos;
+ }
  const rig=gun.userData.mechanism;
  if(!rig)return null;
  const {s,t,open,lift,hold,pinch}=F;
@@ -257,7 +310,7 @@ function firstAction(a,base,breathe,leg){
 }
 
 // One tap commits all three strokes unless interrupted by an action.
-const strokeNames=['ОТКРЫТЬ','ПАТРОН','ЗАКРЫТЬ'],strokeLengths=[.92,1.31,.86];
+const strokeNames=['МАГАЗИН −','МАГАЗИН +','ЗАТВОР'],strokeLengths=[.92,1.31,.86];
 let reloadPointer=null;
 function resetReload(){
  p.cycle=p.reload=0;p.ejected=false;p.round=0
@@ -272,7 +325,7 @@ function interruptReload(){
 function startStroke(){
  if(!playing||pair||p.lostGun||goneArms(p)||p.out||p.round||p.reload||p.hands||p.swing||p.press||p.flee||p.vault||p.dodge)return false;
  p.reload=1;p.aim=false;closeOrbit=false;awakeHud=p.time+1.6;
- if(p.cycle===0)sound('action',.31,null,1.08,.12);
+ if(p.cycle===0){if(recordings['w_delisle_mag_out'])sound('w_delisle_mag_out',.68,null,1,.18);else sound('action',.31,null,1.08,.12);}
  return true
 }
 function strokeTick(){
@@ -281,10 +334,15 @@ function strokeTick(){
  p.reload=max(0,p.reload-dt/(strokeLengths[step]*factor));
  const u=1-p.reload;
  if(step===0&&u>=.631&&!p.ejected){
-  p.ejected=true;throwCase();clink(.123,1.12)
+  p.ejected=true;
+  const _ar=activeRifle();
+  if(_ar?.userData?.weaponType==='delisle'&&typeof WW2Weapons!=='undefined'&&_ar.userData.anim?.mag){
+   WW2Weapons.spawnDroppedPart('delisle',_ar.userData.anim.mag);
+  }else{throwCase();}
+  clink(.123,1.12)
  }
- if(step===1&&last<.694&&u>=.694)clink(.09,.88);
- if(step===2&&last<.285&&u>=.285)sound('bolt',.51,null,1.02);
+ if(step===1&&last<.694&&u>=.694){if(recordings['w_delisle_mag_in'])sound('w_delisle_mag_in',.72,null,1);else clink(.09,.88);}
+ if(step===2&&last<.285&&u>=.285){if(recordings['w_delisle_bolt'])sound('w_delisle_bolt',.72,null,1);else sound('bolt',.51,null,1.02);}
  if(p.reload>0)return;
  if(step===2){
   p.round=1;p.cycle=0;p.ejected=false;

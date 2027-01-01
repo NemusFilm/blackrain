@@ -766,7 +766,7 @@ function animate(a,f){
    aimLimb(r,i,i+1);r[i+1].quaternion.copy(r[i].quaternion);follow(r,i+2,i+1)
   }
   follow(r,h,2);
-  const _gVec=(!hero&&!a.mountedMg&&gun.userData)?(s<0?gun.userData.gripL:gun.userData.gripR):null;
+  const _gVec=(!a.mountedMg&&gun.userData)?(s<0?gun.userData.gripL:gun.userData.gripR):null;
   let grip=a.mountedMg&&!dead
    ? V(s*0.085, (a.mgPos?.y!=null?a.mgPos.y-(a.y||0)-0.06:1.10), -0.50)
    : (_gVec?_gVec.clone():V(s<0?-.023:.012,-.048,s<0?-.207:.074)).applyQuaternion(gun.quaternion).add(gun.position);
@@ -827,10 +827,11 @@ function animate(a,f){
    const useCrawlHand=(guard||!gun.visible||crawlMoving)?flat:flat*clamp(walk*3.5,0,1);
    grip.lerp(crawlHand,useCrawlHand);
   }
-  if(hero&&!guard&&s>0&&load>0&&workingHand){
+  if(hero&&!guard&&load>0&&workingHand&&s===(workingHand.side||1)){
    // The view weapon has a longer off-screen reach than the articulated third-person arm.
-   workingHand.y=max(-.24,workingHand.y);workingHand.z=min(.193,workingHand.z);
-   const reach=workingHand.applyQuaternion(gun.quaternion).add(gun.position);
+   const _wh=workingHand.clone();
+   _wh.y=max(-.28,_wh.y);_wh.z=min(.193,_wh.z);
+   const reach=_wh.applyQuaternion(gun.quaternion).add(gun.position);
    grip.lerp(reach,load)
   }
   if(guard&&s===loneHand(a)&&strike>0)grip.x+=s*sin(push*TAU)*(a.knife?.32:.19)*strike;

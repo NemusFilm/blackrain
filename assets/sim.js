@@ -608,10 +608,10 @@ function fire(){
  const target=nearestBody(p,start,end);
  launchProjectile(target?.point||end,dir);
  resetReload();p.trigger=.34;p.kick=1;awakeHud=p.time+2.6;
- if(window._cinemaAudio)window._cinemaAudio.playGunshot('rifle22',p,p,p.yaw);
  if(p.norwayParachute&&typeof norwayOnAirborneShot==='function')norwayOnAirborneShot();
- if(window._cinemaVFX)window._cinemaVFX.spawnMuzzleFlash(start.clone().addScaledVector(dir,0.65),dir);
- sound('22',.85,null,1,0,true);bang(p.x,p.z,32);p.stress=min(100,p.stress+3)
+ if(recordings['w_delisle_shot']){sound('w_delisle_shot',.72,null,1,0,false);}
+ else{if(window._cinemaAudio)window._cinemaAudio.playGunshot('rifle22',p,p,p.yaw);sound('22',.42,null,1,0,false);}
+ bang(p.x,p.z,11);p.stress=min(100,p.stress+3)
 }
 function melee(){
  if(!playing||pair||p.swing||p.reload||p.out||p.press||p.dodge)return;

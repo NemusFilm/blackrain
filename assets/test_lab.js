@@ -400,11 +400,10 @@
 
     // Row A (z = -25.6): Weapons & Pickups on white studio pedestals (v0.38: 4 new realistic WWII guns!)
     const rowA = [
-      ['ВИНТОВКА ГЕРОЯ', M.buildHeroRifle(), 1.3],
-      ['DE LISLE', null, 1.35, 'delisle'],
-      ['MP40', null, 1.35, 'mp40'],
-      ['KAR98K ZF 39', null, 1.25, 'kar98k'],
-      ['MG 42 (СОШКИ)', null, 1.15, 'mg42'],
+      ['DE LISLE (ИТАН)', null, 1.4, 'delisle'],
+      ['MP40', null, 1.4, 'mp40'],
+      ['KAR98K ZF 39', null, 1.3, 'kar98k'],
+      ['MG 42 (СОШКИ)', null, 1.2, 'mg42'],
       ['ГРАНАТА', M.buildStickGrenade(), 2.2],
       ['НОЖ', M.buildCombatBlade(), 2.2],
       ['АПТЕЧКА', M.buildMedkit(), 1.8],
