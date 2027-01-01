@@ -685,7 +685,7 @@ function animate(a,f){
   r[4].rotateX(-.099*(1+sin(now*1.9)))
  }
  const action=hero?actionFrame(a):null;
- const _npcReload=(!hero&&!dead&&typeof WW2Weapons!=='undefined')?WW2Weapons.applyWeaponReloadAnim(a,a.mountedMg&&a._mgRig?.weapon?a._mgRig.weapon:gun):null;
+ const _npcReload=((!hero||f.isClone)&&!dead&&typeof WW2Weapons!=='undefined')?WW2Weapons.applyWeaponReloadAnim(a,a.mountedMg&&a._mgRig?.weapon?a._mgRig.weapon:gun):null;
  let load=hero?action.focus:(_npcReload?_npcReload.blend:0),sight=hero?(a.aim||a.trigger>.03):(a.watch>.58&&a.alert>0&&!a.rActive);
  f.armed=mix(f.armed,sight?1:0,smooth);
  let lift=hero?a.pitch*.56:p.duty?.id===a.uid?atan2(-1.28,max(.8,dist(p,a))):a.see?atan2(eye().y-a.y-1.45,max(1,dist(p,a)))*f.armed:0;
@@ -709,7 +709,7 @@ function animate(a,f){
   gun.quaternion.slerp(rotation(.13,.41,.38),load);
   r[4].rotateX(-.32*load)
  }
- if(!hero&&_npcReload&&!guard&&!a.mountedMg){
+ if((!hero||f.isClone)&&_npcReload&&!guard&&!a.mountedMg){
   gun.position.add(_npcReload.gunPosOff);
   gun.rotation.x+=_npcReload.gunRotOff.x;
   gun.rotation.y+=_npcReload.gunRotOff.y;
@@ -771,7 +771,7 @@ function animate(a,f){
    ? V(s*0.085, (a.mgPos?.y!=null?a.mgPos.y-(a.y||0)-0.06:1.10), -0.50)
    : (_gVec?_gVec.clone():V(s<0?-.023:.012,-.048,s<0?-.207:.074)).applyQuaternion(gun.quaternion).add(gun.position);
   if(!a.mountedMg&&!_gVec)grip.y+=.018;
-  if(!hero&&_npcReload&&_npcReload.handTargetLocal&&s===_npcReload.workingSide){
+  if((!hero||f.isClone)&&_npcReload&&_npcReload.handTargetLocal&&s===_npcReload.workingSide){
    if(a.mountedMg&&a._mgRig?.weapon){
     a._mgRig.weapon.updateWorldMatrix(true,false);
     const _wt=_npcReload.handTargetLocal.clone().applyMatrix4(a._mgRig.weapon.matrixWorld);

@@ -178,8 +178,21 @@ function killClone(c) {
 }
 window.killClone = killClone;
 
+function _cloneEnsureMag(c) {
+ if (!c) return;
+ c.weaponType = 'delisle';
+ if (c.rBlend == null || !Number.isFinite(c.rBlend)) c.rBlend = 0;
+ if (c.rStage == null) c.rStage = 0;
+ if (c.rProg == null) c.rProg = 0;
+ if (c.boltCycle == null) c.boltCycle = 0;
+ if (c.magMax == null) c.magMax = 7;
+ if (c.mag == null) c.mag = 7;
+}
+
 function _cloneShoot(c, target) {
- if (!c.round || c.reload > 0 || c.trigger > 0 || c.flinch > 0.12 || c.healing > 0) return;
+ _cloneEnsureMag(c);
+ if (c.rActive || c.mag <= 0 || c.trigger > 0 || c.flinch > 0.12 || c.healing > 0) return;
+ if (c._acqReadyAt && typeof now !== 'undefined' && now < c._acqReadyAt) return;
  const gun = c.model.gun;
  if (!gun) return;
  // Keep the rendered rig at the simulated position (far/hidden rigs are not animated every frame).
@@ -191,16 +204,29 @@ function _cloneShoot(c, target) {
   const fy = c.facing ?? c.yaw ?? 0;
   A = V(c.x + sin(fy) * 0.55, (c.y || 0) + (c.stance === 2 ? 0.5 : c.stance === 1 ? 1.0 : 1.35), c.z - cos(fy) * 0.55);
  }
- const tf = target.model;
- const roll = rand();
- const boneIdx = roll < 0.15 ? 4 : roll < 0.40 ? 2 : roll < 0.56 ? 1 : roll < 0.72 ? 0 : pick([5, 6, 7, 11, 12, 13, 8, 14]);
- // Aim from the simulated target position: distant enemy rigs can be hidden and stale.
- const B = V(target.x, (target.y || 0) + [0.95, 1.22, 1.12, 1.5, 1.55][boneIdx === 4 ? 4 : boneIdx === 2 ? 2 : boneIdx === 1 ? 1 : boneIdx === 0 ? 0 : 3] * (target.stance === 2 ? 0.45 : target.stance === 1 ? 0.78 : 1), target.z);
- // Nervous/cowardly clones have wider aim jitter when afraid or panicking
- const spread = 0.012 + (c.fear || 0) * 0.00015 + (c.panic || 0) * 0.0002;
- B.x += ran(-spread, spread);
- B.y += ran(-spread * 0.8, spread * 0.8);
- B.z += ran(-spread, spread);
+ // Human accuracy: center mass by default, occasional head, spread grows with range, movement, stance and fear.
+ const stanceK = target.stance === 2 ? 0.48 : target.stance === 1 ? 0.78 : 1;
+ const dAim = Math.hypot(target.x - c.x, target.z - c.z);
+ const headTry = rand() < 0.07;
+ const aimH = (headTry ? 1.56 : 1.16) * stanceK;
+ const B = V(target.x, (target.y || 0) + aimH, target.z);
+ let sigma = 0.016 + dAim * 0.0032;
+ if ((c.striding || 0) > 0.15 || c.running) sigma *= 1.65;
+ if ((target.striding || 0) > 0.2) sigma *= 1.25;
+ if (c.stance === 1) sigma *= 0.82;
+ if (c.stance === 2) sigma *= 0.68;
+ sigma *= 1 + (c.fear || 0) / 160 + (c.panic || 0) / 120;
+ c._aimClimb = (c._aimClimb || 0) * 0.75;
+ const climb = c._aimClimb;
+ c._aimClimb += 0.012;
+ const gauss = () => (rand() + rand() + rand() - 1.5) / 1.5;
+ const sideX = -(target.z - c.z) / Math.max(0.001, dAim);
+ const sideZ = (target.x - c.x) / Math.max(0.001, dAim);
+ const lat = gauss() * sigma * Math.max(4, dAim);
+ const vert = gauss() * sigma * Math.max(4, dAim) * 0.85 + climb;
+ B.x += sideX * lat;
+ B.z += sideZ * lat;
+ B.y += vert;
  const dir = delta(B, A).normalize();
  const end = A.clone().addScaledVector(dir, 58);
  ordnance(patrolAmmo('22-bullet'), c, A, end, 0, 640);
@@ -218,8 +244,10 @@ function _cloneShoot(c, target) {
  spark(A, null);
  if (typeof spawnCasing === 'function') spawnCasing(A, dir, 0);
  if (dist(c, p) < 28) sound('22', clamp(0.42 - dist(c, p) * 0.011, 0.1, 0.42), c, ran(0.95, 1.05));
- c.round = 0;
- c.reload = 0.62;
+ c.mag = Math.max(0, (c.mag == null ? 7 : c.mag) - 1);
+ c.round = c.mag > 0 ? 1 : 0;
+ c.boltCycle = 1;
+ if (c.mag <= 0 && typeof WW2Weapons !== 'undefined') WW2Weapons.startNpcReload(c, false);
  c.trigger = 0.3;
  c.kick = 1.0;
 }
@@ -355,10 +383,10 @@ function tickClones() {
   c.healCooldown = max(0, (c.healCooldown || 0) - dt);
   c.fear = clamp((c.fear || 0) - dt * 3.5, 0, 100);
   c.panic = clamp((c.panic || 0) - dt * 5.0, 0, 100);
-  if (c.reload > 0) {
-   c.reload = max(0, c.reload - dt);
-   if (c.reload <= 0) c.round = 1;
-  }
+  _cloneEnsureMag(c);
+  if (typeof WW2Weapons !== 'undefined') WW2Weapons.tickNpcReload(c, dt);
+  c.round = (!c.rActive && (c.mag == null || c.mag > 0)) ? 1 : 0;
+  if (!c.rActive && c.mag <= 0 && typeof WW2Weapons !== 'undefined') WW2Weapons.startNpcReload(c, false);
 
   syncBleed(c);
   if (c.bleed > 0 && c.healing <= 0) {
@@ -487,7 +515,17 @@ function tickClones() {
 
    if (hasLos && d <= 56 && c.flinch <= 0.15) {
     // Aggressive: stand and shoot whenever an enemy is in sight
-    c.aim = !c.reload;
+    c.aim = !c.rActive;
+    if (c.targetUid && c._acqUid !== c.targetUid) {
+     c._acqUid = c.targetUid;
+     c._acqReadyAt = (typeof now !== 'undefined' ? now : 0) + ran(0.35, 0.9);
+    }
+    if (c.rActive) {
+     c.stance = goneLegs(c) ? 2 : 1;
+     c.aim = false;
+    } else if (c.mag > 0 && c.mag <= 2 && !c.losCache && typeof WW2Weapons !== 'undefined') {
+     WW2Weapons.startNpcReload(c, true);
+    }
     c.fear = min(c.fear || 0, 25); c.panic = min(c.panic || 0, 20);
     c.decisionClock = (c.decisionClock || 0) - dt;
     if (c.decisionClock <= 0) {
@@ -511,7 +549,7 @@ function tickClones() {
      moveX = sin(strafeA) * 0.42 * sin(now * 1.4 + c.seq);
      moveZ = -cos(strafeA) * 0.42 * sin(now * 1.4 + c.seq);
     }
-    if (abs(turn(angToEnemy - c.yaw)) < 0.32 && c.round && c.reload <= 0) {
+    if (abs(turn(angToEnemy - c.yaw)) < 0.32 && !c.rActive && c.mag > 0) {
      _cloneShoot(c, best);
     }
    } else {

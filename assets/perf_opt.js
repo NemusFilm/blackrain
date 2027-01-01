@@ -564,6 +564,29 @@
     return out;
   }
 
+  // v0.38-hotfix3: Test Lab zone of a static batch. A mesh that physically spans more than one room
+  // (outer walls running past several rooms, partition walls sitting on a room boundary) must NOT be
+  // bound to the single room under its centre: the room PVS would hide it while the player stands in
+  // the neighbouring room, making the wall look transparent. Such batches get no zone (always eligible).
+  const _LAB_ZONE_RECTS = [
+    [-29.5, -7.0, -27.5, -9.0], [-29.5, -7.0, -9.0, 9.0], [-29.5, -7.0, 9.0, 27.5],
+    [7.0, 29.5, -27.5, -9.0], [7.0, 29.5, -9.0, 9.0], [7.0, 29.5, 9.0, 27.5],
+  ];
+  function _labBatchZone(classifier, box, cx, cz) {
+    const z = classifier(cx, cz);
+    const eps = 0.02;
+    let hits = 0;
+    let hubHit = false;
+    for (let i = 0; i < _LAB_ZONE_RECTS.length; i++) {
+      const r = _LAB_ZONE_RECTS[i];
+      if (box.max.x > r[0] + eps && box.min.x < r[1] - eps && box.max.z > r[2] + eps && box.min.z < r[3] - eps) hits++;
+    }
+    // Hub strip x in [-7, 7] (outside the wing rooms)
+    if (box.max.x > -7.0 + eps && box.min.x < 7.0 - eps) hubHit = true;
+    if (hits + (hubHit ? 1 : 0) > 1) return '';
+    return z;
+  }
+
   function optimizeStaticWorld(rootGroup, opts) {
     if (!rootGroup) return { merged: 0, batches: 0 };
     const o = opts || {};
@@ -630,7 +653,7 @@
         return;
       }
 
-      const zId = o.zoneClassifier ? o.zoneClassifier(_tmpCenter.x, _tmpCenter.z) : '';
+      const zId = o.zoneClassifier ? _labBatchZone(o.zoneClassifier, _tmpBox, _tmpCenter.x, _tmpCenter.z) : '';
       const cx = Math.floor(_tmpCenter.x / cellSize);
       const cz = Math.floor(_tmpCenter.z / cellSize);
       const key = zId + '|' + obj.material.id + '|' + (obj.castShadow ? 1 : 0) + '|' + (obj.receiveShadow ? 1 : 0) + '|' + (obj.renderOrder || 0) + '|' + cx + ',' + cz;

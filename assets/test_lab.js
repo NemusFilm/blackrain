@@ -992,6 +992,7 @@
           if (typeof clones !== 'undefined' && clones.length > before) {
             const c = clones[clones.length - 1];
             c.x = sx; c.z = sz; c.y = 0;
+            if (c.model && c.model.root) c.model.root.position.set(sx, 0, sz);
             spawned++;
           }
         }
@@ -1005,6 +1006,7 @@
         alert: _npcAiMode === 'aggressive' ? 60 : 0,
       }) : null;
       if (a) {
+        if (a.model && a.model.root) a.model.root.position.set(a.x, a.y || 0, a.z);
         if (t === 'patrol_squad') {
           a.patrolSquad = true;
           a.patrolSlot = i;

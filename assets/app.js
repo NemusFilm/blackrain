@@ -209,6 +209,10 @@ function cameraTick(){
    if(_perfR)_perfR.setActorVisible(a.model.root,false); else a.model.root.visible=false;
    _simRedVis++;
   }
+  if(!a.dead&&a.hp>0){
+   a.model.root.position.set(a.x,a.y||0,a.z);
+   if(!a.model.root.matrixWorldAutoUpdate){a.model.root.matrixWorldAutoUpdate=true;}
+  }
   if(a.model.root.visible){
    const settled=a.dead&&a.model.rag&&a.model.rag.age>4;
    if(!settled||!a.model._frozenPose){
@@ -247,6 +251,8 @@ function cameraTick(){
     if(a.model._sniperLaser)a.model._sniperLaser.visible=false;
    }
   }else{
+   // Keep the hidden rig on the simulated body so it cannot reappear at a stale spawn/origin.
+   if(!a.dead&&a.hp>0)a.model.root.position.set(a.x,a.y||0,a.z);
    if(a.model._glintMesh)a.model._glintMesh.visible=false;
    if(a.model._sniperLaser)a.model._sniperLaser.visible=false;
   }
@@ -269,6 +275,7 @@ function cameraTick(){
    if(_perfR)_perfR.setActorVisible(c.model.root,false); else c.model.root.visible=false;
    _simRedVis++;
   }
+  if(!c.dead&&c.hp>0)c.model.root.position.set(c.x,c.y||0,c.z);
   if(c.model.root.visible){
    const settled=c.dead&&c.model.rag&&c.model.rag.age>3.5;
    if(!settled||!c.model._frozenPose){
@@ -368,7 +375,7 @@ function draw(){
   const _cx=camera.position.x,_cz=camera.position.z;
   const _fwd=camera.getWorldDirection(window._drawFwd||(window._drawFwd=new T.Vector3()));
   const _fx=_fwd.x,_fz=_fwd.z,_fl=hypot(_fx,_fz)||1,_nx=_fx/_fl,_nz=_fz/_fl;
-  const _maxD2=(isNw?78:(isMK?52:38))**2;
+  const _maxD2=(isNw?78:(isLab?84:(isMK?52:38)))**2;
   const _perf=typeof BlackRainPerf!=='undefined'?BlackRainPerf:null;
   const _setVis=(r,v)=>{if(_perf)_perf.setActorVisible(r,v);else r.visible=v;};
   const _cullList=window._drawCullList||(window._drawCullList=[]);
@@ -388,6 +395,10 @@ function draw(){
   for(let _ci=0;_ci<_cullList.length;_ci++){
    const _e=_cullList[_ci],_m=_e.model;
    if(!_m||!_m.root)continue;
+   if(!_e.dead&&_e.hp>0){
+    _m.root.position.x=_e.x; _m.root.position.z=_e.z;
+    if(!_m.root.matrixWorldAutoUpdate)_m.root.matrixWorldAutoUpdate=true;
+   }
    if(!!_e.under!==!!p.under&&!p.climb){_setVis(_m.root,false);continue;}
    if((_e.dead||_e.hp<=0)&&!_corpseKeep.has(_e)){_setVis(_m.root,false);continue;}
    const _dx=_e.x-_cx,_dz=_e.z-_cz,_d2=_dx*_dx+_dz*_dz;

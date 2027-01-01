@@ -711,7 +711,7 @@ function hostileFire(a,d,tgt=p){
  let chance=clamp((sn?.82:mg?.46:.58)-d*(sn?.006:.011)-(tgt.striding||0)*.12-(tgt.stance||0)*.085,.12,.93);
  // v0.15: Full-body aim distribution (head/face, chest, abdomen, pelvis/groin/buttocks, arms, thighs/knees/shins)
  const roll=rand();
- const boneIdx=roll<(sn?.22:.14)?4:roll<.38?2:roll<.52?1:roll<.68?0:roll<.78?pick([8,9,14,15]):pick([5,6,7,11,12,13]);
+ const boneIdx=roll<(sn?.12:.07)?4:roll<.38?2:roll<.52?1:roll<.68?0:roll<.78?pick([8,9,14,15]):pick([5,6,7,11,12,13]);
  const land=rand()<chance;
  const gun=a.model.gun;
  a.model.root.updateMatrixWorld(true);
