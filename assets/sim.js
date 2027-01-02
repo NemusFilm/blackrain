@@ -615,7 +615,8 @@ function fire(){
  bang(p.x,p.z,11);p.stress=min(100,p.stress+3)
 }
 function melee(){
- if(!playing||pair||p.swing||p.reload||p.out||p.press||p.dodge)return;
+ if(!playing||pair||p.swing||p.out||p.press||p.dodge)return;
+ if(p.reload)interruptReload();
  if(goneArms(p)===3&&(goneLegs(p)||p.stance!==0)){say('Нет опоры для удара');return}
  if(p.stamina<16){say('Нужно отдышаться');return}
  p.attack=goneArms(p)===3?'kick':p.knife?'knife':!p.hands?'stock':!goneLegs(p)&&p.stance===0&&p.attack==='fist'&&now-p.hitTime<1.66?'kick':'fist';
@@ -1125,6 +1126,7 @@ function tickPlayer(){
  p.stamina=clamp(p.stamina+dt*(run?-12:p.swing||p.dodge?0:18-p.thirst*.09-p.hunger*.05),0,100);
  for(let i of ['kick','flinch','trigger','swing','dodge','guard','alert','voice'])p[i]=max(0,p[i]-dt*(i==='kick'?4.6:1));
  if(p.swing&&!p.contact&&p.swing<=p.duration*.49){p.contact=true;connect()}
+ if(p.reload&&(p.running||p.flinch>.35))interruptReload();
  if(p.reload)strokeTick();
  physiological()
 }

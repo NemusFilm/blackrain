@@ -598,7 +598,8 @@ function computeFacialState(a, f) {
   const fearVal = a.fear || 0;
   const panicVal = a.panic || 0;
   const stamina = a.stamina ?? 100;
-  const effort = clamp((f.gait?.effort || 0) + (a.running ? 0.45 : 0) + max(0, (55 - stamina) / 55) * 0.75, 0, 1.3);
+  const reloading = (a.reload || 0) > 0.05 || !!a.rActive;
+  const effort = clamp((f.gait?.effort || 0) + (a.running ? 0.45 : 0) + (reloading ? 0.28 : 0) + max(0, (55 - stamina) / 55) * 0.75, 0, 1.3);
   const hurt = (a.sinceHit || 0) > 0 || (a.bleed || 0) > 0.35 || painVal > 28 || hpFrac < 0.55;
   const aiming = !!a.aim || (a.reload || 0) > 0;
   const attacking = (a.swing || 0) > 0 || (a.trigger || 0) > 0 || (a.kick || 0) > 0;

@@ -522,7 +522,7 @@
       follow(r, h, 2);
       if (gone & (1 << side)) continue;
 
-      const gVec = side ? gL : gR;
+      const gVec = side ? gR : gL;
       const target = _v1.copy(gVec).applyQuaternion(gun.quaternion).add(gun.position);
 
       // During active reload, blend working hand smoothly to reload action point
@@ -594,8 +594,10 @@
 
     // Determine whether Ethan is currently idle
     const speed = ctx.stride ? (ctx.stride.speed || 0) : (ctx.walk || 0);
+    const isReloading = (ctx.load || 0) > 0.04 || (a.reload || 0) > 0.04 || !!(a._labReloadPreview && a.rActive);
     const isMoving = !previewForced && (speed > 0.12 || (ctx.walk || 0) > 0.16 || ctx.sprint > 0.1);
-    const targetWeight = isMoving ? 0 : 1;
+    const targetWeight = (isMoving || isReloading) ? 0 : 1;
+    if (isReloading) { st.wasLoading = true; st.idleWeight = Math.min(st.idleWeight, Math.max(0, 1 - (ctx.load || 1))); }
 
     // Smoothly blend idleWeight (Motion Matching + Inertialization on entry/exit)
     const prevWeight = st.idleWeight;

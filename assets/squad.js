@@ -387,7 +387,7 @@ function npc(a){
    if(_mgOk&&lineSafe(a,_muz,_targetEye(tgt)))hostileFire(a,d,tgt);
    else{a.fire=.27;a.replan=0}
   }
- }else{a.wind=0;a.glint=0;if(sn&&a.fire>1.1)a.stance=1;else if(sn)a.stance=0;if(typeof WW2Weapons!=='undefined'&&!a.rActive&&a.mag>0&&a.mag<=Math.ceil((a.magMax||5)*0.35)&&rand()<dt*0.28)WW2Weapons.startNpcReload(a,true);}
+ }else{a.wind=0;a.glint=0;if(sn&&a.fire>1.1)a.stance=1;else if(sn)a.stance=0;if(typeof WW2Weapons!=='undefined'&&!a.rActive&&(a.magMax||1)>1&&a.mag>0&&a.mag<=Math.ceil((a.magMax||5)*0.35)&&rand()<dt*0.28)WW2Weapons.startNpcReload(a,true);}
  if(gunner||a.throwTime>0)return;
  if(a.see&&d<6.9){
   const dir=atan2(a.x-tgt.x,a.z-tgt.z),x=sin(dir)*dt*2.35,z=cos(dir)*dt*2.35;

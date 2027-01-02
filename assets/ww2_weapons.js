@@ -384,7 +384,9 @@
     delisle: {
       name: 'Карабин De Lisle',
       length: 0.96,
-      magMax: 7,
+      magMax: 1,
+      singleRound: true,
+      hasMag: false,
       burstMin: 1, burstMax: 1,
       fireInterval: 0.92,
       burstCooldown: [1.35, 2.25],
@@ -395,9 +397,9 @@
       gripR: [0.008, -0.024, 0.092],
       gripL: [-0.014, -0.012, -0.245],
       stages: [
-        { name: 'MAG_OUT', dur: 0.78, sound: 'w_delisle_mag_out', soundAt: 0.36, dropAt: 0.62 },
-        { name: 'MAG_IN',  dur: 0.96, sound: 'w_delisle_mag_in',  soundAt: 0.68 },
-        { name: 'BOLT',    dur: 0.80, sound: 'w_delisle_bolt',    soundAt: 0.28 }
+        { name: 'BOLT_OPEN',  label: 'ЗАТВОР −', dur: 0.80, sound: 'w_delisle_bolt',   soundAt: 0.16, caseAt: 0.56 },
+        { name: 'ROUND_IN',   label: 'ПАТРОН +', dur: 1.12, sound: 'w_delisle_mag_in', soundAt: 0.68, soundRate: 1.24 },
+        { name: 'BOLT_CLOSE', label: 'ЗАТВОР +', dur: 0.78, sound: 'w_delisle_bolt',   soundAt: 0.24, soundRate: 0.94 }
       ],
       shotSound: 'w_delisle_shot',
       boltSound: 'w_delisle_bolt'
@@ -406,6 +408,8 @@
       name: 'Пулемёт MG 42',
       length: 1.22,
       magMax: 50,
+      singleRound: false,
+      hasMag: true,
       burstMin: 10, burstMax: 16,
       fireInterval: 0.050, // ~1200 RPM
       burstCooldown: [1.10, 1.85],
@@ -416,9 +420,11 @@
       gripR: [0.006, -0.088, 0.028],
       gripL: [-0.046, -0.018, -0.305],
       stages: [
-        { name: 'COVER_OPEN', dur: 1.04, sound: 'w_mg42_cover_open', soundAt: 0.24, dropAt: 0.68 },
-        { name: 'BELT_LOAD',  dur: 1.36, sound: 'w_mg42_belt',       soundAt: 0.38 },
-        { name: 'COVER_CLOSE',dur: 0.98, sound: 'w_mg42_cover_close',soundAt: 0.35 }
+        { name: 'COVER_OPEN',  label: 'КРЫШКА +',  dur: 0.78, sound: 'w_mg42_cover_open',  soundAt: 0.24 },
+        { name: 'DRUM_OUT',    label: 'КОРОБ −',   dur: 0.76, sound: 'w_mp40_mag_out',     soundAt: 0.28, soundRate: 0.78, dropAt: 0.56 },
+        { name: 'DRUM_IN',     label: 'КОРОБ +',   dur: 0.94, sound: 'w_mp40_mag_in',      soundAt: 0.62, soundRate: 0.76 },
+        { name: 'BELT_LAY',    label: 'ЛЕНТА',     dur: 0.86, sound: 'w_mg42_belt',        soundAt: 0.34 },
+        { name: 'COVER_CLOSE', label: 'КРЫШКА/З.', dur: 1.04, sound: 'w_mg42_cover_close', soundAt: 0.26, sound2: 'w_mp40_cock', sound2At: 0.72, sound2Rate: 0.78 }
       ],
       shotSound: 'w_mg42_shot',
       burstSound: 'w_mg42_burst'
@@ -426,7 +432,9 @@
     kar98k: {
       name: 'Kar98k ZF 39',
       length: 1.11,
-      magMax: 5,
+      magMax: 1,
+      singleRound: true,
+      hasMag: false,
       burstMin: 1, burstMax: 1,
       fireInterval: 1.55,
       burstCooldown: [1.85, 2.95],
@@ -437,9 +445,9 @@
       gripR: [0.008, -0.024, 0.095],
       gripL: [-0.014, -0.012, -0.265],
       stages: [
-        { name: 'BOLT_OPEN',  dur: 0.74, sound: 'w_kar98k_bolt_open',  soundAt: 0.24 },
-        { name: 'CLIP_LOAD',  dur: 1.24, sound: 'w_kar98k_clip',       soundAt: 0.36 },
-        { name: 'BOLT_CLOSE', dur: 0.78, sound: 'w_kar98k_bolt_close', soundAt: 0.25, dropAt: 0.44 }
+        { name: 'BOLT_OPEN',  label: 'ЗАТВОР −', dur: 0.82, sound: 'w_kar98k_bolt_open',  soundAt: 0.18, caseAt: 0.56 },
+        { name: 'ROUND_IN',   label: 'ПАТРОН +', dur: 1.14, sound: 'w_kar98k_clip',       soundAt: 0.66, soundRate: 1.18 },
+        { name: 'BOLT_CLOSE', label: 'ЗАТВОР +', dur: 0.80, sound: 'w_kar98k_bolt_close', soundAt: 0.24 }
       ],
       shotSound: 'w_kar98k_shot',
       boltSound: 'w_kar98k_bolt_open'
@@ -448,6 +456,8 @@
       name: 'MP40',
       length: 0.83,
       magMax: 32,
+      singleRound: false,
+      hasMag: true,
       burstMin: 4, burstMax: 7,
       fireInterval: 0.115, // ~520 RPM
       burstCooldown: [1.15, 2.15],
@@ -458,9 +468,10 @@
       gripR: [0.006, -0.078, 0.048],
       gripL: [-0.012, -0.068, -0.205],
       stages: [
-        { name: 'MAG_OUT', dur: 0.80, sound: 'w_mp40_mag_out', soundAt: 0.34, dropAt: 0.62 },
-        { name: 'MAG_IN',  dur: 1.02, sound: 'w_mp40_mag_in',  soundAt: 0.70 },
-        { name: 'COCK',    dur: 0.66, sound: 'w_mp40_cock',    soundAt: 0.34 }
+        { name: 'MAG_OUT',   label: 'МАГАЗИН −', dur: 0.76, sound: 'w_mp40_mag_out', soundAt: 0.28, dropAt: 0.54 },
+        { name: 'MAG_POUCH', label: 'ПОДСУМОК',  dur: 0.62, sound: 'w_mp40_mag_out', soundAt: 0.22, soundRate: 1.38, soundGain: 0.22 },
+        { name: 'MAG_IN',    label: 'МАГАЗИН +', dur: 0.78, sound: 'w_mp40_mag_in',  soundAt: 0.58 },
+        { name: 'COCK',      label: 'ЗАТВОР',    dur: 0.68, sound: 'w_mp40_cock',    soundAt: 0.34 }
       ],
       shotSound: 'w_mp40_shot'
     }
@@ -560,20 +571,25 @@
     anim.boltRestPos = bolt.position.clone();
     anim.boltRestRot = bolt.rotation.clone();
 
-    // Animatable MAGAZINE (short modified M1911 .45 ACP box mag with beveled body, floorplate, witness holes & top round)
-    const mag = new T.Group();
-    mag.position.set(0, -0.046, -0.056);
-    addBevelBox(mag, M.bluedSteel, 0.024, 0.096, 0.044, 0.0025, 0, 0, 0, 0.14, 0, 0, 3);
-    addBevelBox(mag, M.wornSteel, 0.029, 0.009, 0.052, 0.002, 0, -0.048, 0.007, 0.14, 0, 0, 2);
-    for (let k = 0; k < 4; k++) {
-      addCyl(mag, M.brass, 0.0022, 0.0022, 0.026, 10, 0, 0.022 - k * 0.016, 0.002, 0, 0, PI / 2); // witness holes showing brass
-    }
-    addCyl(mag, M.brass, 0.0058, 0.0058, 0.024, 14, 0, 0.050, -0.004, PI / 2);
-    addCyl(mag, M.copper, 0.0055, 0.0038, 0.010, 14, 0, 0.050, -0.020, PI / 2);
-    g.add(mag);
-    anim.mag = mag;
-    anim.magRestPos = mag.position.clone();
-    anim.magRestRot = mag.rotation.clone();
+    // Single-round De Lisle (v0.41): NO detachable box magazine — flush steel floorplate + single 3D .45 ACP cartridge for hand-loading
+    addBevelBox(g, M.bluedSteel, 0.028, 0.008, 0.072, 0.002, 0, -0.016, -0.052, 0, 0, 0, 2);
+    addScrew(g, M.wornSteel, 0, -0.020, -0.022, 0.0032, 'y');
+    addScrew(g, M.wornSteel, 0, -0.020, -0.082, 0.0032, 'y');
+
+    const round = new T.Group();
+    round.position.set(0.018, 0.045, -0.024);
+    // Detailed .45 ACP single cartridge (rim + brass case + copper round-nose bullet)
+    addLatheZ(round, M.brass, [
+      [0.016, 0.0062], [0.014, 0.0062], [0.013, 0.0052], [0.011, 0.0060], [-0.012, 0.0060]
+    ], 18, 0, 0, 0);
+    addLatheZ(round, M.copper, [
+      [-0.012, 0.0058], [-0.020, 0.0054], [-0.025, 0.0036], [-0.028, 0.0005]
+    ], 18, 0, 0, 0);
+    round.visible = false;
+    g.add(round);
+    anim.round = round;
+    anim.roundRestPos = round.position.clone();
+    anim.roundRestRot = round.rotation.clone();
 
     return { group: g, anim };
   }
@@ -584,7 +600,6 @@
     addBevelBox(g, M.walnut, 0.046, 0.046, 0.27, 0.005, 0, 0.002, -0.25, 0, 0, 0, 1);
     addBox(g, M.bluedSteel, 0.040, 0.054, 0.20, 0, 0.022, -0.02);
     addCyl(g, M.darkParker, 0.025, 0.026, 0.50, 14, 0, 0.038, -0.38, PI / 2);
-    addBox(g, M.bluedSteel, 0.024, 0.092, 0.044, 0, -0.044, -0.056, 0.14);
     return g;
   }
 
@@ -865,24 +880,21 @@
     anim.boltRestPos = bolt.position.clone();
     anim.boltRestRot = bolt.rotation.clone();
 
-    // Animatable 5-ROUND STRIPPER CLIP (hidden until reload stage 1)
-    const clip = new T.Group();
-    clip.position.set(0.014, 0.078, -0.048);
-    clip.rotation.set(0, 0, -0.32);
-    addBevelBox(clip, M.wornSteel, 0.014, 0.062, 0.012, 0.0015, 0, 0, 0.028, 0, 0, 0, 2);
-    const clipRounds = new T.Group();
-    for (let i = 0; i < 5; i++) {
-      const ry = -0.022 + i * 0.011;
-      addCyl(clipRounds, M.brass, 0.0052, 0.0052, 0.050, 12, 0, ry, 0, PI / 2);
-      addCyl(clipRounds, M.copper, 0.0048, 0.0016, 0.022, 12, 0, ry, -0.035, PI / 2);
-    }
-    clip.add(clipRounds);
-    clip.visible = false;
-    g.add(clip);
-    anim.clip = clip;
-    anim.clipRounds = clipRounds;
-    anim.clipRestPos = clip.position.clone();
-    anim.clipRestRot = clip.rotation.clone();
+    // Single-round Kar98k ZF 39 (v0.41): NO stripper clip — single 3D 7.92x57mm Mauser cartridge hand-fed into chamber
+    const round = new T.Group();
+    round.position.set(0.020, 0.047, -0.036);
+    addLatheZ(round, M.brass, [
+      [0.032, 0.0060], [0.030, 0.0060], [0.028, 0.0050], [0.026, 0.0059],
+      [-0.010, 0.0054], [-0.017, 0.0045], [-0.024, 0.0045]
+    ], 18, 0, 0, 0);
+    addLatheZ(round, M.copper, [
+      [-0.024, 0.0042], [-0.035, 0.0038], [-0.046, 0.0018], [-0.052, 0.0004]
+    ], 18, 0, 0, 0);
+    round.visible = false;
+    g.add(round);
+    anim.round = round;
+    anim.roundRestPos = round.position.clone();
+    anim.roundRestRot = round.rotation.clone();
 
     return { group: g, anim };
   }
@@ -1141,22 +1153,15 @@
   }
 
   // =========================================================================
-  // Physical Dropped Magazines / Gurttrommel Drums / Kar98k Stripper Clips
+  // Physical Dropped Magazines (MP40), Gurttrommel Drums (MG 42) & Spent Brass Cases
   // =========================================================================
   const droppedParts = [];
 
   function spawnDroppedPart(wType, sourceNode, worldParent) {
-    if (!sourceNode) return;
-    const M = getMaterials();
-    let mesh;
-    if (wType === 'kar98k') {
-      mesh = new T.Group();
-      addBevelBox(mesh, M.wornSteel, 0.014, 0.060, 0.010, 0.0015, 0, 0, 0, 0, 0, 0, 1);
-      addBox(mesh, M.bluedSteel, 0.016, 0.012, 0.014, 0, 0.024, 0);
-    } else {
-      mesh = sourceNode.clone(true);
-      mesh.visible = true;
-    }
+    // v0.41: Single-round rifles (De Lisle, Kar98k) NEVER drop magazines or clips!
+    if (!sourceNode || wType === 'delisle' || wType === 'kar98k') return;
+    const mesh = sourceNode.clone(true);
+    mesh.visible = true;
     let parent = worldParent || global.city;
     if (!parent) {
       let cur = sourceNode;
@@ -1172,20 +1177,67 @@
     mesh.quaternion.copy(wq);
     parent.add(mesh);
 
-    const ejectDir = wType === 'kar98k'
-      ? new T.Vector3(0.45 + Math.random() * 0.4, 0.95 + Math.random() * 0.4, -0.15).applyQuaternion(wq)
-      : new T.Vector3((Math.random() - 0.5) * 0.45, -0.25, (Math.random() - 0.5) * 0.35);
+    const ejectDir = new T.Vector3(
+      (Math.random() - 0.5) * 0.42,
+      wType === 'mg42' ? -0.18 : -0.28,
+      (Math.random() - 0.5) * 0.34
+    );
 
     droppedParts.push({
       mesh,
+      isCase: false,
       vel: ejectDir,
-      spin: new T.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 9),
+      spin: new T.Vector3((Math.random() - 0.5) * 8.5, (Math.random() - 0.5) * 6.5, (Math.random() - 0.5) * 8.5),
       age: 0,
       bounces: 0,
       resting: false,
-      floorY: (typeof global.terrainY === 'function' ? global.terrainY(wp.x, wp.z) : 0) + (wType === 'mg42' ? 0.045 : 0.018)
+      floorY: (typeof global.terrainY === 'function' ? global.terrainY(wp.x, wp.z) : 0) + (wType === 'mg42' ? 0.048 : 0.018)
     });
-    if (droppedParts.length > 16) {
+    if (droppedParts.length > 20) {
+      const old = droppedParts.shift();
+      if (old.mesh.parent) old.mesh.parent.remove(old.mesh);
+    }
+  }
+
+  function spawnDroppedCase(wType, gun, worldParent) {
+    if (!gun) return;
+    const M = getMaterials();
+    const port = gun.userData && gun.userData.port;
+    const srcNode = port || gun;
+    srcNode.updateWorldMatrix(true, false);
+    const wp = new T.Vector3(), wq = new T.Quaternion();
+    srcNode.getWorldPosition(wp);
+    srcNode.getWorldQuaternion(wq);
+
+    const cMesh = new T.Group();
+    const len = wType === 'kar98k' ? 0.056 : 0.028;
+    const rad = wType === 'kar98k' ? 0.0058 : 0.0060;
+    addCyl(cMesh, M.brass, rad, rad, len, 12, 0, 0, 0, PI / 2);
+    cMesh.position.copy(wp);
+    cMesh.quaternion.copy(wq);
+
+    let parent = worldParent || global.city;
+    if (!parent) {
+      let cur = gun;
+      while (cur && cur.parent) cur = cur.parent;
+      parent = cur;
+    }
+    if (!parent) return;
+    parent.add(cMesh);
+
+    const vel = new T.Vector3(0.95 + Math.random() * 0.45, 1.25 + Math.random() * 0.45, 0.12 + (Math.random() - 0.5) * 0.25).applyQuaternion(wq);
+    vel.y = Math.max(0.85, vel.y);
+    droppedParts.push({
+      mesh: cMesh,
+      isCase: true,
+      vel,
+      spin: new T.Vector3(18 + Math.random() * 12, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 18),
+      age: 0,
+      bounces: 0,
+      resting: false,
+      floorY: (typeof global.terrainY === 'function' ? global.terrainY(wp.x, wp.z) : 0) + 0.008
+    });
+    if (droppedParts.length > 24) {
       const old = droppedParts.shift();
       if (old.mesh.parent) old.mesh.parent.remove(old.mesh);
     }
@@ -1209,14 +1261,15 @@
       d.mesh.rotation.z += d.spin.z * dt;
       if (d.mesh.position.y <= d.floorY) {
         d.mesh.position.y = d.floorY;
-        if (Math.abs(d.vel.y) > 0.55 && d.bounces < 3) {
-          d.vel.y = -d.vel.y * 0.32;
-          d.vel.x *= 0.55;
-          d.vel.z *= 0.55;
-          d.spin.multiplyScalar(0.5);
+        if (Math.abs(d.vel.y) > 0.42 && d.bounces < 3) {
+          d.vel.y = -d.vel.y * (d.isCase ? 0.36 : 0.30);
+          d.vel.x *= 0.56;
+          d.vel.z *= 0.56;
+          d.spin.multiplyScalar(0.55);
           d.bounces++;
-          if (typeof global.sound === 'function') {
-            global.sound('bolt', 0.14, d.mesh.position, 1.35 + Math.random() * 0.2);
+          if (d.bounces === 1) {
+            if (d.isCase && typeof global.clink === 'function') global.clink(0.14, 0.88 + Math.random() * 0.18);
+            else if (typeof global.sound === 'function') global.sound('bolt', 0.14, d.mesh.position, 1.35 + Math.random() * 0.2);
           }
         } else {
           d.resting = true;
@@ -1227,7 +1280,7 @@
   }
 
   // =========================================================================
-  // Staged NPC Reload State Machine (mirroring Ethan's ammo.js stages)
+  // Staged Reload State Machine (All NPCs, Allies, Enemies & Room 6 Preview)
   // =========================================================================
   function initNpcWeaponState(a) {
     if (!a) return;
@@ -1235,13 +1288,15 @@
     const spec = WEAPON_SPECS[wType];
     a.weaponType = wType;
     a.magMax = spec.magMax;
-    if (a.mag == null) a.mag = spec.magMax;
+    if (a.mag == null || a.mag > spec.magMax) a.mag = spec.magMax;
     a.rStage = 0;
     a.rProg = 0;
     a.rActive = false;
     a.rBlend = 0;
     a.rSoundFired = false;
+    a.rSound2Fired = false;
     a.rDropFired = false;
+    a.rCaseFired = false;
     a.rPartial = false;
     a.boltCycle = 0;
   }
@@ -1250,13 +1305,18 @@
     if (!a || a.dead || a.hp <= 0 || a.rActive) return false;
     if (!a.weaponType) initNpcWeaponState(a);
     const spec = WEAPON_SPECS[a.weaponType];
+    if (!spec) return false;
+    // Single-round rifles never do partial reloads
+    if (spec.singleRound && partial) return false;
     if (a.mag >= spec.magMax) return false;
     a.rActive = true;
     a.rStage = 0;
     a.rProg = 0;
     a.rSoundFired = false;
+    a.rSound2Fired = false;
     a.rDropFired = false;
-    a.rPartial = !!partial && a.mag > 0;
+    a.rCaseFired = false;
+    a.rPartial = !!partial && !spec.singleRound && a.mag > 0;
     a.burst = 0;
     a.reload = 1;
     return true;
@@ -1288,10 +1348,12 @@
     const gun = getActiveGun(a);
 
     if (a.boltCycle > 0) a.boltCycle = Math.max(0, a.boltCycle - dt / 0.56);
-    if (a.rActive && (a.dead || a.hp <= 0 || a.flinch > 0.35 || a.close)) interruptNpcReload(a);
+    if (a.rActive && (a.dead || a.hp <= 0 || a.flinch > 0.35 || a.close || a.running || a.swing > 0)) {
+      interruptNpcReload(a);
+    }
 
     const targetBlend = a.rActive ? 1 : 0;
-    const blendRate = a.rActive ? 5.8 : 6.5;
+    const blendRate = a.rActive ? 7.5 : 8.5;
     a.rBlend += (targetBlend - a.rBlend) * Math.min(1, dt * blendRate);
     if (Math.abs(a.rBlend - targetBlend) < 0.002) a.rBlend = targetBlend;
 
@@ -1300,28 +1362,40 @@
     if (!a.rActive) { a.reload = a.rBlend; return; }
 
     const st = spec.stages[a.rStage];
-    const dur = (a.weaponType === 'kar98k' && a.rStage === 1 && a.rPartial) ? 0.85 : st.dur;
-    a.rProg += dt / dur;
+    if (!st) { a.rActive = false; a.reload = 0; return; }
+    a.rProg += dt / st.dur;
     a.reload = 1;
+
+    const d = global.p ? Math.hypot((a.x || 0) - (global.p.x || 0), (a.z || 0) - (global.p.z || 0)) : 3;
+    const baseGain = clamp(4.2 / Math.max(1.2, d), 0.14, 0.78);
 
     if (!a.rSoundFired && a.rProg >= (st.soundAt || 0.25)) {
       a.rSoundFired = true;
-      const d = global.p ? Math.hypot(a.x - global.p.x, a.z - global.p.z) : 5;
-      playWeaponSound(st.sound, a, clamp(4.2 / Math.max(1.2, d), 0.12, 0.78), 1.0);
+      playWeaponSound(st.sound, a, baseGain * (st.soundGain || 1.0), st.soundRate || 1.0);
     }
-
+    if (st.sound2 && !a.rSound2Fired && a.rProg >= st.sound2At) {
+      a.rSound2Fired = true;
+      playWeaponSound(st.sound2, a, baseGain * 0.9, st.sound2Rate || 1.0);
+    }
+    if (st.caseAt != null && !a.rCaseFired && a.rProg >= st.caseAt && gun) {
+      a.rCaseFired = true;
+      spawnDroppedCase(a.weaponType, gun, global.missionWorldGroup || global.city);
+    }
     if (st.dropAt != null && !a.rDropFired && a.rProg >= st.dropAt && gun?.userData?.anim) {
       a.rDropFired = true;
       const anim = gun.userData.anim;
-      spawnDroppedPart(a.weaponType, a.weaponType === 'kar98k' ? anim.clip : anim.mag, global.missionWorldGroup || global.city);
+      if (anim.mag) spawnDroppedPart(a.weaponType, anim.mag, global.missionWorldGroup || global.city);
     }
 
     if (a.rProg >= 1.0) {
       a.rStage++;
       a.rProg = 0;
       a.rSoundFired = false;
+      a.rSound2Fired = false;
       a.rDropFired = false;
-      if (a.weaponType === 'mp40' && a.rStage === 2 && a.rPartial) a.rStage = 3;
+      a.rCaseFired = false;
+      // Tactical MP40 reload skips COCK stage (stage 3) when chamber still holds a round
+      if (a.weaponType === 'mp40' && a.rStage === 3 && a.rPartial) a.rStage = 4;
       if (a.rStage >= spec.stages.length) {
         a.mag = spec.magMax;
         a.rActive = false;
@@ -1332,191 +1406,504 @@
     }
   }
 
-  // ===== Apply Staged Reload Animation to Weapon Parts + Whole-Skeleton Pose =====
-  function applyWeaponReloadAnim(a, gun) {
+  // ===== 12-Disney-Principle Bezier & Spring Helpers =====
+  function quadArc(out, p0, p1, p2, t) {
+    const it = 1 - t;
+    out.set(
+      it * it * p0.x + 2 * it * t * p1.x + t * t * p2.x,
+      it * it * p0.y + 2 * it * t * p1.y + t * t * p2.y,
+      it * it * p0.z + 2 * it * t * p1.z + t * t * p2.z
+    );
+    return out;
+  }
+  function impulse(t, peak, width) {
+    const x = (t - peak) / width;
+    return Math.exp(-x * x * 4.5);
+  }
+  function settleOsc(t, start, amp, freq = 18, damp = 7.5) {
+    if (t < start) return 0;
+    const x = t - start;
+    return Math.sin(x * freq) * Math.exp(-x * damp) * amp;
+  }
+
+  // ===== Unified Full-Quality Staged Reload Pose Solver =====
+  // Works for Ethan (Classic + Ishimura), Allies, Enemies & Test Lab Room 6 Preview.
+  // Respects Standing, Crouching, Prone/Bipod & Walking postures; pelvis COG shift;
+  // follow-through overlap; exact <5 mm hand-to-object grip points.
+  function applyWeaponReloadAnim(a, gun, heroOverride) {
     if (!a || !gun || !gun.userData || !gun.userData.anim) return null;
     const wType = gun.userData.weaponType;
     const anim = gun.userData.anim;
-    const b = clamp(a.rBlend || 0);
 
-    if (anim.bolt) { anim.bolt.position.copy(anim.boltRestPos); anim.bolt.rotation.copy(anim.boltRestRot); }
-    if (anim.mag) { anim.mag.position.copy(anim.magRestPos); anim.mag.rotation.copy(anim.magRestRot); anim.mag.visible = true; }
-    if (anim.freshMag) anim.freshMag.visible = false;
-    if (anim.feedCover) anim.feedCover.rotation.copy(anim.coverRestRot);
-    if (anim.belt) { anim.belt.position.copy(anim.beltRestPos); anim.belt.visible = true; }
-    if (anim.clip) { anim.clip.position.copy(anim.clipRestPos); anim.clip.rotation.copy(anim.clipRestRot); anim.clip.visible = false; }
-
-    if (!a.rActive && a.boltCycle > 0 && anim.bolt && (wType === 'kar98k' || wType === 'delisle')) {
-      const u = 1 - a.boltCycle;
-      const lift = smoothstep(0.0, 0.22, u) * (1 - smoothstep(0.76, 1.0, u));
-      const pull = smoothstep(0.18, 0.48, u) * (1 - smoothstep(0.55, 0.84, u));
-      anim.bolt.rotation.z = lift * 1.48;
-      anim.bolt.position.z = anim.boltRestPos.z + pull * 0.095;
-      return {
-        blend: Math.sin(u * PI) * 0.85,
-        workingSide: 1,
-        handTargetLocal: new T.Vector3(0.044, -0.024, 0.024).applyEuler(anim.bolt.rotation).add(anim.bolt.position),
-        gunPosOff: new T.Vector3(0.012 * pull, 0.018 * lift, 0.022 * pull),
-        gunRotOff: new T.Vector3(0.08 * lift, 0.06 * lift, -0.14 * lift),
-        pelvisShift: new T.Vector3(0.012 * pull, -0.008 * lift, 0),
-        torsoTwist: -0.08 * lift
-      };
+    // Determine active stage, normalized progress u in [0,1], and smooth blend b in [0,1]
+    let st = 0, u = 0, b = 0;
+    if (heroOverride) {
+      st = heroOverride.stage || 0;
+      u = clamp(heroOverride.u || 0);
+      b = clamp(heroOverride.blend || 0);
+    } else {
+      st = a.rStage || 0;
+      u = clamp(a.rProg || 0);
+      b = clamp(a.rBlend || 0);
     }
 
-    if (b < 0.005) return null;
+    // Reset all animatable weapon parts to rest pose
+    if (anim.bolt) { anim.bolt.position.copy(anim.boltRestPos); anim.bolt.rotation.copy(anim.boltRestRot); }
+    if (anim.round) { anim.round.position.copy(anim.roundRestPos); anim.round.rotation.copy(anim.roundRestRot); anim.round.visible = false; }
+    if (anim.mag) { anim.mag.position.copy(anim.magRestPos); anim.mag.rotation.copy(anim.magRestRot); anim.mag.visible = true; }
+    if (anim.freshMag) { anim.freshMag.visible = false; anim.freshMag.rotation.set(0, 0, 0); }
+    if (anim.feedCover) anim.feedCover.rotation.copy(anim.coverRestRot);
+    if (anim.belt) { anim.belt.position.copy(anim.beltRestPos); anim.belt.rotation.set(0, 0, 0); anim.belt.visible = true; }
 
-    const st = a.rStage || 0;
-    const u = clamp(a.rProg || 0);
+    // Bolt cycle micro-animation between shots (for multi-shot if any)
+    if (b < 0.005) {
+      if (a.boltCycle > 0 && anim.bolt && (wType === 'delisle' || wType === 'kar98k')) {
+        const c = 1 - a.boltCycle;
+        const lift = Math.sin(clamp(c / 0.25) * PI) * 0.4 + smoothstep(0.08, 0.26, c) * (1 - smoothstep(0.74, 0.94, c));
+        const pull = smoothstep(0.24, 0.50, c) * (1 - smoothstep(0.54, 0.80, c));
+        anim.bolt.rotation.z = lift * 1.42;
+        anim.bolt.position.z = anim.boltRestPos.z + pull * 0.095;
+      }
+      return null;
+    }
+
+    const stance = a.stance || 0;
+    const isCrouch = stance === 1;
+    const isProne = stance === 2 || !!a.mountedMg;
+    const isWalking = (a.striding || 0) > 0.08;
+    const walkDamp = isWalking ? 0.65 : 1.0;
+
     const out = {
-      blend: b, workingSide: -1, handTargetLocal: null,
-      gunPosOff: new T.Vector3(), gunRotOff: new T.Vector3(),
-      pelvisShift: new T.Vector3(), torsoTwist: 0
+      blend: b,
+      stage: st,
+      u,
+      workingSide: 1,       // +1 = right hand, -1 = left (support) hand
+      gripPose: 'bolt',     // 'bolt' | 'pinch' | 'wrap_mag' | 'wrap_drum' | 'slap'
+      handTargetLocal: null,
+      gripObjLocal: null,   // Exact 3D object center in weapon local space (for <5 mm verification)
+      gunPosOff: new T.Vector3(),
+      gunRotOff: new T.Vector3(),
+      pelvisShift: new T.Vector3(),
+      torsoTwist: 0,
+      headPitch: -0.22 * b, // Eyes/head focus down onto chamber/magwell
+      shoulderLead: 0,      // Shoulder anticipation/lead offset
+      slapImpulse: 0        // Secondary follow-through kick
     };
 
-    if (wType === 'mp40') {
-      out.gunPosOff.set(-0.018 * b, 0.042 * b, -0.025 * b);
-      out.gunRotOff.set(0.22 * b, 0.28 * b, -0.34 * b);
-      out.pelvisShift.set(-0.018 * b, -0.014 * b, 0);
-      out.torsoTwist = 0.12 * b;
-      if (st === 0) {
-        const reach = easeInOutCubic(smoothstep(0.0, 0.34, u));
-        const pull = easeInOutCubic(smoothstep(0.32, 0.64, u));
-        anim.mag.visible = u < 0.62;
-        anim.mag.position.y = anim.magRestPos.y - pull * 0.16;
-        out.handTargetLocal = new T.Vector3(lerp(-0.012, -0.014, reach), lerp(-0.068, -0.16 - pull * 0.15, reach), -0.205);
-      } else if (st === 1) {
-        anim.mag.visible = u >= 0.72;
-        const arc = easeInOutCubic(smoothstep(0.05, 0.72, u));
-        const seat = easeBackOut(smoothstep(0.68, 0.94, u));
-        const mx = lerp(-0.14, anim.magRestPos.x, arc) - Math.sin(arc * PI) * 0.055;
-        const my = lerp(-0.34, anim.magRestPos.y - 0.045 * (1 - seat), arc);
-        const mz = lerp(-0.04, anim.magRestPos.z, arc);
-        if (anim.freshMag) {
-          anim.freshMag.visible = u < 0.72;
-          anim.freshMag.position.set(mx, my, mz);
-          anim.freshMag.rotation.set(0, 0, lerp(0.55, 0, arc));
-        }
-        if (u >= 0.72) anim.mag.position.y = anim.magRestPos.y - 0.035 * (1 - seat);
-        out.handTargetLocal = new T.Vector3(mx, my - 0.02, mz);
-      } else {
-        const reach = easeInOutCubic(smoothstep(0.0, 0.30, u));
-        const pull = smoothstep(0.28, 0.56, u) * (1 - smoothstep(0.58, 0.78, u));
-        anim.bolt.position.z = anim.boltRestPos.z + pull * 0.11;
-        out.handTargetLocal = new T.Vector3(lerp(-0.014, -0.042, reach), lerp(-0.068, 0.038, reach), lerp(-0.205, anim.bolt.position.z, reach));
-      }
-    } else if (wType === 'delisle') {
-      out.gunPosOff.set(-0.015 * b, 0.036 * b, -0.02 * b);
-      out.gunRotOff.set(0.18 * b, 0.24 * b, -0.28 * b);
-      out.pelvisShift.set(-0.015 * b, -0.012 * b, 0);
-      out.torsoTwist = 0.10 * b;
-      if (st === 0) {
-        const reach = easeInOutCubic(smoothstep(0.0, 0.35, u));
-        const pull = easeInOutCubic(smoothstep(0.32, 0.62, u));
-        anim.mag.visible = u < 0.62;
-        anim.mag.position.y = anim.magRestPos.y - pull * 0.12;
-        out.handTargetLocal = new T.Vector3(lerp(-0.014, -0.012, reach), lerp(-0.012, anim.mag.position.y - 0.015, reach), lerp(-0.245, anim.magRestPos.z, reach));
-      } else if (st === 1) {
-        anim.mag.visible = u >= 0.70;
-        const arc = easeInOutCubic(smoothstep(0.05, 0.70, u));
-        const seat = easeBackOut(smoothstep(0.68, 0.94, u));
-        const mx = lerp(-0.13, anim.magRestPos.x, arc) - Math.sin(arc * PI) * 0.045;
-        const my = lerp(-0.30, anim.magRestPos.y - 0.03 * (1 - seat), arc);
-        const mz = lerp(0.02, anim.magRestPos.z, arc);
-        if (anim.freshMag) {
-          anim.freshMag.visible = u < 0.70;
-          anim.freshMag.position.set(mx, my, mz);
-          anim.freshMag.rotation.set(0.14, 0, lerp(0.45, 0, arc));
-        }
-        if (u >= 0.70) anim.mag.position.y = anim.magRestPos.y - 0.025 * (1 - seat);
-        out.handTargetLocal = new T.Vector3(mx, my - 0.015, mz);
-      } else {
-        out.workingSide = 1;
-        const lift = smoothstep(0.08, 0.28, u) * (1 - smoothstep(0.75, 0.96, u));
-        const pull = smoothstep(0.24, 0.50, u) * (1 - smoothstep(0.56, 0.80, u));
-        anim.bolt.rotation.z = lift * 1.42;
-        anim.bolt.position.z = anim.boltRestPos.z + pull * 0.085;
-        out.handTargetLocal = new T.Vector3(0.044, -0.034, 0.026).applyEuler(anim.bolt.rotation).add(anim.bolt.position);
-      }
-    } else if (wType === 'kar98k') {
+    const _p0 = new T.Vector3(), _p1 = new T.Vector3(), _p2 = new T.Vector3(), _tmp = new T.Vector3();
+
+    // =========================================================================
+    // 1. SINGLE-ROUND BOLT-ACTION RIFLES: DE LISLE & KAR98K
+    // Stage 0 (ЗАТВОР −): Rifle tilts/cants, right hand lifts bolt handle, pulls back, spent case ejects
+    // Stage 1 (ПАТРОН +): Right hand arcs to belt ammo pouch, draws ONE visible 3D cartridge held inside fingers, thumb presses it into chamber
+    // Stage 2 (ЗАТВОР +): Push bolt forward, turn handle down to lock, settle & return to grip
+    // =========================================================================
+    if (wType === 'delisle' || wType === 'kar98k') {
+      const isKar = wType === 'kar98k';
+      const boltTravel = isKar ? 0.104 : 0.088;
+      const boltKnobLocal = isKar ? new T.Vector3(0.043, -0.042, 0.024) : new T.Vector3(0.044, -0.040, 0.026);
+      const chamberPos = isKar ? new T.Vector3(0.018, 0.048, -0.036) : new T.Vector3(0.018, 0.046, -0.024);
+      // Belt ammo pouch in weapon-local space (kept comfortably inside right-arm FK reach!)
+      const pouchPos = isProne
+        ? new T.Vector3(0.14, -0.14, 0.12)
+        : isCrouch
+          ? new T.Vector3(0.15, -0.20, 0.11)
+          : new T.Vector3(0.16, -0.23, 0.12);
+
       out.workingSide = 1;
-      out.gunPosOff.set(0.012 * b, 0.032 * b, 0.015 * b);
-      out.gunRotOff.set(0.20 * b, 0.22 * b, -0.32 * b);
-      out.pelvisShift.set(0.016 * b, -0.012 * b, 0);
-      out.torsoTwist = -0.10 * b;
+      // Base ergonomic cant & slight lift (reduced in prone so rifle stays clear of ground)
+      const cantScale = isProne ? 0.42 : (isCrouch ? 0.85 : 1.0);
+      out.gunPosOff.set(0.024 * b * cantScale, (isProne ? 0.018 : 0.028) * b, -0.042 * b);
+      out.gunRotOff.set(0.16 * b * cantScale, 0.18 * b * cantScale, -0.30 * b * cantScale);
+      out.pelvisShift.set((isProne ? 0 : 0.015) * b * walkDamp, (isProne ? 0 : -0.012) * b * walkDamp, 0);
+      out.torsoTwist = -0.10 * b * (isProne ? 0.35 : 1.0);
+
       if (st === 0) {
-        const lift = easeInOutCubic(smoothstep(0.05, 0.42, u));
-        const pull = easeInOutCubic(smoothstep(0.38, 0.90, u));
-        anim.bolt.rotation.z = lift * 1.50;
-        anim.bolt.position.z = anim.boltRestPos.z + pull * 0.102;
-        out.handTargetLocal = new T.Vector3(0.043, -0.042, 0.024).applyEuler(anim.bolt.rotation).add(anim.bolt.position);
+        // Stage 0: Anticipation dip -> lift bolt handle -> pull back briskly (case ejects at 0.56) -> follow-through
+        const antic = impulse(u, 0.08, 0.09);
+        const reach = easeInOutCubic(smoothstep(0.0, 0.20, u));
+        const lift = easeInOutCubic(smoothstep(0.16, 0.44, u));
+        const pull = easeInOutCubic(smoothstep(0.42, 0.84, u));
+        const settle = settleOsc(u, 0.84, 0.012, 22, 9);
+
+        anim.bolt.rotation.z = lift * 1.46;
+        anim.bolt.position.z = anim.boltRestPos.z + pull * boltTravel;
+
+        // Anticipation & weight transfer on gun/pelvis/torso
+        out.gunRotOff.z += (-0.05 * antic + 0.06 * lift - 0.04 * pull + settle) * b;
+        out.gunPosOff.z += (0.016 * pull - 0.006 * antic) * b;
+        out.pelvisShift.x += (0.008 * pull - 0.005 * antic) * b * walkDamp;
+        out.torsoTwist += (-0.06 * pull + 0.03 * antic) * b;
+        out.shoulderLead = (0.018 * lift - 0.022 * pull) * b;
+
+        const knobNow = boltKnobLocal.clone().applyEuler(anim.bolt.rotation).add(anim.bolt.position);
+        const gripRest = new T.Vector3(...WEAPON_SPECS[wType].gripR);
+        out.handTargetLocal = gripRest.lerp(knobNow, reach);
+        if (reach > 0.92) out.gripObjLocal = knobNow.clone();
+        out.gripPose = 'bolt';
       } else if (st === 1) {
-        anim.bolt.rotation.z = 1.50;
-        anim.bolt.position.z = anim.boltRestPos.z + 0.102;
-        const bring = easeInOutCubic(smoothstep(0.0, 0.36, u));
-        const strip = easeInOutCubic(smoothstep(0.42, 0.88, u));
-        if (anim.clip) {
-          anim.clip.visible = true;
-          anim.clip.position.set(lerp(0.15, anim.clipRestPos.x, bring), lerp(-0.18, anim.clipRestPos.y, bring), lerp(0.06, anim.clipRestPos.z, bring));
-          if (anim.clipRounds) { anim.clipRounds.position.y = -strip * 0.046; anim.clipRounds.visible = strip < 0.94; }
-          out.handTargetLocal = anim.clip.position.clone().add(new T.Vector3(0.018, 0.028 - strip * 0.036, 0.012));
+        // Stage 1: Bolt stays open -> right hand arcs to belt ammo pouch -> grabs ONE visible 3D cartridge -> thumbs it into chamber
+        anim.bolt.rotation.z = 1.46;
+        anim.bolt.position.z = anim.boltRestPos.z + boltTravel;
+
+        const knobOpen = boltKnobLocal.clone().applyEuler(anim.bolt.rotation).add(anim.bolt.position);
+        const goPouch = easeInOutCubic(smoothstep(0.0, 0.30, u));
+        const grabPause = smoothstep(0.28, 0.40, u);
+        const toChamber = easeInOutCubic(smoothstep(0.38, 0.76, u));
+        const thumbPress = easeInOutCubic(smoothstep(0.74, 0.96, u));
+        const pressKick = impulse(u, 0.84, 0.08);
+
+        // Gun tilts slightly more open to present ejection port as round arrives
+        out.gunRotOff.z += (-0.12 * toChamber + 0.04 * pressKick) * b * cantScale;
+        out.gunPosOff.y += (-0.010 * goPouch * (1 - toChamber) + 0.008 * toChamber) * b;
+        out.pelvisShift.x += (0.012 * goPouch * (1 - toChamber) - 0.008 * thumbPress) * b * walkDamp;
+        out.torsoTwist += (-0.08 * goPouch * (1 - toChamber) + 0.05 * toChamber) * b;
+        out.headPitch = (-0.28 - 0.08 * toChamber) * b;
+
+        if (u < 0.34) {
+          // Arc down from open bolt to belt ammo pouch
+          _p0.copy(knobOpen);
+          _p1.set(pouchPos.x + 0.05, (knobOpen.y + pouchPos.y) * 0.5, (knobOpen.z + pouchPos.z) * 0.5 + 0.02);
+          _p2.copy(pouchPos);
+          out.handTargetLocal = quadArc(new T.Vector3(), _p0, _p1, _p2, goPouch);
+          out.gripPose = 'pinch';
+        } else {
+          // Visible 3D single cartridge held INSIDE fingers on an ergonomic curved arc to chamber, then thumbed in
+          const rPos = new T.Vector3();
+          _p0.copy(pouchPos);
+          _p1.set(pouchPos.x + 0.045, chamberPos.y + 0.055, (pouchPos.z + chamberPos.z) * 0.5);
+          _p2.set(chamberPos.x + 0.014, chamberPos.y + 0.020, chamberPos.z + 0.008);
+          quadArc(rPos, _p0, _p1, _p2, toChamber);
+          // Thumb presses cartridge cleanly into open chamber
+          rPos.x = lerp(rPos.x, 0.002, thumbPress);
+          rPos.y = lerp(rPos.y, chamberPos.y - 0.006, thumbPress);
+          rPos.z = lerp(rPos.z, chamberPos.z - 0.022, thumbPress);
+
+          if (anim.round) {
+            anim.round.visible = u < 0.97;
+            anim.round.position.copy(rPos);
+            // Align nose smoothly toward chamber bore along -Z
+            anim.round.rotation.set(
+              lerp(0.55, 0.02, toChamber) - 0.08 * thumbPress,
+              lerp(-0.42, -0.04, toChamber),
+              lerp(0.30, 0.0, toChamber)
+            );
+          }
+          // Hand holds the cartridge INSIDE the fingers (exact pinch point = cartridge center!)
+          out.handTargetLocal = rPos.clone();
+          out.gripObjLocal = rPos.clone();
+          out.gripPose = 'pinch';
         }
       } else {
-        const push = easeInOutCubic(smoothstep(0.12, 0.62, u));
-        const lock = easeInOutCubic(smoothstep(0.60, 0.94, u));
-        anim.bolt.position.z = anim.boltRestPos.z + (1 - push) * 0.102;
-        anim.bolt.rotation.z = (1 - lock) * 1.50;
-        if (anim.clip) { anim.clip.visible = u < 0.44; anim.clip.position.copy(anim.clipRestPos); if (anim.clipRounds) anim.clipRounds.visible = false; }
-        out.handTargetLocal = new T.Vector3(0.043, -0.042, 0.024).applyEuler(anim.bolt.rotation).add(anim.bolt.position);
+        // Stage 2: Reach to open bolt -> push bolt forward smoothly -> turn handle down to lock -> settle back to grip
+        const reachBolt = easeInOutCubic(smoothstep(0.0, 0.20, u));
+        const push = easeInOutCubic(smoothstep(0.18, 0.54, u));
+        const lockDown = easeInOutCubic(smoothstep(0.52, 0.80, u));
+        const toGrip = easeInOutCubic(smoothstep(0.80, 1.0, u));
+        const lockSnap = settleOsc(u, 0.78, 0.018, 24, 10);
+
+        anim.bolt.position.z = anim.boltRestPos.z + (1 - push) * boltTravel;
+        anim.bolt.rotation.z = (1 - lockDown) * 1.46;
+
+        out.gunPosOff.z += (-0.018 * push + 0.005 * lockDown) * b;
+        out.gunRotOff.z += (0.08 * lockDown + lockSnap) * b * cantScale;
+        out.pelvisShift.x += (-0.010 * push + 0.006 * lockDown) * b * walkDamp;
+        out.torsoTwist += (0.06 * push) * b;
+        out.slapImpulse = impulse(u, 0.78, 0.07) * b;
+
+        const knobNow = boltKnobLocal.clone().applyEuler(anim.bolt.rotation).add(anim.bolt.position);
+        const gripRest = new T.Vector3(...WEAPON_SPECS[wType].gripR);
+        if (u < 0.20) {
+          out.handTargetLocal = chamberPos.clone().lerp(knobNow, reachBolt);
+        } else if (u < 0.80) {
+          out.handTargetLocal = knobNow.clone();
+          out.gripObjLocal = knobNow.clone();
+        } else {
+          out.handTargetLocal = knobNow.clone().lerp(gripRest, toGrip);
+        }
+        out.gripPose = 'bolt';
       }
-    } else if (wType === 'mg42') {
-      out.gunPosOff.set(-0.010 * b, 0.028 * b, -0.012 * b);
-      out.gunRotOff.set(0.14 * b, 0.18 * b, -0.18 * b);
-      out.pelvisShift.set(-0.014 * b, -0.016 * b, 0);
-      out.torsoTwist = 0.09 * b;
+      return out;
+    }
+
+    // =========================================================================
+    // 2. MP40 SUBMACHINE GUN (32-round stick mag)
+    // Stage 0 (MAG_OUT): Tilt gun, left hand presses mag release & strips empty mag (drops physically at 0.54)
+    // Stage 1 (MAG_POUCH): Left hand arcs to belt mag pouch, draws full stick mag & indexes it
+    // Stage 2 (MAG_IN): Arc up, insert mag into magwell, slap bottom floorplate to seat
+    // Stage 3 (COCK — skipped on tactical reload): Rack left-side cocking handle back & release
+    // =========================================================================
+    if (wType === 'mp40') {
+      out.workingSide = -1; // Support (left) hand performs full MP40 reload while right hand holds pistol grip
+      const cantScale = isProne ? 0.45 : (isCrouch ? 0.88 : 1.0);
+      const pouchL = isProne
+        ? new T.Vector3(-0.14, -0.14, 0.06)
+        : isCrouch
+          ? new T.Vector3(-0.15, -0.22, 0.04)
+          : new T.Vector3(-0.16, -0.26, 0.03);
+
+      out.gunPosOff.set(-0.165 * b * cantScale, (isProne ? 0.022 : 0.065) * b, -0.025 * b);
+      out.gunRotOff.set(0.04 * b * cantScale, -0.14 * b * cantScale, 0.04 * b * cantScale);
+      out.pelvisShift.set((isProne ? 0 : -0.014) * b * walkDamp, (isProne ? 0 : -0.010) * b * walkDamp, 0);
+      out.torsoTwist = 0.09 * b * (isProne ? 0.35 : 1.0);
+
       if (st === 0) {
-        const open = easeBackOut(smoothstep(0.05, 0.42, u));
-        const detach = easeInOutCubic(smoothstep(0.44, 0.70, u));
-        anim.feedCover.rotation.x = open * 1.48;
-        anim.belt.visible = u < 0.55;
-        anim.mag.visible = u < 0.68;
-        anim.mag.position.x = anim.magRestPos.x - detach * 0.11;
-        anim.mag.position.y = anim.magRestPos.y - detach * 0.12;
-        out.handTargetLocal = u < 0.44
-          ? new T.Vector3(-0.02, 0.068 + open * 0.14, -0.14 + open * 0.08)
-          : anim.mag.position.clone().add(new T.Vector3(-0.03, -0.02, 0));
-      } else if (st === 1) {
-        anim.feedCover.rotation.x = 1.48;
-        const bringDrum = easeInOutCubic(smoothstep(0.04, 0.52, u));
-        const layBelt = easeInOutCubic(smoothstep(0.54, 0.94, u));
-        anim.mag.visible = u >= 0.52;
-        if (anim.freshMag) {
-          anim.freshMag.visible = u < 0.52;
-          anim.freshMag.position.set(lerp(-0.22, anim.magRestPos.x, bringDrum), lerp(-0.30, anim.magRestPos.y, bringDrum), lerp(0.02, anim.magRestPos.z, bringDrum));
+        // Press release & strip empty stick mag downward
+        const reach = easeInOutCubic(smoothstep(0.0, 0.24, u));
+        const strip = easeInOutCubic(smoothstep(0.24, 0.54, u));
+        const dropped = u >= 0.54;
+        const follow = easeInOutCubic(smoothstep(0.54, 1.0, u));
+
+        anim.mag.visible = !dropped;
+        anim.mag.position.y = anim.magRestPos.y - strip * 0.095;
+
+        out.gunRotOff.z += (0.06 * strip - 0.04 * follow) * b * cantScale;
+        out.pelvisShift.x += (-0.008 * strip) * b * walkDamp;
+
+        const gripL = new T.Vector3(...WEAPON_SPECS.mp40.gripL);
+        const magHold = new T.Vector3(anim.mag.position.x - 0.012, anim.mag.position.y + 0.045, anim.mag.position.z);
+        if (!dropped) {
+          out.handTargetLocal = gripL.lerp(magHold, reach);
+          if (reach > 0.85) out.gripObjLocal = magHold.clone();
+        } else {
+          // Hand starts arcing smoothly toward belt mag pouch
+          _p0.copy(magHold);
+          _p1.set(pouchL.x - 0.03, (magHold.y + pouchL.y) * 0.5, (magHold.z + pouchL.z) * 0.5);
+          _p2.copy(pouchL);
+          out.handTargetLocal = quadArc(new T.Vector3(), _p0, _p1, _p2, follow);
         }
-        anim.belt.visible = u >= 0.48;
-        anim.belt.position.x = lerp(-0.08, anim.beltRestPos.x, layBelt);
-        anim.belt.position.y = anim.beltRestPos.y + Math.sin(layBelt * PI) * 0.035;
-        out.handTargetLocal = u < 0.52
-          ? (anim.freshMag ? anim.freshMag.position.clone() : anim.magRestPos.clone())
-          : new T.Vector3(lerp(-0.06, 0.025, layBelt), 0.082, -0.135);
+        out.gripPose = 'wrap_mag';
+      } else if (st === 1) {
+        // Draw fresh 32-round stick mag from belt pouch and index it
+        anim.mag.visible = false;
+        const draw = easeInOutCubic(smoothstep(0.10, 0.65, u));
+        const idx = easeInOutCubic(smoothstep(0.55, 1.0, u));
+        const readyPos = new T.Vector3(anim.magRestPos.x - 0.05, anim.magRestPos.y - 0.16, anim.magRestPos.z + 0.02);
+
+        _p0.copy(pouchL);
+        _p1.set(pouchL.x - 0.04, pouchL.y + 0.06, pouchL.z - 0.06);
+        _p2.copy(readyPos);
+        const mPos = quadArc(new T.Vector3(), _p0, _p1, _p2, draw);
+        // Subtle index flick
+        mPos.y += Math.sin(idx * PI) * 0.014;
+
+        if (anim.freshMag) {
+          anim.freshMag.visible = true;
+          anim.freshMag.position.copy(mPos);
+          anim.freshMag.rotation.set(lerp(0.32, 0.06, idx), 0, lerp(-0.48, -0.06, idx));
+        }
+        out.handTargetLocal = mPos.clone();
+        out.gripObjLocal = mPos.clone();
+        out.gripPose = 'wrap_mag';
+        out.pelvisShift.x += (-0.010 * (1 - draw)) * b * walkDamp;
+      } else if (st === 2) {
+        // Insert stick mag smoothly into magwell + slap bottom floorplate to seat
+        const insert = easeInOutCubic(smoothstep(0.0, 0.56, u));
+        const dropToSlap = easeInOutCubic(smoothstep(0.56, 0.72, u));
+        const slapUp = easeBackOut(smoothstep(0.72, 0.88, u));
+        const kick = impulse(u, 0.82, 0.07);
+        const settle = settleOsc(u, 0.82, 0.024, 24, 9);
+
+        anim.mag.visible = true;
+        anim.mag.position.set(
+          lerp(anim.magRestPos.x - 0.05, anim.magRestPos.x, insert),
+          lerp(anim.magRestPos.y - 0.16, anim.magRestPos.y - 0.014 * (1 - slapUp), insert),
+          lerp(anim.magRestPos.z + 0.02, anim.magRestPos.z, insert)
+        );
+        anim.mag.rotation.z = lerp(-0.06, 0, insert);
+
+        out.gunPosOff.y += (0.022 * kick + settle * 0.5) * b;
+        out.gunRotOff.x += (0.07 * kick + settle) * b;
+        out.slapImpulse = kick * b;
+
+        if (u < 0.56) {
+          out.handTargetLocal = anim.mag.position.clone();
+          out.gripObjLocal = anim.mag.position.clone();
+          out.gripPose = 'wrap_mag';
+        } else {
+          // Hand drops slightly below floorplate then slaps upward onto baseplate
+          const basePos = new T.Vector3(anim.magRestPos.x - 0.010, anim.magRestPos.y - 0.038, anim.magRestPos.z);
+          const windY = basePos.y - 0.048 * dropToSlap * (1 - slapUp);
+          out.handTargetLocal = new T.Vector3(basePos.x, windY, basePos.z);
+          if (u >= 0.78) out.gripObjLocal = basePos.clone();
+          out.gripPose = 'slap';
+        }
       } else {
-        const close = easeInOutCubic(smoothstep(0.04, 0.46, u));
-        anim.feedCover.rotation.x = (1 - close) * 1.48;
+        // Stage 3: Rack left-side cocking handle back and release
+        const reach = easeInOutCubic(smoothstep(0.0, 0.24, u));
+        const pull = easeInOutCubic(smoothstep(0.24, 0.58, u)) * (1 - easeInOutCubic(smoothstep(0.60, 0.84, u)));
+        const ret = easeInOutCubic(smoothstep(0.80, 1.0, u));
+        const snap = settleOsc(u, 0.80, 0.016, 26, 10);
+
+        anim.bolt.position.z = anim.boltRestPos.z + pull * 0.098;
+        out.gunPosOff.z += (0.020 * pull) * b;
+        out.gunRotOff.x += (-0.06 * pull + snap) * b;
+        out.torsoTwist += (0.07 * pull) * b;
+
+        const handlePos = new T.Vector3(anim.bolt.position.x - 0.022, anim.bolt.position.y, anim.bolt.position.z);
+        const gripL = new T.Vector3(...WEAPON_SPECS.mp40.gripL);
+        if (u < 0.24) {
+          out.handTargetLocal = gripL.clone().lerp(handlePos, reach);
+        } else if (u < 0.80) {
+          out.handTargetLocal = handlePos.clone();
+          out.gripObjLocal = handlePos.clone();
+        } else {
+          out.handTargetLocal = handlePos.clone().lerp(gripL, ret);
+        }
+        out.gripPose = 'pinch';
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // 3. MG 42 MACHINE GUN (50-round Gurttrommel drum + belt + top feed cover)
+    // Stage 0 (COVER_OPEN): Lift latch & swing top feed cover open 98°
+    // Stage 1 (DRUM_OUT): Clear belt remnant & unhook/drop empty Gurttrommel drum physically
+    // Stage 2 (DRUM_IN): Bring heavy new Gurttrommel drum from hip/ground & lock onto left side
+    // Stage 3 (BELT_LAY): Pull brass belt across open feed tray
+    // Stage 4 (COVER_CLOSE): Slap feed cover shut + rack right-side charging handle
+    // =========================================================================
+    if (wType === 'mg42') {
+      const bipodScale = isProne ? 0.15 : 1.0; // On bipod/prone, MG stays planted rock-solid!
+      const drumPouch = isProne
+        ? new T.Vector3(-0.20, -0.10, -0.06)
+        : new T.Vector3(-0.18, -0.24, -0.02);
+
+      out.gunPosOff.set((isProne ? -0.115 : -0.025) * b, (isProne ? -0.015 : -0.012) * b, (isProne ? 0.045 : 0.010) * b);
+      out.gunRotOff.set(0.06 * b * bipodScale, 0.08 * b * bipodScale, -0.06 * b * bipodScale);
+      out.pelvisShift.set((isProne ? 0 : -0.016) * b * walkDamp, (isProne ? 0 : -0.014) * b * walkDamp, 0);
+      out.torsoTwist = 0.06 * b * (isProne ? 0.35 : 1.0);
+
+      if (st === 0) {
+        // Lift feed cover latch & open cover
+        out.workingSide = -1;
+        const reach = easeInOutCubic(smoothstep(0.0, 0.25, u));
+        const open = easeInOutCubic(smoothstep(0.24, 0.86, u));
+        if (anim.feedCover) anim.feedCover.rotation.x = open * 1.62;
+        const latchNow = new T.Vector3(0, 0.068 + open * 0.14, -0.02 - open * 0.12);
+        const gripL = new T.Vector3(...WEAPON_SPECS.mg42.gripL);
+        out.handTargetLocal = gripL.lerp(latchNow, reach);
+        if (reach > 0.88) out.gripObjLocal = latchNow.clone();
+        out.gripPose = 'pinch';
+        out.gunRotOff.x += (-0.05 * open) * b * bipodScale;
+      } else if (st === 1) {
+        // Clear belt remnant & unhook/drop empty Gurttrommel drum
+        out.workingSide = -1;
+        if (anim.feedCover) anim.feedCover.rotation.x = 1.62;
+        const clearBelt = easeInOutCubic(smoothstep(0.0, 0.26, u));
+        const unhook = easeInOutCubic(smoothstep(0.26, 0.56, u));
+        const dropped = u >= 0.56;
+        const toPouch = easeInOutCubic(smoothstep(0.56, 1.0, u));
+
+        if (anim.belt) {
+          anim.belt.visible = u < 0.28;
+          anim.belt.position.x = anim.beltRestPos.x - clearBelt * 0.08;
+        }
+        anim.mag.visible = !dropped;
+        anim.mag.position.set(anim.magRestPos.x - unhook * 0.04, anim.magRestPos.y - unhook * 0.12, anim.magRestPos.z);
+
+        const drumCenter = anim.mag.position.clone();
+        if (!dropped) {
+          out.handTargetLocal = drumCenter.clone();
+          out.gripObjLocal = drumCenter.clone();
+        } else {
+          _p0.copy(drumCenter);
+          _p1.set(drumPouch.x - 0.04, (drumCenter.y + drumPouch.y) * 0.5, (drumCenter.z + drumPouch.z) * 0.5);
+          _p2.copy(drumPouch);
+          out.handTargetLocal = quadArc(new T.Vector3(), _p0, _p1, _p2, toPouch);
+        }
+        out.gripPose = 'wrap_drum';
+        out.pelvisShift.x += (-0.012 * unhook) * b * walkDamp;
+      } else if (st === 2) {
+        // Attach heavy new Gurttrommel drum with weight-conveying ease-in/out & lock settle
+        out.workingSide = -1;
+        if (anim.feedCover) anim.feedCover.rotation.x = 1.62;
+        if (anim.belt) anim.belt.visible = false;
+
+        const lift = easeInOutCubic(smoothstep(0.05, 0.68, u));
+        const lock = easeBackOut(smoothstep(0.66, 0.94, u));
+        const lockKick = impulse(u, 0.72, 0.08);
+
+        _p0.copy(drumPouch);
+        _p1.set(drumPouch.x - 0.05, anim.magRestPos.y - 0.06, anim.magRestPos.z + 0.04);
+        _p2.copy(anim.magRestPos);
+        const dPos = quadArc(new T.Vector3(), _p0, _p1, _p2, lift);
+        dPos.y -= 0.012 * (1 - lock) * lift;
+
+        anim.mag.visible = true;
+        anim.mag.position.copy(dPos);
+        anim.mag.rotation.z = lerp(-0.35, 0, lift);
+
+        out.handTargetLocal = dPos.clone();
+        out.gripObjLocal = dPos.clone();
+        out.gripPose = 'wrap_drum';
+        out.gunRotOff.z += (0.06 * lockKick) * b * bipodScale;
+        out.pelvisShift.y += (-0.014 * Math.sin(lift * PI)) * b * walkDamp;
+      } else if (st === 3) {
+        // Pull brass belt from Gurttrommel & lay across feed tray
+        out.workingSide = -1;
+        if (anim.feedCover) anim.feedCover.rotation.x = 1.62;
+        const lay = easeInOutCubic(smoothstep(0.08, 0.86, u));
+        if (anim.belt) {
+          anim.belt.visible = true;
+          anim.belt.position.set(
+            lerp(anim.beltRestPos.x - 0.08, anim.beltRestPos.x, lay),
+            anim.beltRestPos.y + Math.sin(lay * PI) * 0.025,
+            anim.beltRestPos.z
+          );
+        }
+        const tabPos = new T.Vector3(
+          lerp(-0.065, -0.010, lay),
+          0.048 + Math.sin(lay * PI) * 0.018,
+          -0.14
+        );
+        out.handTargetLocal = tabPos.clone();
+        out.gripObjLocal = tabPos.clone();
+        out.gripPose = 'pinch';
+        out.torsoTwist += (-0.06 * lay) * b;
+      } else {
+        // Stage 4: Slap top feed cover shut (0..0.48), then rack right-side charging handle (0.48..1.0)
+        const closeU = smoothstep(0.06, 0.34, u);
+        const close = easeBackOut(closeU);
+        const slapKick = impulse(u, 0.32, 0.06);
+        const settle = settleOsc(u, 0.32, 0.020, 22, 9);
+        if (anim.feedCover) anim.feedCover.rotation.x = (1 - clamp(close)) * 1.62;
+
+        out.gunPosOff.y += (-0.018 * slapKick + settle * 0.4) * b * bipodScale;
+        out.gunRotOff.x += (0.06 * slapKick + settle) * b * bipodScale;
+        out.slapImpulse = slapKick * b;
+
         if (u < 0.48) {
           out.workingSide = -1;
-          out.handTargetLocal = new T.Vector3(-0.015, 0.072 + (1 - close) * 0.14, -0.14 + (1 - close) * 0.06);
+          const coverTop = new T.Vector3(0, 0.068 + (1 - clamp(close)) * 0.14, -0.05);
+          out.handTargetLocal = coverTop.clone();
+          if (u > 0.12 && u < 0.40) out.gripObjLocal = coverTop.clone();
+          out.gripPose = 'slap';
         } else {
           out.workingSide = 1;
-          const pull = smoothstep(0.50, 0.74, u) * (1 - smoothstep(0.76, 0.95, u));
+          const cu = (u - 0.48) / 0.52;
+          const reach = easeInOutCubic(smoothstep(0.0, 0.24, cu));
+          const pull = easeInOutCubic(smoothstep(0.24, 0.58, cu)) * (1 - easeInOutCubic(smoothstep(0.60, 0.84, cu)));
+          const ret = easeInOutCubic(smoothstep(0.82, 1.0, cu));
           anim.bolt.position.z = anim.boltRestPos.z + pull * 0.115;
-          out.handTargetLocal = anim.bolt.position.clone().add(new T.Vector3(0.022, -0.012, 0));
+
+          const chPos = new T.Vector3(anim.bolt.position.x + 0.018, anim.bolt.position.y - 0.022, anim.bolt.position.z);
+          const gripR = new T.Vector3(...WEAPON_SPECS.mg42.gripR);
+          if (cu < 0.24) out.handTargetLocal = gripR.clone().lerp(chPos, reach);
+          else if (cu < 0.82) { out.handTargetLocal = chPos.clone(); out.gripObjLocal = chPos.clone(); }
+          else out.handTargetLocal = chPos.clone().lerp(gripR, ret);
+          out.gripPose = 'pinch';
+          out.gunPosOff.z += (0.022 * pull) * b * bipodScale;
+          out.torsoTwist += (-0.08 * pull) * b;
         }
       }
+      return out;
     }
+
     return out;
   }
 
-  // ===== Audio Preloader =====
+
   const WEAPON_AUDIO_NAMES = [
     'w_delisle_shot', 'w_delisle_mag_out', 'w_delisle_mag_in', 'w_delisle_bolt',
     'w_mg42_shot', 'w_mg42_burst', 'w_mg42_cover_open', 'w_mg42_belt', 'w_mg42_cover_close',
@@ -1544,6 +1931,7 @@
     getMaterials,
     updateWeaponLODs,
     spawnDroppedPart,
+    spawnDroppedCase,
     initNpcWeaponState,
     startNpcReload,
     interruptNpcReload,

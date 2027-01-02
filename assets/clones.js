@@ -523,7 +523,7 @@ function tickClones() {
     if (c.rActive) {
      c.stance = goneLegs(c) ? 2 : 1;
      c.aim = false;
-    } else if (c.mag > 0 && c.mag <= 2 && !c.losCache && typeof WW2Weapons !== 'undefined') {
+    } else if ((c.magMax || 1) > 1 && c.mag > 0 && c.mag <= 2 && !c.losCache && typeof WW2Weapons !== 'undefined') {
      WW2Weapons.startNpcReload(c, true);
     }
     c.fear = min(c.fear || 0, 25); c.panic = min(c.panic || 0, 20);

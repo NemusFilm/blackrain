@@ -402,7 +402,7 @@
     const rowA = [
       ['DE LISLE (ИТАН)', null, 1.4, 'delisle'],
       ['MP40', null, 1.4, 'mp40'],
-      ['KAR98K ZF 39', null, 1.3, 'kar98k'],
+      ['KAR98K (1 ПАТР.)', null, 1.3, 'kar98k'],
       ['MG 42 (СОШКИ)', null, 1.2, 'mg42'],
       ['ГРАНАТА', M.buildStickGrenade(), 2.2],
       ['НОЖ', M.buildCombatBlade(), 2.2],
@@ -1418,6 +1418,66 @@
     if (typeof say === 'function') say('Модель: ' + (modelName === 'ishimura' ? 'Итан Ишимура' : 'Классический Итан'), 2.0);
   }
 
+  // v0.41 Room 6 Reload Preview (De Lisle, Kar98k, MP40 empty/tactical, MG 42 standing/prone)
+  let _reloadPreviewMode = 'none';
+  let _reloadPreviewTimer = 0;
+  let _origHeroGunType = 'delisle';
+
+  function _swapHeroPreviewGun(wType, deployedBipod) {
+    if (typeof player === 'undefined' || !player || !player.gun || typeof WW2Weapons === 'undefined') return;
+    const curType = player.gun.userData?.weaponType;
+    if (curType === wType && !!player.gun.userData?._bipod === !!deployedBipod) return;
+    const parent = player.gun.parent;
+    if (!parent) return;
+    const oldPos = player.gun.position.clone(), oldQuat = player.gun.quaternion.clone();
+    parent.remove(player.gun);
+    const ng = WW2Weapons.buildWeapon(wType, { isHero: true, deployedBipod: !!deployedBipod });
+    ng.userData._bipod = !!deployedBipod;
+    ng.position.copy(oldPos); ng.quaternion.copy(oldQuat);
+    parent.add(ng);
+    player.gun = ng;
+  }
+
+  function setLabReloadPreview(mode) {
+    _reloadPreviewMode = mode || 'none';
+    _reloadPreviewTimer = 0;
+    if (typeof p === 'undefined' || !p || typeof WW2Weapons === 'undefined') return;
+    if (_reloadPreviewMode === 'none') {
+      p._labReloadPreview = null;
+      p.rActive = false; p.rBlend = 0; p.reload = 0; p.round = 1;
+      _swapHeroPreviewGun(_origHeroGunType || 'delisle', false);
+      _renderLabPanelBody();
+      return;
+    }
+    const cfgMap = {
+      delisle:     { wType: 'delisle', partial: false, stance: 0, bipod: false, label: 'Перезарядка: De Lisle (1 патр.)' },
+      kar98k:      { wType: 'kar98k',  partial: false, stance: 0, bipod: false, label: 'Перезарядка: Kar98k (1 патр.)' },
+      mp40:        { wType: 'mp40',    partial: false, stance: 0, bipod: false, label: 'Перезарядка: MP40 (полная)' },
+      mp40_tac:    { wType: 'mp40',    partial: true,  stance: 0, bipod: false, label: 'Перезарядка: MP40 (тактич.)' },
+      mg42:        { wType: 'mg42',    partial: false, stance: 0, bipod: false, label: 'Перезарядка: MG 42 (стоя)' },
+      mg42_prone:  { wType: 'mg42',    partial: false, stance: 2, bipod: true,  label: 'Перезарядка: MG 42 (лёжа/сошки)' },
+      delisle_crouch: { wType: 'delisle', partial: false, stance: 1, bipod: false, label: 'Перезарядка: De Lisle (присед)' },
+      delisle_prone:  { wType: 'delisle', partial: false, stance: 2, bipod: false, label: 'Перезарядка: De Lisle (лёжа)' }
+    };
+    const cfg = cfgMap[_reloadPreviewMode];
+    if (!cfg) return;
+    if (typeof setIdlePreview === 'function') setIdlePreview('auto');
+    _animMode = 'none';
+    p.hands = false; p.aim = false; p.lostGun = null; p.running = false; p.striding = 0;
+    p.stance = cfg.stance;
+    _swapHeroPreviewGun(cfg.wType, cfg.bipod);
+    const spec = WW2Weapons.SPECS[cfg.wType];
+    p.weaponType = cfg.wType;
+    p.magMax = spec.magMax;
+    p.mag = cfg.partial ? Math.max(1, Math.floor(spec.magMax * 0.5)) : 0;
+    p.rActive = false;
+    p._labReloadPreview = cfg;
+    WW2Weapons.startNpcReload(p, cfg.partial);
+    if (typeof say === 'function') say(cfg.label, 2.2);
+    _renderLabPanelBody();
+  }
+  global.setLabReloadPreview = setLabReloadPreview;
+
   function setLabAnimMode(mode) {
     _animMode = mode;
     _animTimer = 0;
@@ -1605,7 +1665,23 @@
     // Room 6 Animation Studio playback driver
     if (_currentRoomId === 'room6') {
       if (_camMode === 'orbit') _orbitYaw += dt * 0.75;
-      if (_animMode !== 'none' && !global._labPaused) {
+      if (_reloadPreviewMode !== 'none' && !global._labPaused && typeof p !== 'undefined' && p && typeof WW2Weapons !== 'undefined') {
+      const rDt = (typeof dt === 'number' ? dt : 0.016) * (global._labTimeScale || 1.0);
+      WW2Weapons.tickNpcReload(p, rDt);
+      if (!p.rActive) {
+        _reloadPreviewTimer += rDt;
+        if (_reloadPreviewTimer > 0.65) {
+          _reloadPreviewTimer = 0;
+          const cfg = p._labReloadPreview;
+          if (cfg) {
+            const spec = WW2Weapons.SPECS[cfg.wType];
+            p.mag = cfg.partial ? Math.max(1, Math.floor(spec.magMax * 0.5)) : 0;
+            WW2Weapons.startNpcReload(p, cfg.partial);
+          }
+        }
+      }
+    }
+        if (_animMode !== 'none' && !global._labPaused) {
         const stepDt = dt * (global._labTimeScale || 1.0);
         _animTimer += stepDt;
         p.aim = false; p.running = false; p.hands = false;
@@ -1937,6 +2013,11 @@
           '<button data-act="r6_iturn180">Поворот 180°</button>' +
         '</div>' +
         '<div class="labRow">' +
+          [['delisle','Перез: De Lisle'],['kar98k','Перез: Kar98k'],['mp40','Перез: MP40'],['mp40_tac','MP40 такт.'],
+           ['mg42','Перез: MG 42'],['mg42_prone','MG 42 лёжа'],['delisle_crouch','Присед'],['delisle_prone','Лёжа'],['none','Стоп перез.']
+          ].map(([k, l]) => '<button data-act="r6_rel_' + k + '" class="' + (_reloadPreviewMode === k ? 'on' : '') + '">' + l + '</button>').join('') +
+        '</div>' +
+        '<div class="labRow">' +
           '<button data-act="r6_pause" class="' + (global._labPaused ? 'on' : '') + '">' + (global._labPaused ? 'Плей' : 'Пауза') + '</button>' +
           '<button data-act="r6_spd_025" class="' + (global._labTimeScale === 0.25 ? 'on' : '') + '">0.25×</button>' +
           '<button data-act="r6_spd_05" class="' + (global._labTimeScale === 0.5 ? 'on' : '') + '">0.5×</button>' +
@@ -2057,7 +2138,8 @@
     if (act === 'r6_spd_025') { global._labTimeScale = 0.25; _renderLabPanelBody(); return; }
     if (act === 'r6_spd_05') { global._labTimeScale = 0.5; _renderLabPanelBody(); return; }
     if (act === 'r6_spd_1') { global._labTimeScale = 1.0; _renderLabPanelBody(); return; }
-    if (act === 'r6_reset') { if (typeof setIdlePreview === 'function') setIdlePreview('auto'); return setLabAnimMode('none'); }
+    if (act.startsWith('r6_rel_')) return setLabReloadPreview(act.slice(7));
+    if (act === 'r6_reset') { setLabReloadPreview('none'); if (typeof setIdlePreview === 'function') setIdlePreview('auto'); return setLabAnimMode('none'); }
     if (act === 'r6_skel') return toggleSkeletonDebug();
   }
 

@@ -749,8 +749,9 @@ function animate(a,f){
   r[4].rotateX(-.099*(1+sin(now*1.9)))
  }
  const action=hero?actionFrame(a):null;
- const _npcReload=((!hero||f.isClone)&&!dead&&typeof WW2Weapons!=='undefined')?WW2Weapons.applyWeaponReloadAnim(a,a.mountedMg&&a._mgRig?.weapon?a._mgRig.weapon:gun):null;
- let load=hero?action.focus:(_npcReload?_npcReload.blend:0),sight=hero?(a.aim||a.trigger>.03):(a.watch>.58&&a.alert>0&&!a.rActive);
+ const _heroPreview=hero&&!!a._labReloadPreview&&(a.rBlend||0)>0.005;
+ const _npcReload=((!hero||f.isClone||_heroPreview)&&!dead&&typeof WW2Weapons!=='undefined')?WW2Weapons.applyWeaponReloadAnim(a,a.mountedMg&&a._mgRig?.weapon?a._mgRig.weapon:gun):null;
+ let load=hero?(_heroPreview?(_npcReload?_npcReload.blend:0):action.focus):(_npcReload?_npcReload.blend:0),sight=hero?(a.aim||a.trigger>.03)&&!_heroPreview:(a.watch>.58&&a.alert>0&&!a.rActive);
  f.armed=mix(f.armed,sight?1:0,smooth);
  let lift=hero?a.pitch*.56:p.duty?.id===a.uid?atan2(-1.28,max(.8,dist(p,a))):a.see?atan2(eye().y-a.y-1.45,max(1,dist(p,a)))*f.armed:0;
  gun.rotation.set((-.32-.33*f.rush-.19*f.treat+.29*f.armed)+lift+load*.34+strike*.43+(a.kick||0)*.18,.54-.48*f.armed+load*.5-strike*.91,.06-load*.68+shaking);
@@ -766,12 +767,24 @@ function animate(a,f){
    gun.rotation.set(clamp(lift,-0.35,0.45),0.14*(1-f.armed),0);
   }
  }
+ const _heroAnim=hero&&load>0&&!guard&&!dead?(_heroPreview?_npcReload:(typeof WW2Weapons!=='undefined'?WW2Weapons.applyWeaponReloadAnim(a,gun,{stage:action.s,u:action.t,blend:action.focus}):null)):null;
  if(hero&&load>0&&!guard){
-  const carry=r[2].position.clone().add(V(.113,.084+.013*leg,-.243-flat*.094));
-  if(flat>.4)carry.y=.243;
+  const carry=r[2].position.clone().add(V(.092-flat*.05,.082+.013*leg-flat*.04,-.268-flat*.10));
+  if(flat>.4)carry.y=.265;
   gun.position.lerp(carry,load);
-  gun.quaternion.slerp(rotation(.13,.41,.38),load);
-  r[4].rotateX(-.32*load)
+  gun.quaternion.slerp(flat>.4?rotation(.04,.12,.06):rotation(.12,.32,.24),load);
+  if(_heroAnim){
+   gun.position.add(_heroAnim.gunPosOff);
+   gun.rotation.x+=_heroAnim.gunRotOff.x;
+   gun.rotation.y+=_heroAnim.gunRotOff.y;
+   gun.rotation.z+=_heroAnim.gunRotOff.z;
+   r[0].position.add(_heroAnim.pelvisShift);
+   r[2].rotateY(_heroAnim.torsoTwist);
+   r[4].rotateX(_heroAnim.headPitch);
+   syncTrunkFK(r);
+  }else{
+   r[4].rotateX(-.28*load);
+  }
  }
  if((!hero||f.isClone)&&_npcReload&&!guard&&!a.mountedMg){
   gun.position.add(_npcReload.gunPosOff);
@@ -792,7 +805,7 @@ function animate(a,f){
   gun.position.z+=loose*(.066*prep+.047*stride.lean);
   gun.rotation.x+=loose*(-.09*stride.lean+.27*stride.impact)
  }
- const workingHand=hero?positionAction(a,gun,action):null;
+ const workingHand=hero?(_heroPreview&&_npcReload&&_npcReload.handTargetLocal?Object.assign(_npcReload.handTargetLocal.clone(),{side:_npcReload.workingSide,gripPose:_npcReload.gripPose,gripObjLocal:_npcReload.gripObjLocal,animOut:_npcReload}):positionAction(a,gun,action)):null;
  gun.visible=!guard&&!dead&&!a.mountedMg&&f.treat<.4&&!goneArms(a);
  for(let side=0;side<2;side++){
   const s=side?1:-1,i=side?11:5,h=i+3,step=s*cos(phase)*walk;
@@ -893,17 +906,30 @@ function animate(a,f){
    grip.lerp(crawlHand,useCrawlHand);
   }
   if(hero&&!guard&&load>0&&workingHand&&s===(workingHand.side||1)){
-   // The view weapon has a longer off-screen reach than the articulated third-person arm.
    const _wh=workingHand.clone();
-   _wh.y=max(-.28,_wh.y);_wh.z=min(.193,_wh.z);
-   const reach=_wh.applyQuaternion(gun.quaternion).add(gun.position);
-   grip.lerp(reach,load)
+   _wh.y=max(-.32,_wh.y);_wh.z=min(.24,_wh.z);
+   let reach=_wh.applyQuaternion(gun.quaternion).add(gun.position);
+   const maxArm=boneScale(h,h+1)+boneScale(h+1,h+2)-0.048;
+   const span=reach.distanceTo(r[h].position);
+   if(span>maxArm&&span>1e-5){
+    const pullDir=delta(r[h].position,reach).normalize();
+    gun.position.addScaledVector(pullDir,(span-maxArm)*load);
+    reach=_wh.clone().applyQuaternion(gun.quaternion).add(gun.position);
+   }
+   grip.lerp(reach,load);
+   if(workingHand.gripObjLocal){
+    a._reloadGripObjLocal=workingHand.gripObjLocal.clone().applyQuaternion(gun.quaternion).add(gun.position);
+    a._reloadGripSide=s;
+   }
   }
   if(guard&&s===loneHand(a)&&strike>0)grip.x+=s*sin(push*TAU)*(a.knife?.32:.19)*strike;
   if(grapple>0)grip.lerp(r[2].position.clone().add(V(s*.154,hero?.19:.13,hero?-.51:-.22)),grapple);
   if(a.loss&&!dead)injuryGrip(a,s,r,grip,walk,flat,strike);
   if(a.examining)grip.copy(r[h].position).add(V(.239*s,-.435,-.058));
-  bend(r,h,grip,flat>.35?V(s*.92,.22,.28):V(s*.83,-1,.27));
+  const armPole=(load>0&&!guard)
+   ? (flat>.35?V(s*.88,-.35,-.20):V(s*.72,-1.0,-.05))
+   : (flat>.35?V(s*.92,.22,.28):V(s*.83,-1,.27));
+  bend(r,h,grip,armPole);
   const armDir=delta(grip,r[h+1].position).normalize();
   const fingers=guard?armDir.clone():armDir.clone().lerp(V(0,-.22,-.92),.38).normalize();
   if(hero&&!guard&&load>0){
@@ -1041,6 +1067,43 @@ function animate(a,f){
  if(!dead&&!a.captive&&(a===p||a.kind)&&!pair)wallReach(a,f);
  if(hero)applyStanceAndGaitFixes(a,f);
  if(hero&&typeof applyIdleAnimPose==='function')applyIdleAnimPose(a,f,r,{stride,guard,flat,low,walk,sprint,load,strike,breathe,mood,faceYaw,dead,action,workingHand});
+ if(hero&&!guard&&!dead&&load>0.05&&workingHand){
+  const ws=workingHand.side||1, wh=ws>0?14:8;
+  const _omit=omitSetFor(a,f);
+  if(!_omit||(!_omit.has(wh)&&!_omit.has(wh+1)&&!_omit.has(wh+2))){
+   followPos(r,wh,2);
+   const base=r[wh].position;
+   const target=workingHand.clone().applyQuaternion(gun.quaternion).add(gun.position);
+   const A=boneScale(wh,wh+1), B=boneScale(wh+1,wh+2);
+   const toT=delta(target,base);
+   const d=toT.length();
+   const minD=Math.abs(A-B)+0.03, maxD=A+B-0.012;
+   if(d>maxD&&d>1e-5){
+    // Gently pull weapon toward shoulder so hand stays locked to object with zero joint gap
+    gun.position.addScaledVector(toT,-(d-maxD)/d);
+    target.copy(workingHand).applyQuaternion(gun.quaternion).add(gun.position);
+   }
+   const u=delta(target,base);
+   const dist=clamp(u.length(),minD,maxD);
+   u.normalize();
+   // Natural ergonomic elbow pole: outward & downward (never flips over head!)
+   const pole=(flat>.35?V(ws*0.92,-0.25,0.22):V(ws*0.78,-0.85,0.32)).normalize();
+   pole.addScaledVector(u,-u.dot(pole));
+   if(pole.lengthSq()<1e-6)pole.set(ws,0,0);
+   pole.normalize();
+   const x=(A*A+dist*dist-B*B)/(2*dist);
+   const hOff=sqrt(max(0,A*A-x*x));
+   r[wh+1].position.copy(base).addScaledVector(u,x).addScaledVector(pole,hOff);
+   r[wh+2].position.copy(base).addScaledVector(u,dist);
+   aimLimb(r,wh,wh+1);aimLimb(r,wh+1,wh+2);
+   const fDir=delta(r[wh+2].position,r[wh+1].position).normalize();
+   r[wh+2].quaternion.copy(poseDir(V(.43*ws,-.68,-.81),fDir));
+   if(workingHand.gripObjLocal){
+    a._reloadGripObjLocal=workingHand.gripObjLocal.clone().applyQuaternion(gun.quaternion).add(gun.position);
+    a._reloadGripSide=ws;
+   }
+  }
+ }
  enforceHierarchyFK(r,omitSetFor(a,f));
  if(hero)driveSkeleton(f,a,action,guard,load,strike,breathe,mood);
  if(hero&&typeof gripHands==='function'&&(!f.isClone||(typeof p!=='undefined'&&p&&dist(a,p)<15)))gripHands(a,f,guard,load);
