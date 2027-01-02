@@ -271,9 +271,55 @@
     if (!newNorm) out.computeVertexNormals();
     out.computeBoundingBox();
     out.computeBoundingSphere();
+    // v0.42-hotfix3: remember which source vertex each simplified vertex represents, so dynamic
+    // surface attributes (blood runoff, scars, mud, bandages) can be copied onto LOD1/LOD2.
+    out.userData._lodRep = Int32Array.from(res.repVert);
+    out.userData._lodSrcCount = vCount;
 
     cache.set(geo, out);
     return out;
+  }
+
+  // ── v0.42-hotfix3: copy dynamic surface attributes from the LOD0 geometry to a simplified LOD copy ──
+  const _LOD_SURFACE_ATTRS = ['runoff', 'scar', 'clay', 'bandage', 'bandageSoak'];
+  function syncLodSurfaceAttrs(srcGeo, dstMesh) {
+    if (!srcGeo || !dstMesh || !dstMesh.geometry) return;
+    const dst = dstMesh.geometry;
+    const rep = dst.userData && dst.userData._lodRep;
+    if (!rep) return;
+    const srcCount = srcGeo.attributes.position ? srcGeo.attributes.position.count : 0;
+    if (dst.userData._lodSrcCount != null && dst.userData._lodSrcCount !== srcCount) return;
+    let st = dstMesh.userData._lodSurfState;
+    if (!st) st = dstMesh.userData._lodSurfState = {};
+    const nD = rep.length;
+    for (let k = 0; k < _LOD_SURFACE_ATTRS.length; k++) {
+      const nm = _LOD_SURFACE_ATTRS[k];
+      const sa = srcGeo.attributes[nm];
+      if (!sa || sa.count !== srcCount) continue;
+      let da = dst.attributes[nm];
+      const isz = sa.itemSize;
+      let rec = st[nm];
+      if (!da || da.count !== nD || da.itemSize !== isz || da.array.constructor !== sa.array.constructor) {
+        const arr = new sa.array.constructor(nD * isz);
+        da = new T.BufferAttribute(arr, isz, !!sa.normalized);
+        da.setUsage(T.DynamicDrawUsage);
+        dst.setAttribute(nm, da);
+        rec = st[nm] = { src: null, ver: -1, n: -1 };
+      }
+      if (!rec) rec = st[nm] = { src: null, ver: -1, n: -1 };
+      if (rec.src === sa && rec.ver === sa.version && rec.n === nD) continue;
+      const sArr = sa.array, dArr = da.array;
+      if (isz === 1) {
+        for (let i = 0; i < nD; i++) { const r = rep[i]; dArr[i] = r < srcCount ? sArr[r] : 0; }
+      } else {
+        for (let i = 0; i < nD; i++) {
+          const r = rep[i];
+          for (let c = 0; c < isz; c++) dArr[i * isz + c] = r < srcCount ? sArr[r * isz + c] : 0;
+        }
+      }
+      da.needsUpdate = true;
+      rec.src = sa; rec.ver = sa.version; rec.n = nD;
+    }
   }
 
   // ── 3. World Occlusion Culling (Zone PVS + Conservative Screen-Space Box Occluders) ──
@@ -299,7 +345,10 @@
     _lodEntries.length = 0;
     _cullEntries.length = 0;
     _zoneGroups.clear();
-    _actorLodMap = new WeakMap();
+    // v0.42-hotfix3: keep character LOD records. Ethan (and any persistent model) survives a mission
+    // switch and keeps its _lodReg flag, so dropping the records left it without distance LOD forever
+    // (and re-registering would duplicate the LOD clones). Records are keyed weakly by model.
+    // _actorLodMap = new WeakMap();
     _lastLabRoom = null;
   }
 
@@ -823,8 +872,21 @@
       // Ensure bounding sphere is valid on SkinnedMesh
       if (!g0.boundingSphere) g0.computeBoundingSphere();
 
+      // v0.42-hotfix3: each actor gets its own copy of the cached simplified geometry so that
+      // per-character blood/bandage data never leaks between characters sharing a source mesh.
+      function ownLodGeometry(geo) {
+        if (!geo) return null;
+        const c = geo.clone();
+        const ud = geo.userData || {};
+        c.userData = Object.assign({}, c.userData || {});
+        if (ud._lodRep) c.userData._lodRep = ud._lodRep;
+        if (ud._lodSrcCount != null) c.userData._lodSrcCount = ud._lodSrcCount;
+        return c;
+      }
+
       function makeClone(geo, castSh) {
         if (!geo) return null;
+        geo = ownLodGeometry(geo);
         const mat = makeDitherMaterial(ch.material);
         let m;
         if (ch.isSkinnedMesh && ch.skeleton) {
@@ -900,8 +962,13 @@
     }
 
     const fading = rec.blend < 1.0;
+    const lodSurfaceActive = rec.curLod !== 0 || fading;
     for (let i = 0; i < rec.pairs.length; i++) {
       const pr = rec.pairs[i];
+      if (lodSurfaceActive && pr.m0 && pr.m0.geometry) {
+        if (pr.m1 && pr.m1 !== pr.m0) syncLodSurfaceAttrs(pr.m0.geometry, pr.m1);
+        if (pr.m2 && pr.m2 !== pr.m0) syncLodSurfaceAttrs(pr.m0.geometry, pr.m2);
+      }
       const meshes = [pr.m0, pr.m1 || pr.m0, pr.m2 || pr.m1 || pr.m0];
       const mats = [pr.mat0, pr.mat1 || pr.mat0, pr.mat2 || pr.mat1 || pr.mat0];
       const curM = meshes[rec.curLod];
