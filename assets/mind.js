@@ -230,6 +230,11 @@ function buildAnatomicalEarGeometry(side, isClone) {
   return geo;
 }
 
+let poreMap=null;
+function getEthanPoreMap(){
+ if(!poreMap){poreMap=loader.load('ethan_skin_pores.png');poreMap.colorSpace=T.SRGBColorSpace;poreMap.wrapS=poreMap.wrapT=T.RepeatWrapping;poreMap.anisotropy=4}
+ return poreMap;
+}
 function getAnatomicalEarMaterial() {
   if (_earMatCache) return _earMatCache;
   // Exact match to Classic Ethan's face/sideSkin (linear ~0.625, 0.428, 0.400 -> sRGB 0xdab5ac) with identical roughness & lighting response
@@ -240,9 +245,20 @@ function getAnatomicalEarMaterial() {
     metalness: 0.0,
     side: T.FrontSide,
   });
-  mat.customProgramCacheKey = () => 'ethan-ear-02';
+  mat.customProgramCacheKey = () => 'ethan-ear-03';
   mat.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(
+    shader.uniforms.earPore = { value: getEthanPoreMap() };
+    shader.vertexShader = 'varying vec3 vEarPos;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvEarPos = position;'
+    );
+    shader.fragmentShader = 'varying vec3 vEarPos;uniform sampler2D earPore;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      vec3 earSkin = texture2D(earPore, vEarPos.zy * 22.7 + vec2(.21,.47)).rgb;
+      diffuseColor.rgb = earSkin * vColor.rgb;
+      `
+    ).replace(
       '#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.30;'
     );
@@ -260,20 +276,24 @@ function getEthanNeckMaterial() {
     metalness: 0.0,
     side: T.FrontSide,
   });
-  mat.customProgramCacheKey = () => 'ethan-neck-01';
+  mat.customProgramCacheKey = () => 'ethan-neck-02';
   const grainTex = typeof tex === 'function' ? tex('Ground048') : null;
   mat.onBeforeCompile = shader => {
     shader.uniforms.neckGrain = { value: grainTex };
+    shader.uniforms.neckPore = { value: getEthanPoreMap() };
     shader.vertexShader = 'varying vec3 vNeckPos;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvNeckPos = position;'
     );
-    shader.fragmentShader = 'varying vec3 vNeckPos;uniform sampler2D neckGrain;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'varying vec3 vNeckPos;uniform sampler2D neckGrain;uniform sampler2D neckPore;\n' + shader.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
-      float ng = (texture2D(neckGrain, vNeckPos.xz * 7.5 + vNeckPos.y * 5.0).r - 0.5) * 0.022;
-      float ny = smoothstep(0.015, 0.135, vNeckPos.y);
-      vec3 neckCol = mix(vec3(0.545, 0.362, 0.336), vec3(0.618, 0.422, 0.394), ny) + vec3(ng);
+      // Same photographed cheek-skin texture as the head (triplanar, same scale)
+      vec3 nan3 = abs(normalize(vNeckPos - vec3(0.,.076,-.006))) + 1e-4;
+      vec3 nbw = pow(nan3, vec3(5.)); nbw /= nbw.x + nbw.y + nbw.z;
+      vec3 neckCol = texture2D(neckPore, vNeckPos.zy * 22.7).rgb * nbw.x
+        + texture2D(neckPore, vNeckPos.xz * 22.7 + vec2(.37,.11)).rgb * nbw.y
+        + texture2D(neckPore, vNeckPos.xy * 22.7 + vec2(.63,.29)).rgb * nbw.z;
       diffuseColor.rgb = neckCol;
       `
     ).replace(
@@ -376,12 +396,12 @@ function facialMesh(head,isClone=false){
   skin=_cloneFaceMat;U=_cloneFaceU;
  }else{
  skin=new T.MeshStandardMaterial({map:skinMap,roughness:.64,side:T.DoubleSide});
- skin.customProgramCacheKey=()=>'ethan-face-03';
- U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()},faceAnim2:{value:new T.Vector4()}};
+ skin.customProgramCacheKey=()=>'ethan-face-04';
+ U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()},faceAnim2:{value:new T.Vector4()},poreMap:{value:getEthanPoreMap()}};
  skin.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,U);clayVarying(shader);surfaceShader(shader);
   shader.vertexShader='attribute float runoff;varying float frontFaceE;varying float vein;varying vec3 vHeadPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfrontFaceE=-position.z;vein=runoff;vHeadPos=position;');
-  shader.fragmentShader='varying float frontFaceE;varying float vein;varying vec3 vHeadPos;uniform vec3 bruises;uniform sampler2D mudTexture;uniform vec4 mimic,emotion,faceAnim2;uniform sampler2D customMap;uniform float photoAmount;uniform mat3 photoMatrix;uniform vec2 faceHit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.fragmentShader='varying float frontFaceE;varying float vein;varying vec3 vHeadPos;uniform vec3 bruises;uniform sampler2D mudTexture;uniform vec4 mimic,emotion,faceAnim2;uniform sampler2D customMap;uniform sampler2D poreMap;uniform float photoAmount;uniform mat3 photoMatrix;uniform vec2 faceHit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 st=vMapUv;
    float x=st.x-.511, d=abs(x), C=st.y-.589;
    float region=1.-smoothstep(.032,.064,abs(d-.097));
@@ -444,9 +464,11 @@ function facialMesh(head,isClone=false){
    float faceMaskX=1.-smoothstep(jawW-.026,jawW,d);
    float faceMaskY=smoothstep(.285,.340,st.y)*(1.-smoothstep(.695,.755,st.y));
    float faceMaskZ=smoothstep(.018,.060,frontFaceE);
-   float skinGrain=(texture2D(mudTexture,st*5.2).r-.5)*.022;
-   float jawShade=smoothstep(-.115,-.015,vHeadPos.y);
-   vec3 sideSkin=mix(vec3(.560,.374,.348),vec3(.625,.428,.400),jawShade)+vec3(skinGrain);
+   float faceKeep=faceMaskX*faceMaskY*faceMaskZ;
+   vec3 an=abs(normalize(vHeadPos-vec3(0.,.012,.004)))+1e-4;
+   vec3 bw=pow(an,vec3(5.));bw/=bw.x+bw.y+bw.z;
+   float sc=22.7;
+   vec3 photoSkin=texture2D(poreMap,vHeadPos.zy*sc).rgb*bw.x+texture2D(poreMap,vHeadPos.xz*sc+vec2(.37,.11)).rgb*bw.y+texture2D(poreMap,vHeadPos.xy*sc+vec2(.63,.29)).rgb*bw.z;
    // Extend matching subtle organic freckles seamlessly onto the outer cheeks so they never terminate at a mask edge
    vec2 fCell=floor(vHeadPos.xy*155.);
    vec2 fLocal=fract(vHeadPos.xy*155.)-.5;
@@ -454,8 +476,61 @@ function facialMesh(head,isClone=false){
    vec2 fOff=(vec2(fract(fRnd*17.3),fract(fRnd*31.7))-.5)*.55;
    float fDot=(1.-smoothstep(.08,.26,length(fLocal-fOff)))*step(.87,fRnd);
    float fZone=smoothstep(-.058,-.030,vHeadPos.y)*(1.-smoothstep(.006,.028,vHeadPos.y))*smoothstep(.025,.058,abs(vHeadPos.x))*(1.-smoothstep(.076,.092,abs(vHeadPos.x)))*smoothstep(.010,.045,frontFaceE);
-   sideSkin=mix(sideSkin,vec3(.38,.22,.17),fDot*fZone*.30);
-   col=mix(sideSkin,col,faceMaskX*faceMaskY*faceMaskZ);
+   photoSkin=mix(photoSkin,photoSkin*vec3(.66,.56,.50),fDot*fZone*.55);
+   vec3 sideSkin=photoSkin;
+   vec3 faceCol=col;
+   // Continue the same portrait skin outward: pull the sample back into the cheek
+   // so sides, jaw and chin underside use photographed skin instead of a flat fill.
+   // Stay inside the cheek band so the old cheek hair stripes are not sampled.
+   float pullD=min(d,.142);
+   vec2 sideUv=vec2(.511+sign(x)*pullD, clamp(vMapUv.y,.335,.555));
+   vec3 pulled=texture2D(map,sideUv).rgb;
+   float pulledLum=dot(pulled,vec3(.299,.587,.114));
+   float pulledSkin=smoothstep(.42,.56,pulledLum)*smoothstep(.02,.07,pulled.r-pulled.b);
+   // Surround is the photographed cheek skin itself, tiled seamlessly. Pulling the portrait
+   // inward reintroduced facial features and clamped side streaks, so it is not used.
+   vec3 surround=photoSkin;
+   // Wide feather so the portrait face dissolves into the surrounding photographed skin.
+   float softX=1.-smoothstep(jawW-.070,jawW+.012,d);
+   float softY=smoothstep(.250,.330,st.y)*(1.-smoothstep(.680,.760,st.y));
+   float softZ=smoothstep(.000,.055,frontFaceE);
+   float softKeep=softX*softY*softZ;
+   col=mix(surround,faceCol,max(faceKeep,softKeep));
+
+   // Restore the portrait hair texture on the scalp (as in 3eee5ff): hairline, forehead bangs, temples, sideburns,
+   // sides and back of the head. Only dark hair pixels come back, so skin gaps inside the hair stay photographed skin,
+   // and the front cheeks/jaw stay free of the old cheek hair stripes.
+   vec3 hairSrc=texture2D(map,vMapUv).rgb;
+   float hairLum=dot(hairSrc,vec3(.299,.587,.114));
+   float hairPix=1.-smoothstep(.40,.64,hairLum);
+   // Hair anywhere on the front/top of the head above the cheek line (bangs, hairline, temples), plus sideburns.
+   float frontHalf=smoothstep(-.055,.040,frontFaceE);
+   float upperHair=smoothstep(.565,.600,vMapUv.y)*frontHalf;
+   float sideburn=smoothstep(.070,.082,abs(vHeadPos.x))*frontHalf*smoothstep(-.060,-.038,vHeadPos.y)*(1.-smoothstep(.030,.055,vHeadPos.y));
+   float hairZone=upperHair; // sideburn zone sampled the clamped portrait edge and smeared hair across the cheek
+   float hairW=hairPix*hairZone;
+   col=mix(col,hairSrc,hairW);
+   // Full portrait scalp, including the lighter strands, so the forehead square disappears.
+   float scalpFull=smoothstep(.66,.72,vMapUv.y)*frontHalf;
+   col=mix(col,hairSrc,scalpFull);
+   // Outer temple / sideburn rim, using the original portrait UV (as in 3eee5ff).
+   // Kept to the silhouette so the old cheek hair stripes do not return.
+   float rim=smoothstep(.168,.188,d)*smoothstep(.010,.032,frontFaceE)*(1.-smoothstep(.070,.092,frontFaceE));
+   rim*=smoothstep(.455,.500,vMapUv.y)*(1.-smoothstep(.78,.86,vMapUv.y));
+   col=mix(col,hairSrc,hairPix*rim);
+
+   // Side temple / sideburn hair from the portrait, sampled with a cylindrical coordinate
+   // so the horizontal coordinate follows depth instead of the clamped front UV (which smears).
+   float headAng=atan(vHeadPos.x,-vHeadPos.z);
+   float cylU=clamp(.511-headAng*.235,.02,.98);
+   vec3 cylCol=texture2D(map,vec2(cylU,clamp(vMapUv.y,.27,.958))).rgb;
+   float cylLum=dot(cylCol,vec3(.299,.587,.114));
+   float cylHair=1.-smoothstep(.40,.64,cylLum);
+   float lateral=smoothstep(.62,1.00,abs(headAng))*(1.-smoothstep(1.85,2.35,abs(headAng)));
+   float sideBand=smoothstep(.42,.48,vMapUv.y)*(1.-smoothstep(.74,.84,vMapUv.y));
+   // Keep the restored side hair off the cheek: only the outer silhouette and the strip in front of the ear.
+   float outer=smoothstep(.055,.072,abs(vHeadPos.x));
+   col=mix(col,cylCol,cylHair*lateral*sideBand*outer);
    float impactSide=x<0.?bruises.x:bruises.y;
    float freckles=texture2D(mudTexture,st*2.81).r;
    float socket=length(vec2((d-.106)/.077,(C+.036+.017*(d-.1))/.051))+.29*freckles;
