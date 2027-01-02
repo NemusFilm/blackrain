@@ -101,6 +101,21 @@
     const skinIdxAttr = geo.attributes.skinIndex || null;
     const skinWtAttr = geo.attributes.skinWeight || null;
 
+    // v0.42-hotfix3: multi-material meshes (e.g. soldier suit, 8 material groups) are only drawn
+    // per geometry group. Simplified copies used to drop groups, so LOD1/LOD2 bodies were never
+    // rendered (invisible NPC with only the weapon visible). Map every source triangle to its group.
+    const srcGroups = (geo.groups && geo.groups.length) ? geo.groups : null;
+    let triMat = null;
+    if (srcGroups) {
+      triMat = new Int16Array(triCount);
+      for (let gi = 0; gi < srcGroups.length; gi++) {
+        const g = srcGroups[gi];
+        const gs = Math.max(0, Math.floor(g.start / 3));
+        const ge = (g.count === Infinity || g.count == null) ? triCount : Math.min(triCount, Math.floor((g.start + g.count) / 3));
+        for (let t = gs; t < ge; t++) triMat[t] = g.materialIndex || 0;
+      }
+    }
+
     function runCluster(cSize) {
       const inv = 1.0 / Math.max(1e-5, cSize);
       const bx0 = bb.min.x, by0 = bb.min.y, bz0 = bb.min.z;
@@ -140,6 +155,7 @@
       }
 
       const outIdx = [];
+      const outMat = srcGroups ? [] : null; // v0.42-hotfix3: keep each surviving triangle's material group
       const seenTri = new Set();
       for (let t = 0; t < triCount; t++) {
         const t3 = t * 3;
@@ -155,8 +171,9 @@
         if (seenTri.has(tk)) continue;
         seenTri.add(tk);
         outIdx.push(a, b, c);
+        if (outMat) outMat.push(triMat[t]);
       }
-      return { nextCell, sumX, sumY, sumZ, sumNx, sumNy, sumNz, repVert, counts, outIdx };
+      return { nextCell, sumX, sumY, sumZ, sumNx, sumNy, sumNz, repVert, counts, outIdx, outMat };
     }
 
     let res = runCluster(cellSize);
@@ -230,6 +247,26 @@
     if (newCol) out.setAttribute('color', new T.BufferAttribute(newCol, colAttr.itemSize));
     if (newSkinIdx) out.setAttribute('skinIndex', new T.Uint16BufferAttribute(newSkinIdx, 4));
     if (newSkinWt) out.setAttribute('skinWeight', new T.Float32BufferAttribute(newSkinWt, 4));
+    if (srcGroups && res.outMat && res.outMat.length * 3 === res.outIdx.length) {
+      // Re-order simplified triangles by material and rebuild contiguous groups.
+      const triN = res.outMat.length;
+      const order = [];
+      for (let t = 0; t < triN; t++) order.push(t);
+      order.sort((x, y) => (res.outMat[x] - res.outMat[y]) || (x - y));
+      const sorted = new Array(triN * 3);
+      let runStart = 0;
+      for (let i = 0; i < triN; i++) {
+        const t = order[i];
+        sorted[i * 3] = res.outIdx[t * 3];
+        sorted[i * 3 + 1] = res.outIdx[t * 3 + 1];
+        sorted[i * 3 + 2] = res.outIdx[t * 3 + 2];
+        if (i === triN - 1 || res.outMat[order[i + 1]] !== res.outMat[t]) {
+          out.addGroup(runStart * 3, (i - runStart + 1) * 3, res.outMat[t]);
+          runStart = i + 1;
+        }
+      }
+      res.outIdx = sorted;
+    }
     out.setIndex(nV > 65535 ? new T.Uint32BufferAttribute(res.outIdx, 1) : new T.Uint16BufferAttribute(res.outIdx, 1));
     if (!newNorm) out.computeVertexNormals();
     out.computeBoundingBox();
