@@ -69,8 +69,13 @@
     { id: 'crouch_walk', label: 'Присед шаг',   speed: 0.95, crouch: 1, ads: 0, dir: 0 },
     { id: 'crouch_run',  label: 'Присед бег',   speed: 1.80, crouch: 1, ads: 0, dir: 0 },
     { id: 'aim_walk',    label: 'Прицел (ADS)', speed: 1.05, crouch: 0, ads: 1, dir: 0 },
-    { id: 'strafe_l',    label: 'Стрейф Л',     speed: 1.35, crouch: 0, ads: 0, dir: Math.PI * 0.5 },
-    { id: 'strafe_r',    label: 'Стрейф П',     speed: 1.35, crouch: 0, ads: 0, dir: -Math.PI * 0.5 },
+    { id: 'strafe_l',    label: 'Боком влево',  speed: 1.35, crouch: 0, ads: 0, dir: Math.PI * 0.5 },
+    { id: 'strafe_r',    label: 'Боком вправо', speed: 1.35, crouch: 0, ads: 0, dir: -Math.PI * 0.5 },
+    { id: 'strafe_run',  label: 'Боком бег',    speed: 2.45, crouch: 0, ads: 0, dir: Math.PI * 0.5 },
+    { id: 'strafe_run_r',label: 'Боком бег П',  speed: 2.45, crouch: 0, ads: 0, dir: -Math.PI * 0.5 },
+    { id: 'strafe_crouch', label: 'Боком присед', speed: 0.92, crouch: 1, ads: 0, dir: Math.PI * 0.5 },
+    { id: 'strafe_crouch_r', label: 'Боком присед П', speed: 0.92, crouch: 1, ads: 0, dir: -Math.PI * 0.5 },
+    { id: 'strafe_alt',  label: 'Боком Л/П',    speed: 1.45, crouch: 0, ads: 0, dir: Math.PI * 0.5, alt: true },
     { id: 'backpedal',   label: 'Спиной',       speed: 1.15, crouch: 0, ads: 0, dir: Math.PI },
     { id: 'pivot_90',    label: 'Пивот 90°',    speed: 2.40, crouch: 0, ads: 0, dir: 0, pivot: 90 },
     { id: 'pivot_180',   label: 'Пивот 180°',   speed: 2.50, crouch: 0, ads: 0, dir: 0, pivot: 180 },
@@ -162,6 +167,7 @@
         { side:  1, planted: true, wx: a.x || 0, wy: (a.y || 0) + 0.077, wz: a.z || 0, yaw: faceYaw || 0, fromX: a.x || 0, fromY: (a.y || 0) + 0.077, fromZ: a.z || 0, u: 0, roll: 0, pitch: 0 },
       ],
       feetInit: false,
+      strafeLocks: [null, null],
       // Hierarchical follow-through spring chain (pelvis -> spine -> chest -> neck -> head -> shoulders -> forearms -> hands -> gun)
       lag: {
         pelX: 0, pelXV: 0, pelY: 0.858, pelYV: 0, pelPitch: 0, pelPitchV: 0, pelYaw: 0, pelYawV: 0, pelRoll: 0, pelRollV: 0,
@@ -196,6 +202,12 @@
       lastStepLen: 0.72,
       lastCadence: 0,
       slopeAngle: 0,
+      // v0.42-hotfix: sideways walk with torso counter-rotation
+      strafe: {
+        w: 0, side: 0, hip: 0, hipV: 0,
+        flipT: 0, flipDur: 0.46, flipFrom: 0, lastSign: 0,
+        crossFront: 1,
+      },
     };
     return f._loco;
   }
@@ -445,6 +457,7 @@
       crouchAmt = gd.crouch;
       adsAmt = gd.ads;
       relDir = gd.dir;
+      if (gd.alt) relDir = (Math.floor(st.treadClock / 1.7) % 2 === 0) ? Math.PI * 0.5 : -Math.PI * 0.5;
       if (gd.pivot && !st.pivot.active && (st.treadClock % 2.0) < 0.1) {
         st.pivot.active = true; st.pivot.t = 0;
         st.pivot.dur = gd.pivot >= 180 ? 0.56 : 0.42;
@@ -595,8 +608,33 @@
     const pelPitch = -0.05 - 0.11 * runW - 0.14 * sprintW - 0.20 * crouchAmt - 0.28 * Math.max(0, st.slopeAngle) + 0.14 * Math.max(0, -st.slopeAngle)
                    - 0.12 * exhaustAmt - 0.09 * coldAmt + accelLean + (fwdComp < -0.3 ? 0.06 : 0);
     // Pelvic yaw & roll (leads the stride!)
-    const strafeHipYaw = clampV(latComp * 0.34, -0.38, 0.38);
-    const pelYaw = strafeHipYaw + cosPh * (0.105 + 0.065 * runW + 0.04 * sprintW) * (1 - 0.35 * adsAmt) + pivotEnv * st.pivot.dir * 0.42;
+    // v0.42-hotfix: hips open 45–70° toward the strafe side (negative yaw turns toward +X / left).
+    const strafeTargetW = smoothstep(0.28, 0.82, Math.abs(latComp)) * clamp01(speed / 0.22);
+    const sf = st.strafe;
+    sf.w = lerpV(sf.w, strafeTargetW, 1 - Math.exp(-dtStep * 8.5));
+    const strafeW = sf.w;
+    const latSign = latComp >= 0 ? 1 : -1;
+    if (strafeW > 0.35 && sf.lastSign !== 0 && latSign !== sf.lastSign && Math.abs(latComp) > 0.35) {
+      sf.flipT = sf.flipDur;
+      sf.flipFrom = sf.hip;
+    }
+    if (Math.abs(latComp) > 0.25) sf.lastSign = latSign;
+    const openDeg = lerpV(54, 66, runW) - 2 * crouchAmt + 3 * adsAmt;
+    const openRad = openDeg * Math.PI / 180;
+    // Positive latComp = strafe left = negative pelvis yaw.
+    let hipTarget = -latSign * openRad * strafeW;
+    if (sf.flipT > 0) {
+      sf.flipT = Math.max(0, sf.flipT - dtStep);
+      const fu = 1 - sf.flipT / sf.flipDur;
+      // Anticipation: first quarter keeps going the old way, then weighted swing through.
+      const antic = fu < 0.22 ? sf.flipFrom + Math.sign(sf.flipFrom || 1) * 0.10 * Math.sin((fu / 0.22) * Math.PI) : null;
+      const swing = smoothstep(0.18, 1.0, fu);
+      hipTarget = antic != null ? antic : lerpV(sf.flipFrom, hipTarget, swing);
+    }
+    [sf.hip, sf.hipV] = springStep(sf.hip, sf.hipV, hipTarget, 7.2, dtStep);
+    const strafeHipYaw = sf.hip;
+    const strideYaw = cosPh * (0.105 + 0.065 * runW + 0.04 * sprintW) * (1 - 0.35 * adsAmt) * (1 - 0.72 * strafeW);
+    const pelYaw = strafeHipYaw + strideYaw + pivotEnv * st.pivot.dir * 0.42 * (1 - strafeW);
     const pelRoll = -sinPh * (0.068 + 0.035 * (isHeavy ? 1 : 0) + 0.055 * woundAmt) + st.bank * 0.55;
 
     // Breathing synced to v0.39 mind.js facial state
@@ -605,14 +643,15 @@
 
     // Spine & Chest counter-rotation (keeps head & weapon oriented forward!)
     const spPitch = -0.03 - 0.08 * runW - 0.10 * sprintW - 0.12 * crouchAmt - 0.10 * exhaustAmt - 0.08 * coldAmt + breath * 1.1;
-    const spYaw = -pelYaw * 0.42;
+    // Distribute counter-twist up the spine so the chest stays on the look/aim direction.
+    const spYaw = lerpV(-pelYaw * 0.42, -strafeHipYaw * 0.40, strafeW);
     const chPitch = -0.02 - 0.07 * runW - 0.08 * sprintW - 0.10 * crouchAmt - 0.12 * exhaustAmt - 0.09 * woundAmt + (isHeavy ? 0.06 : 0) + breath * 1.7;
-    const chYaw = -pelYaw * 0.52 - strafeHipYaw * 0.48;
+    const chYaw = lerpV(-pelYaw * 0.52 - strafeHipYaw * 0.48, -strafeHipYaw * 0.64, strafeW);
     const chRoll = -pelRoll * 0.58 + st.bank * 0.45 + (isHeavy ? -0.045 : 0);
 
     // Head stabilizes horizon (Disney solid drawing & appeal!)
     const hdPitch = -(pelPitch + spPitch + chPitch) * 0.62 + (a.pitch || 0) * 0.25 - 0.10 * exhaustAmt;
-    const hdYaw = -(pelYaw + spYaw + chYaw) * 0.72;
+    const hdYaw = lerpV(-(pelYaw + spYaw + chYaw) * 0.72, -strafeHipYaw * 0.02, strafeW);
 
     // ------------------------------------------------------------------------
     // Hierarchical Follow-Through Springs (Pelvis -> Spine -> Chest -> Head)
@@ -728,13 +767,109 @@
           ftRoll[side] = (1 - swU) * 0.28;
         }
         // Project stride along 8-directional movement vector (forward, backpedal, strafe L/R)
-        const lx = s * footW + along * (-latComp);
-        const lz = along * fwdComp;
+        let lx = s * footW + along * (-latComp);
+        let lz = along * fwdComp;
+        if (strafeW > 0.02) {
+          // Sideways-forward steps along travel, with crossover of the trailing leg.
+          const trail = latComp >= 0 ? 0 : 1;
+          const isTrail = side === trail;
+          const crossFront = runW < 0.45 && sprintW < 0.2; // walk crosses in front, run crosses behind
+          const crossAmp = (crossFront ? -1 : 1) * (0.17 + 0.04 * runW) * strafeW;
+          let cross = 0;
+          if (isTrail && !inStance) {
+            const swU = clamp01((legPh - stanceDur) / Math.max(0.05, 2 - stanceDur));
+            cross = Math.sin(swU * Math.PI) * crossAmp;
+          } else if (isTrail) {
+            cross = crossAmp * 0.28;
+          } else if (!inStance) {
+            const swU = clamp01((legPh - stanceDur) / Math.max(0.05, 2 - stanceDur));
+            cross = -Math.sin(swU * Math.PI) * crossAmp * 0.35;
+          }
+          // Keep feet apart laterally relative to travel so legs don't scissor through each other.
+          const sep = s * footW * (1 + 0.18 * strafeW);
+          lx = sep * (1 - 0.55 * strafeW) + along * (-latComp) * (0.92 + 0.08 * strafeW) + sep * 0.55 * strafeW;
+          lz = along * fwdComp * (1 - strafeW) + cross;
+          // Outer-edge roll on the lead foot during stance.
+          if (!isTrail && inStance) ftRoll[side] += 0.16 * strafeW * (latComp >= 0 ? 1 : -1) * (side ? 1 : -1);
+        }
         const slopeY = -lz * Math.tan(st.slopeAngle);
         dst.set(lx, 0.077 + lift + slopeY, lz);
-        ftYawLocal[side] = -s * 0.07 + latComp * 0.18;
+        const baseFootYaw = -s * 0.07 + latComp * 0.18;
+        ftYawLocal[side] = lerpV(baseFootYaw, strafeHipYaw * 0.92 - s * 0.04, strafeW);
       }
       // Feed toe roll back to stride.js if present so MakeHuman/Ishimura toe bones roll!
+      if (useRealGaitFeet && strafeW > 0.08) {
+        // World-locked sideways step. A planted foot keeps the world point captured at touchdown.
+        const legPh = (st.phase + (side ? 1 : 0)) % 2;
+        const stanceDur = lerpV(1.08, 0.78, runW) + (side === 0 ? -limpSkew : limpSkew);
+        const inStance = legPh < stanceDur;
+        const trail = latComp >= 0 ? 0 : 1;
+        const isTrail = side === trail;
+        const crossFront = runW < 0.45;
+        const crossAmp = (crossFront ? -1 : 1) * (0.17 + 0.04 * runW);
+        const sep = s * footW;
+        const stanceTravel = stanceDur * effStep;
+        const halfTravel = stanceTravel * 0.5;
+        let along = 0, lift = 0, cross = 0;
+        if (inStance) {
+          const sp = clamp01(legPh / stanceDur);
+          along = lerpV(-halfTravel, halfTravel, sp);
+          cross = isTrail ? crossAmp * 0.22 : 0;
+          if (sp < 0.24) {
+            const h = 1 - sp / 0.24;
+            ftPitch[side] = (0.30 + 0.08 * runW) * h * h;
+            ftRoll[side] = 0;
+          } else if (sp > 0.66) {
+            const to = (sp - 0.66) / 0.34;
+            ftPitch[side] = -(0.36 + 0.14 * runW) * to * to;
+            ftRoll[side] = (0.38 + 0.16 * runW) * to;
+          } else { ftPitch[side] = 0; ftRoll[side] = 0; }
+        } else {
+          const swU = clamp01((legPh - stanceDur) / Math.max(0.05, 2 - stanceDur));
+          const easeU = swU * swU * (3 - 2 * swU);
+          along = lerpV(halfTravel, -halfTravel, easeU);
+          lift = Math.sin(swU * Math.PI) * (liftPeak + 0.025 * strafeW);
+          cross = isTrail ? Math.sin(swU * Math.PI) * crossAmp : -Math.sin(swU * Math.PI) * crossAmp * 0.35;
+          ftPitch[side] = lerpV(-0.30, 0.24, smoothstep(0.18, 0.92, swU));
+          ftRoll[side] = (1 - swU) * 0.22;
+        }
+        const lxS = sep * 0.55 + along * (-latComp);
+        const lzS = cross + along * (fwdComp);
+        const c = Math.cos(faceYaw), sn = Math.sin(faceYaw);
+        const toWorld = (lx, lz, y) => ({
+          x: (a.x || 0) + S * (lx * c - lz * sn),
+          y: (a.y || 0) + y,
+          z: (a.z || 0) + S * (lx * sn + lz * c),
+        });
+        const toLocal = (wx, wy, wz) => {
+          const dx = wx - (a.x || 0), dz = wz - (a.z || 0);
+          return {
+            x: (dx * c + dz * sn) / S,
+            y: clampV(wy - (a.y || 0) - (a.sole || 0), -0.26, crouchAmt > 0.4 ? 0.34 : 0.48) / S,
+            z: (-dx * sn + dz * c) / S,
+          };
+        };
+        if (!st.strafeLocks) st.strafeLocks = [null, null];
+        let lock = st.strafeLocks[side];
+        if (!lock) lock = st.strafeLocks[side] = { planted: false, wx: 0, wy: 0, wz: 0 };
+        let lx, ly, lz;
+        if (inStance) {
+          if (!lock.planted) {
+            const wpos = toWorld(lxS, lzS, 0.077);
+            lock.planted = true; lock.wx = wpos.x; lock.wy = wpos.y; lock.wz = wpos.z;
+          }
+          const loc = toLocal(lock.wx, lock.wy, lock.wz);
+          lx = loc.x; ly = 0.077; lz = loc.z;
+        } else {
+          lock.planted = false;
+          lx = lxS; ly = 0.077 + lift; lz = lzS;
+        }
+        dst.set(lerpV(dst.x, lx, strafeW), lerpV(dst.y, ly, strafeW), lerpV(dst.z, lz, strafeW));
+        ftYawLocal[side] = lerpV(ftYawLocal[side], strafeHipYaw * 0.92 - s * 0.04, strafeW);
+        if (!isTrail && inStance) ftRoll[side] += 0.14 * strafeW;
+      } else if (st.strafeLocks) {
+        st.strafeLocks[side] = null;
+      }
       if (g && g.feet && g.feet[side]) g.feet[side].roll = ftRoll[side];
     }
 
@@ -764,9 +899,40 @@
       const li = side ? 11 : 5;
       follow(r, li, 0);
       const ft = side ? ftLocalL : ftLocalR;
-      const kneePole = _v0.set(s * (0.14 + 0.22 * crouchAmt + 0.14 * (isHeavy ? 1 : 0)), 0.06, -1.0);
+      const kneePole = _v0.set(s * (0.14 + 0.22 * crouchAmt + 0.14 * (isHeavy ? 1 : 0) + 0.10 * strafeW), 0.06, -1.0);
+      if (strafeW > 0.02) {
+        const ky = strafeHipYaw;
+        const px = kneePole.x, pz = kneePole.z;
+        kneePole.x = px * Math.cos(ky) + pz * Math.sin(ky);
+        kneePole.z = -px * Math.sin(ky) + pz * Math.cos(ky);
+      }
       bend(r, li, ft, kneePole);
-      r[li + 2].quaternion.copy(makeQ(ftPitch[side], ftYawLocal[side], 0, _q0));
+      r[li + 2].quaternion.copy(makeQ(ftPitch[side], ftYawLocal[side], ftRoll[side] * (side ? 1 : -1) * 0.55, _q0));
+    }
+
+    // Leg-leg clearance during crossover: separate knees/feet if they get too close.
+    if (strafeW > 0.15 && !(goneL & 4) && !(goneL & 8)) {
+      const kneeD = r[6].position.distanceTo(r[12].position);
+      const footD = r[7].position.distanceTo(r[13].position);
+      st.strafeKneeGap = kneeD;
+      st.strafeFootGap = footD;
+      if (kneeD < 0.105 || footD < 0.13) {
+        // Separate only the swinging leg so a planted foot stays world-locked.
+        for (let side = 0; side < 2; side++) {
+          const li = side ? 11 : 5;
+          const s = side ? 1 : -1;
+          const legPh = (st.phase + (side ? 1 : 0)) % 2;
+          const stanceDur = lerpV(1.08, 0.78, runW);
+          if (legPh < stanceDur) continue;
+          const ft = (side ? ftLocalL : ftLocalR).clone();
+          ft.z += (side === (latComp >= 0 ? 0 : 1) ? 1 : -1) * 0.045 * strafeW;
+          ft.x += s * 0.022 * strafeW;
+          bend(r, li, ft, _v0.set(s * 0.34, 0.10, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), strafeHipYaw));
+        }
+      }
+    } else {
+      st.strafeKneeGap = r[6].position.distanceTo(r[12].position);
+      st.strafeFootGap = r[7].position.distanceTo(r[13].position);
     }
 
     // ------------------------------------------------------------------------
@@ -990,6 +1156,11 @@
       activeWeight: +st.activeWeight.toFixed(3),
       combos: st.lastCombos,
       slopeDeg: +(st.slopeAngle * 180 / Math.PI).toFixed(1),
+      strafeW: st.strafe ? +st.strafe.w.toFixed(3) : 0,
+      hipYawDeg: st.strafe ? +(st.strafe.hip * 180 / Math.PI).toFixed(1) : 0,
+      chestYawDeg: st.lag ? +(st.lag.chYaw * 180 / Math.PI).toFixed(1) : 0,
+      kneeGapMm: st.strafeKneeGap != null ? +(st.strafeKneeGap * 1000).toFixed(1) : null,
+      footGapMm: st.strafeFootGap != null ? +(st.strafeFootGap * 1000).toFixed(1) : null,
       bankDeg: +(st.bank * 180 / Math.PI).toFixed(1),
       inertActive: st.inert.active,
     };

@@ -2023,6 +2023,12 @@
           ).join('') +
         '</div>' +
         '<div class="labRow">' +
+          [['strafe_l','Боком влево'],['strafe_r','Боком вправо'],['strafe_run','Боком бег'],['strafe_crouch','Боком присед'],['strafe_alt','Боком Л/П']
+          ].map(([k, l]) =>
+            '<button data-act="r6_lg_' + k + '" class="' + (((global._locoPreview && global._locoPreview.gait) || 'auto') === k ? 'on' : '') + '">' + l + '</button>'
+          ).join('') +
+        '</div>' +
+        '<div class="labRow">' +
           [['auto','Нош: Авто'],['rifle_low_ready','De Lisle низ'],['rifle_high_ready','De Lisle приц.'],['rifle_slung','De Lisle опущ.'],
            ['mp40','MP40'],['mg42','MG 42 (тяж.)'],['kar98k','Kar98k'],['unarmed','Без оружия'],['fists','Кулаки'],['knife','Нож']
           ].map(([k, l]) =>
