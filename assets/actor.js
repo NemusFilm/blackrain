@@ -1051,7 +1051,7 @@ function animate(a,f){
   root.updateMatrixWorld(true);
   for(const cap of f.caps)cap.userData.refresh()
  }
- equipment(f,a);componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
+ equipment(f,a);if(hero&&f._idleHideGun&&f.gun)f.gun.visible=false;componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
  if(a===p&&!dead&&demoMood<0)firstPose(a,strike,breathe,leg)
 }
 function firstPose(a,strike,breathe,leg){

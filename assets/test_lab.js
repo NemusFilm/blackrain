@@ -1920,6 +1920,23 @@
           faces.map(([k, l]) => '<button data-act="r6_f_' + k + '" class="' + ((global._labFaceOverride || 'auto') === k ? 'on' : '') + '">' + l + '</button>').join('') +
         '</div>' +
         '<div class="labRow">' +
+          [['auto','Idle: Авто'],['stand_unarmed_relaxed','Стоя спок.'],['stand_unarmed_alert','Стоя настор.'],['stand_fists','Кулаки'],['stand_knife','Нож'],
+           ['stand_rifle_low_ready','De Lisle низ'],['stand_rifle_high_ready','De Lisle прицел'],['stand_rifle_slung','De Lisle опущ.'],
+           ['crouch_unarmed','Присед без ор.'],['crouch_fists','Присед кулаки'],['crouch_rifle','Присед винт.'],
+           ['sit_ground_unarmed','Сидя земля'],['sit_ground_rifle','Сидя зем.+винт.'],['sit_chair_unarmed','Сидя стул'],['sit_chair_rifle','Сидя ст.+винт.'],
+           ['prone_unarmed','Лёжа живот'],['prone_rifle','Лёжа винт.'],['supine_unarmed','Лёжа спина']
+          ].map(([k, l]) => '<button data-act="r6_idle_' + k + '" class="' + (((global._idlePreview && global._idlePreview.id) || 'auto') === k ? 'on' : '') + '">' + l + '</button>').join('') +
+        '</div>' +
+        '<div class="labRow">' +
+          [['none','Сост: Нет'],['wounded','Ранен'],['exhausted','Усталость'],['cold','Холод'],['cover','Укрытие'],['scope_breath','Задерж. дых.'],['post_reload','После перез.']
+          ].map(([k, l]) => '<button data-act="r6_ic_' + k + '" class="' + (((global._idlePreview && global._idlePreview.combo) || 'none') === k ? 'on' : '') + '">' + l + '</button>').join('') +
+          [['look_around','Осмотр'],['adjust_grip','Перехват'],['check_mag','Магазин'],['roll_shoulders','Плечи'],['rub_hands','Потер. рук']
+          ].map(([k, l]) => '<button data-act="r6_if_' + k + '" class="' + ((global._idlePreview && global._idlePreview.fidget) === k ? 'on' : '') + '">' + l + '</button>').join('') +
+          '<button data-act="r6_ivar">Вариант +</button>' +
+          '<button data-act="r6_iturn90">Поворот 90°</button>' +
+          '<button data-act="r6_iturn180">Поворот 180°</button>' +
+        '</div>' +
+        '<div class="labRow">' +
           '<button data-act="r6_pause" class="' + (global._labPaused ? 'on' : '') + '">' + (global._labPaused ? 'Плей' : 'Пауза') + '</button>' +
           '<button data-act="r6_spd_025" class="' + (global._labTimeScale === 0.25 ? 'on' : '') + '">0.25×</button>' +
           '<button data-act="r6_spd_05" class="' + (global._labTimeScale === 0.5 ? 'on' : '') + '">0.5×</button>' +
@@ -2008,11 +2025,39 @@
     if (act.startsWith('r6_cam_')) { _camMode = act.slice(7); _renderLabPanelBody(); return; }
     if (act.startsWith('r6_a_')) return setLabAnimMode(act.slice(5));
     if (act.startsWith('r6_f_')) return setLabFaceMode(act.slice(5));
+    if (act.startsWith('r6_idle_')) {
+      const k = act.slice(8);
+      if (typeof setIdlePreview === 'function') setIdlePreview(k === 'auto' ? 'auto' : { id: k });
+      if (k !== 'auto') _animMode = 'idle';
+      _renderLabPanelBody();
+      return;
+    }
+    if (act.startsWith('r6_ic_')) {
+      const k = act.slice(6);
+      if (typeof setIdlePreview === 'function') setIdlePreview({ combo: k === 'none' ? null : k });
+      _renderLabPanelBody();
+      return;
+    }
+    if (act.startsWith('r6_if_')) {
+      const k = act.slice(6);
+      const cur = global._idlePreview && global._idlePreview.fidget;
+      if (typeof setIdlePreview === 'function') setIdlePreview({ fidget: cur === k ? null : k });
+      _renderLabPanelBody();
+      return;
+    }
+    if (act === 'r6_ivar') {
+      const cur = (global._idlePreview && global._idlePreview.variant >= 0) ? global._idlePreview.variant : 0;
+      if (typeof setIdlePreview === 'function') setIdlePreview({ variant: (cur + 1) % 3 });
+      _renderLabPanelBody();
+      return;
+    }
+    if (act === 'r6_iturn90') { if (typeof setIdlePreview === 'function') setIdlePreview({ turnReq: 90 }); return; }
+    if (act === 'r6_iturn180') { if (typeof setIdlePreview === 'function') setIdlePreview({ turnReq: 180 }); return; }
     if (act === 'r6_pause') { global._labPaused = !global._labPaused; _renderLabPanelBody(); return; }
     if (act === 'r6_spd_025') { global._labTimeScale = 0.25; _renderLabPanelBody(); return; }
     if (act === 'r6_spd_05') { global._labTimeScale = 0.5; _renderLabPanelBody(); return; }
     if (act === 'r6_spd_1') { global._labTimeScale = 1.0; _renderLabPanelBody(); return; }
-    if (act === 'r6_reset') return setLabAnimMode('none');
+    if (act === 'r6_reset') { if (typeof setIdlePreview === 'function') setIdlePreview('auto'); return setLabAnimMode('none'); }
     if (act === 'r6_skel') return toggleSkeletonDebug();
   }
 
