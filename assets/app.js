@@ -97,6 +97,28 @@ function buttons(){
  $('aim').classList.toggle('on',p.aim);
  if(typeof updateCloneButton==='function')updateCloneButton();
 }
+// v0.42-hotfix3: orbit camera while Ethan is downed or dead
+const deathOrbit={on:false,yaw:0,pitch:0,tYaw:0,tPitch:0,dist:2.7,drag:null};
+function deathOrbitDefault(){
+ const off=V(.52,1.56,2.1).applyQuaternion(rotation(0,-p.yaw,0));
+ deathOrbit.dist=Math.max(1.2,off.length());
+ deathOrbit.yaw=deathOrbit.tYaw=Math.atan2(off.x,off.z);
+ deathOrbit.pitch=deathOrbit.tPitch=Math.asin(clamp(off.y/deathOrbit.dist,-1,1));
+}
+function deathOrbitStep(d){
+ if(!p||!p.out){deathOrbit.on=false;deathOrbit.drag=null;return null}
+ if(!deathOrbit.on){deathOrbit.on=true;deathOrbit.drag=null;deathOrbitDefault()}
+ const k=1-Math.exp(-max(d,.004)*12);
+ let dy=deathOrbit.tYaw-deathOrbit.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));
+ deathOrbit.yaw+=dy*k;
+ deathOrbit.pitch+=(deathOrbit.tPitch-deathOrbit.pitch)*k;
+ return deathOrbit;
+}
+function deathOrbitDrag(dx,dy){
+ const k=(2.4/innerHeight)*(prefs.sens||1);
+ deathOrbit.tYaw-=dx*k;
+ deathOrbit.tPitch=clamp(deathOrbit.tPitch+dy*k,-0.05,1.25);
+}
 let closeOrbit=false,zooming=0,awakeHud=0,tapAt=-1000,tapX=0,tapY=0;
 function faceForward(){
  p.facing=p.yaw;closeOrbit=false
@@ -107,6 +129,7 @@ function zoomFace(){
  p.yaw=turn(p.facing+(closeOrbit?PI:0));p.pitch=0
 }
 function cameraTick(){
+ if(deathOrbit.on&&(!p||!p.out)){deathOrbit.on=false;deathOrbit.drag=null} // v0.42-hotfix3: next knockdown starts from the default framing again
  animate(p,player);
  const _wOff=p.climb?(p.climb.worldY-p.y):(p.under?SEWER_Y:0);
  let E=eye();
@@ -143,9 +166,18 @@ function cameraTick(){
   const hip=player.r[0].getWorldPosition(V());
   hip.y=max(hip.y,_wOff+(typeof terrainY==='function'?terrainY(hip.x,hip.z):0)+0.22);
   let end=hip.clone().add(V(.52,1.56,2.1).applyQuaternion(rotation(0,-p.yaw,0)));
+  // v0.42-hotfix3: drag-orbit around the downed / dead body (touch or mouse)
+  const ob=deathOrbitStep(dt);
+  if(ob){
+   const cp=Math.cos(ob.pitch);
+   end=hip.clone().add(V(Math.sin(ob.yaw)*cp*ob.dist, Math.sin(ob.pitch)*ob.dist, Math.cos(ob.yaw)*cp*ob.dist));
+  }
   const hipL=hip.clone();hipL.y-=_wOff;const endL=end.clone();endL.y-=_wOff;
   const cu=cameraTrace(hipL,endL,p.under,0.16);
-  camera.position.copy(hip).lerp(end,clamp(cu-.08,.24,1));camera.lookAt(hip)
+  camera.position.copy(hip).lerp(end,clamp(cu-.08,.24,1));
+  const _dFloor=_wOff+(typeof terrainY==='function'?terrainY(camera.position.x,camera.position.z):0);
+  if(camera.position.y<_dFloor+0.18)camera.position.y=_dFloor+0.18;
+  camera.lookAt(hip)
  }else if(third){
   let behind=.5+.5*cos(p.yaw-p.facing);
   const proneLift=p.stance===2?0.26:0;
@@ -671,6 +703,14 @@ function stickMove(e,t){
  stick.x=x*m;stick.z=z*m;$('knob').style.transform='translate('+stick.x*t.r+'px,'+(-stick.z*t.r)+'px)'
 }
 $('hud').addEventListener('pointerdown',e=>{
+ if(playing&&p&&p.out&&!e.target.closest('button')){
+  // v0.42-hotfix3: start orbit drag around the downed body
+  e.preventDefault();
+  if(!deathOrbit.on){deathOrbit.on=true;deathOrbitDefault()}
+  deathOrbit.drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  try{$('hud').setPointerCapture(e.pointerId)}catch(_){}
+  return;
+ }
  if(!playing||p.out)return;awakeHud=p.time+2.35;if(e.target.closest('button'))return;
  e.preventDefault();$('hud').setPointerCapture(e.pointerId);
  const x=e.clientX,y=e.clientY,b=$('stick').getBoundingClientRect(),left=x<innerWidth*.38&&y>innerHeight*.41;
@@ -681,6 +721,11 @@ $('hud').addEventListener('pointerdown',e=>{
  touches.set(e.pointerId,t)
 });
 window.addEventListener('pointermove',e=>{
+ if(deathOrbit.drag&&e.pointerId===deathOrbit.drag.id){
+  if(!playing||!p||!p.out){deathOrbit.drag=null;return}
+  deathOrbitDrag(e.clientX-deathOrbit.drag.x,e.clientY-deathOrbit.drag.y);
+  deathOrbit.drag.x=e.clientX;deathOrbit.drag.y=e.clientY;return;
+ }
  let t=touches.get(e.pointerId);if(!t||!playing)return;
  if(t.left){if(p.flee>0){p.flee=0;buttons();}stickMove(e,t)}
  else{
@@ -692,6 +737,7 @@ window.addEventListener('pointermove',e=>{
 });
 for(let ev of ['pointercancel','pointerup'])window.addEventListener(ev,e=>{
  if(reloadPointer===e.pointerId)reloadPointer=null;
+ if(deathOrbit.drag&&deathOrbit.drag.id===e.pointerId)deathOrbit.drag=null;
  let t=touches.get(e.pointerId);
  if(t&&t.left){stick.x=stick.z=0;$('knob').style.transform='none'}
  if(t&&!t.left&&playing&&ev==='pointerup'&&e.timeStamp-t.time<270&&hypot(t.sx-e.clientX,t.sy-e.clientY)<11){
