@@ -395,6 +395,10 @@ function wallReach(a,f){
    }
    r[j].position.copy(q.applyMatrix4(inv))
   }
-  if(changed){aimLimb(r,i,i+1);aimLimb(r,i+1,i+2)}
+  if(changed){
+   const frame=r[legChain(i)?0:2].quaternion;
+   projectLimb(i,r[i].position,r[i+2].position,hingePole(i,frame),frame,r[i+1].position,r[i+2].position);
+   aimLimb(r,i,i+1);aimLimb(r,i+1,i+2);
+  }
  }
 }

@@ -113,7 +113,7 @@ function ragStep(a,f){
    last.copy(q);q.add(tmp);q.y-=9.81*fixedStep*fixedStep;
    if(!Number.isFinite(q.x)||!Number.isFinite(q.y)||!Number.isFinite(q.z)){q.copy(last);if(!Number.isFinite(q.y))q.set(a.x,(a.y||0)+.3,a.z);}
   }
-  for(let step=0;step<8;step++){
+  for(let step=0;step<14;step++){
    for(let {i,j,L,minimum} of edges){
     diff.subVectors(n[i],n[j]);let d=diff.length();
     if(d<1e-5||minimum&&d>L)continue;
@@ -210,6 +210,7 @@ function applyRag(a,f){
   r[i+2].quaternion.copy(r[i+1].quaternion)
  }
  if(typeof enforceAnatomicalLimits==='function')enforceAnatomicalLimits(r,f,true);
+ if(typeof enforceHierarchyFK==='function')enforceHierarchyFK(r,rag.omit);
  f.gun.visible=false;f.shadow.position.x=r[0].position.x;f.shadow.position.z=r[0].position.z;
 }
 

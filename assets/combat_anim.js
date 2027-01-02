@@ -119,12 +119,18 @@ function applyCombatAnimPose(a, f, r) {
  // Pelvis COG leads with hip torque & forward weight lunge!
  const yawPel = -s * prof.torque * 0.42 * swingCurve;
  const yawChest = -s * prof.torque * 0.68 * swingCurve;
+ const savedFootR = r[7].position.clone(), savedFootL = r[13].position.clone();
  r[0].position.z -= prof.lunge * Math.max(0, swingCurve);
  r[0].position.y -= 0.055 * imp;
  r[0].quaternion.multiply(rotation(-0.08 * imp, yawPel, s * 0.08 * swingCurve));
  r[1].quaternion.multiply(rotation(-0.10 * imp, yawPel * 0.6, 0));
  r[2].quaternion.multiply(rotation(-0.14 * imp, yawChest, s * 0.10 * swingCurve));
- follow(r, 3, 2); follow(r, 4, 3);
+ if (typeof syncTrunkFK === 'function') syncTrunkFK(r);
+ else { follow(r, 1, 0, r[1].quaternion); follow(r, 2, 1, r[2].quaternion); follow(r, 3, 2); follow(r, 4, 3); }
+ for (const li of [5, 11]) {
+  follow(r, li, 0);
+  bend(r, li, li === 5 ? savedFootR : savedFootL, V((li === 5 ? -1 : 1) * 0.16, 0.05, -1));
+ }
  if (prof.kind === 'kick' || prof.kind === 'knee') {
   const leg = s < 0 ? 5 : 11;
   follow(r, leg, 0);

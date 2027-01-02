@@ -101,11 +101,15 @@ function driveSkeleton(f,a,act,guard,load,hit,breathe,mood){
  function frame(n,i,j=i,t=0,at=null){
   const k=mhIndex[n],p=mh.parent[k],b=bones[k];
   world[k].copy(r[i].quaternion).slerp(r[j].quaternion,t);
-  pos[k].copy(at||bindPoints[k]).sub(rest[i]).applyQuaternion(r[i].quaternion).add(r[i].position);
-  if(p<0){anchor(b,pos[k],world[k]);return}
+  if(p<0){
+   pos[k].copy(at||bindPoints[k]).sub(rest[i]).applyQuaternion(r[i].quaternion).add(r[i].position);
+   anchor(b,pos[k],world[k]);
+   return;
+  }
   inv.copy(world[p]).invert();
-  b.position.subVectors(pos[k],pos[p]).applyQuaternion(inv);
-  b.quaternion.multiplyQuaternions(inv,world[k])
+  b.position.copy(offsets[k]);
+  b.quaternion.multiplyQuaternions(inv,world[k]);
+  pos[k].copy(offsets[k]).applyQuaternion(world[p]).add(pos[p]);
  }
  frame('root',0);frame('spine05',0,1,.23);frame('spine04',0,1,.69);
  frame('spine03',1);frame('spine02',1,2,.56);frame('spine01',2);
@@ -235,13 +239,7 @@ function gripHands(a,f,guard,load){
    radial.addScaledVector(axis,-radial.dot(axis));
    if(radial.lengthSq()<1e-6)radial.copy(palmN).multiplyScalar(-1);
    radial.normalize();
-   // seat the palm on the near surface of the grip / handle
-   const wantPalm=axisPt.clone().addScaledVector(radial,radius+.006);
-   const shift=wantPalm.sub(palmPos);
-   if(shift.length()>0.09)shift.setLength(0.09);
-   const parent=wrist.parent;
-   const parentQ=parent.getWorldQuaternion(new T.Quaternion());
-   wrist.position.add(shift.applyQuaternion(parentQ.clone().invert()));
+   // Keep wrist strictly locked to its forearm joint socket (rotation-only grip, zero bone separation)
    wrist.updateMatrixWorld(true);
 
    const wq2=wrist.getWorldQuaternion(new T.Quaternion());

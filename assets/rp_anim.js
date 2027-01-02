@@ -426,10 +426,9 @@ function applyRpAnimPose(a, f, r) {
  if (!pick) {
   if (st.prev && st.blend < 1) {
    const k = 1 - ease;
-   for (let i = 0; i < r.length; i++) {
-    r[i].position.lerp(st.prev[i].p, k);
-    r[i].quaternion.slerp(st.prev[i].q, k);
-   }
+   r[0].position.lerp(st.prev[0].p, k);
+   for (let i = 0; i < r.length; i++) r[i].quaternion.slerp(st.prev[i].q, k);
+   if (typeof enforceHierarchyFK === 'function') enforceHierarchyFK(r, f?.rag?.omit);
   }
   return;
  }

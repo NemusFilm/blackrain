@@ -5,9 +5,61 @@ function rotation(x,y,z){return new T.Quaternion().setFromEuler(new T.Euler(x,y,
 function poseDir(a,b){return new T.Quaternion().setFromUnitVectors(a.clone().normalize(),b.clone().normalize())}
 function delta(a,b){return a.clone().sub(b)}
 function anchor(bone,origin,rot){bone.position.copy(origin);bone.quaternion.copy(rot)}
+const RIG_PARENTS=[-1,0,1,2,3,0,5,6,2,8,9,0,11,12,2,14,15];
 function follow(r,i,parent,q){
  let b=r[parent];anchor(r[i],delta(rest[i],rest[parent]).applyQuaternion(b.quaternion).add(b.position),q||b.quaternion)
 }
+function followPos(r,i,parent){
+ let b=r[parent];r[i].position.copy(rest[i]).sub(rest[parent]).applyQuaternion(b.quaternion).add(b.position);
+}
+function syncTrunkFK(r,omit){
+ for(const i of [1,2,3,4]){
+  if(omit&&omit.has(i))continue;
+  followPos(r,i,i-1);
+ }
+}
+function omitSetFor(a,f){
+ if(f&&f.rag&&f.rag.omit&&f.rag.omit.size)return f.rag.omit;
+ if(!a||!a.loss||typeof regions==='undefined')return null;
+ const s=new Set();
+ for(const l of regions){
+  if(a.loss&l.flag){
+   if(l.group==='head')s.add(4);
+   else if(l.group==='body'){for(const j of [5,6,7,11,12,13])s.add(j);}
+   else{s.add(l.at+(l.rank===3?2:1));if(l.rank===3)s.add(l.at+1);}
+  }
+ }
+ return s.size?s:null;
+}
+// Pelvis-rooted FK enforcement: keeps every connected bone strictly at its parent joint socket
+// with exact bone lengths and zero separation, while respecting intentionally severed limbs.
+function enforceHierarchyFK(r,omit){
+ if(!r||r.length<17)return;
+ syncTrunkFK(r,omit);
+ const tmpDir=new T.Vector3();
+ for(const i of [5,11,8,14]){
+  const pIdx=RIG_PARENTS[i];
+  if(omit&&(omit.has(i)||omit.has(pIdx)))continue;
+  followPos(r,i,pIdx);
+  if(omit&&omit.has(i+1))continue;
+  const A=boneScale(i,i+1);
+  tmpDir.subVectors(r[i+1].position,r[i].position);
+  if(tmpDir.lengthSq()<1e-8)tmpDir.subVectors(rest[i+1],rest[i]).applyQuaternion(r[pIdx].quaternion);
+  tmpDir.normalize();
+  r[i+1].position.copy(r[i].position).addScaledVector(tmpDir,A);
+  aimLimb(r,i,i+1);
+  if(omit&&omit.has(i+2)){followPos(r,i+2,i+1);continue;}
+  const B=boneScale(i+1,i+2);
+  tmpDir.subVectors(r[i+2].position,r[i+1].position);
+  if(tmpDir.lengthSq()<1e-8)tmpDir.subVectors(rest[i+2],rest[i+1]).applyQuaternion(r[i].quaternion);
+  tmpDir.normalize();
+  r[i+2].position.copy(r[i+1].position).addScaledVector(tmpDir,B);
+  aimLimb(r,i+1,i+2);
+ }
+}
+window.enforceHierarchyFK=enforceHierarchyFK;
+window.syncTrunkFK=syncTrunkFK;
+window.followPos=followPos;
 function aimLimb(r,i,j){
  const toward=delta(r[j].position,r[i].position);
  if(toward.lengthSq()>.00001)r[i].quaternion.copy(poseDir(delta(rest[j],rest[i]),toward))
@@ -505,6 +557,9 @@ function applyStanceAndGaitFixes(a,f){
  const r=f.r;
  const flat=f.fold||0, low=f.bend||0, walk=f.walk||0;
  const moving=walk>0.08||!!a.striding;
+ const savedHands=[r[10].position.clone(),r[16].position.clone()];
+ const savedFeet=[r[7].position.clone(),r[13].position.clone()];
+ let trunkChanged=false;
  // Half-sideways tactical walk: pelvis and torso yaw ~24 deg, head counter-rotates to look forward.
  if(flat<0.35 && moving && (a.stance===0 || a.stance===1)){
   const side=0.42*clamp(walk,0.15,1);
@@ -512,8 +567,9 @@ function applyStanceAndGaitFixes(a,f){
   r[1].rotateY(-side*0.28);
   r[2].rotateY(-side*0.34);
   r[4].rotateY(-side*0.42);
+  trunkChanged=true;
  }
- // One-knee tactical crouch.
+ // One-knee tactical crouch: shift pelvis, propagate full trunk FK, solve legs & arms via IK.
  if(low>0.45 && flat<0.35 && a.stance===1){
   const k=clamp((low-0.45)/0.55,0,1);
   const pel=r[0].position;
@@ -525,27 +581,27 @@ function applyStanceAndGaitFixes(a,f){
   r[1].rotateX(0.08*k);
   r[2].rotateX(0.06*k);
   r[4].rotateX(-0.06*k);
-  // Left leg planted forward, foot flat, knee ~90 deg.
+  syncTrunkFK(r);
+  const ph=a.step||0;
+  const swing=moving?sin(ph)*0.10*walk:0;
+  // Right leg (5..7) planted forward, knee ~90 deg; Left leg (11..13) kneeling behind.
   follow(r,5,0);
-  r[6].position.set(-0.13,0.40,-0.22);
-  r[7].position.set(-0.14,0.075,-0.30);
-  aimLimb(r,5,6); aimLimb(r,6,7);
+  const footR=r[7].position.clone().lerp(V(-0.14,0.075,-0.30+swing),k);
+  bend(r,5,footR,V(-0.22,0.18,-1));
   r[7].quaternion.copy(rotation(0.02,0.04,0));
-  // Right leg kneeling: knee close to ground, shin back, toes/ball planted.
   follow(r,11,0);
-  r[12].position.set(0.13,0.115,0.16);
-  r[13].position.set(0.15,0.085,0.46);
-  aimLimb(r,11,12); aimLimb(r,12,13);
+  const footL=r[13].position.clone().lerp(V(0.15,0.085,0.46-swing*0.6),k);
+  bend(r,11,footL,V(0.24,-0.35,-0.85));
   r[13].quaternion.copy(rotation(-1.15,0.05,0));
-  if(moving){
-   const ph=a.step||0;
-   const swing=sin(ph)*0.10*walk;
-   r[7].position.z+=swing;
-   r[13].position.z-=swing*0.6;
-   aimLimb(r,6,7); aimLimb(r,12,13);
+  // Re-anchor shoulders to lowered chest and keep hands on weapon/guard via IK
+  for(let side=0;side<2;side++){
+   const s=side?1:-1,h=side?14:8;
+   follow(r,h,2);
+   bend(r,h,savedHands[side],V(s*0.85,-0.85,0.3));
   }
+  trunkChanged=false;
  }
- // Prone: legs extended back, not frog-splayed. Crawl uses cross-body pull/push.
+ // Prone: legs extended back, not frog-splayed. Crawl uses cross-body pull/push via IK.
  if(flat>0.35 && a.stance===2){
   const k=clamp((flat-0.35)/0.65,0,1);
   const phase=(f._crawlDist||0)*(TAU/0.62);
@@ -556,22 +612,15 @@ function applyStanceAndGaitFixes(a,f){
   r[1].rotateY(-sin(phase)*0.10*crawl*k);
   r[2].rotateY(-sin(phase)*0.16*crawl*k);
   r[4].rotateX(-0.18*k);
+  syncTrunkFK(r);
   for(let side=0;side<2;side++){
    const s=side?1:-1, i=side?11:5;
    follow(r,i,0);
    const legPh=phase+(side?PI:0);
    const push=sin(legPh);
    const recover=max(0,cos(legPh));
-   // idle: straight back. crawl: knee draws forward-outward only within anatomical range, then pushes back.
-   const kneeX=s*(0.11+crawl*0.045*recover);
-   const kneeY=0.115+crawl*0.025*recover;
-   const kneeZ=0.40-crawl*0.16*max(0,push);
-   const footX=s*(0.12+crawl*0.02*recover);
-   const footY=0.075;
-   const footZ=0.78-crawl*0.22*push;
-   r[i+1].position.lerp(V(kneeX,kneeY,kneeZ),k);
-   r[i+2].position.lerp(V(footX,footY,footZ),k);
-   aimLimb(r,i,i+1); aimLimb(r,i+1,i+2);
+   const footTarget=r[i+2].position.clone().lerp(V(s*(0.12+crawl*0.02*recover),0.075,0.78-crawl*0.22*push),k);
+   bend(r,i,footTarget,V(s*(0.85+0.15*recover),0.22,-0.25));
    r[i+2].quaternion.copy(rotation(-0.15-crawl*0.25*max(0,-push), s*0.08, 0));
   }
   for(let side=0;side<2;side++){
@@ -580,11 +629,19 @@ function applyStanceAndGaitFixes(a,f){
    const armPh=phase+(side?0:PI);
    const reach=sin(armPh);
    const lift=max(0,cos(armPh));
-   const hand=V(s*(0.20+0.03*crawl), 0.10+crawl*0.05*lift, -0.42-crawl*0.16*reach);
-   const elbow=V(s*(0.24+crawl*0.03), 0.12+crawl*0.03*lift, -0.16-crawl*0.08*reach);
-   r[h+1].position.lerp(elbow,k);
-   r[h+2].position.lerp(hand,k*(crawl>0.05?1:0.85));
-   aimLimb(r,h,h+1); aimLimb(r,h+1,h+2);
+   const handGoal=r[h+2].position.clone().lerp(V(s*(0.20+0.03*crawl), 0.10+crawl*0.05*lift, -0.42-crawl*0.16*reach),k*(crawl>0.05?1:0.85));
+   bend(r,h,handGoal,V(s*0.92,0.22,0.28));
+  }
+  trunkChanged=false;
+ }
+ if(trunkChanged){
+  syncTrunkFK(r);
+  for(let side=0;side<2;side++){
+   const s=side?1:-1,i=side?11:5,h=side?14:8;
+   follow(r,i,0);
+   bend(r,i,savedFeet[side],V(s*(0.14+0.4*low),0.02,-1));
+   follow(r,h,2);
+   bend(r,h,savedHands[side],V(s*0.85,-0.85,0.3));
   }
  }
 }
@@ -677,8 +734,7 @@ function animate(a,f){
  }
  follow(r,1,0,rotation(lean*.66-.48*flat,-stTw*.38-.042*leg,sway*.84));
  follow(r,2,1,rotation(lean+breathe+windup,-stTw*.56+.17*(1-flat)-.126*(stride?stride.lag:leg)-.54*strike+.16*prep+(stride?.turn||0)*.021,sway));
- follow(r,3,2,rotation(lean*.53+shaking,.13,sway));
- r[3].position.y+=.016*hitch;
+ follow(r,3,2,rotation(lean*.53+shaking-.04*hitch,.13,sway));
  follow(r,4,3);
  let look=hero?turn(a.yaw-faceYaw):0;
  let scan=hero?(stress?.43*sin(now*5.2):abs(look)<1.9?-look*.48*clamp((1.9-abs(look))*2.2):0):a.pause>0?.66*sin(now*1.42):0;
@@ -725,6 +781,7 @@ function animate(a,f){
   r[0].position.add(_npcReload.pelvisShift);
   r[2].rotateY(_npcReload.torsoTwist);
   r[4].rotateX(-0.18*_npcReload.blend);
+  syncTrunkFK(r);
  }
  if(stride){
   const loose=(1-load)*(a.aim?.19:1);
@@ -856,19 +913,14 @@ function animate(a,f){
   r[h+2].quaternion.copy(poseDir(V(.43*s,-.68,-.81),fingers));
  }
 
- // hotfix: shoulders/clavicles counter-rotate, rise/drop with weight shift and lead the arm swing
+ // Contralateral upper-chest follow-through (keeps shoulder sockets 100% locked to chest)
  if(!dead&&flat<.45){
   const gtw=stride?stride.twist:sin(phase)*walk;
   const glag=stride?(stride.lag??gtw):gtw;
-  const load=stride?(stride.tilt||0):0;
-  const amp=(0.16+0.12*(stride?stride.run:0))*walk*(1-.55*flat);
-  for(const side of [0,1]){
-   const s=side?1:-1,h=side?14:8;
-   if(!r[h])continue;
-   // contralateral: shoulder opposite the forward leg swings forward, and the loaded side drops
-   r[h].rotateY(-s*glag*amp*1.15 - gtw*amp*0.35);
-   r[h].rotateZ(s*(0.055+0.05*walk)*glag*s - s*load*0.35);
-   r[h].rotateX(-0.05*walk*max(0,-s*glag));
+  const amp=(0.06+0.05*(stride?stride.run:0))*walk*(1-.55*flat);
+  if(r[2]&&amp>0.0005){
+   r[2].rotateY(-glag*amp);
+   syncTrunkFK(r);
   }
  }
  if(hero&&!dead&&typeof applyIshimuraLocomotion==='function')applyIshimuraLocomotion(a,f,r,stride,guard,flat,low,walk,sprint);
@@ -883,6 +935,7 @@ function animate(a,f){
      r[bi].quaternion.copy(f._prevQuats[bi]);
     }
    }
+   enforceHierarchyFK(r,omitSetFor(a,f));
   }
   f._lodReenterBlend=Math.max(0,f._lodReenterBlend-(dt||0.016));
  }else if(!hero&&!dead&&r){
@@ -940,7 +993,7 @@ function animate(a,f){
   gun.visible=false;
   if(f.blade)f.blade.visible=false;
   if(hero)driveSkeleton(f,a,0,true,0,0,breathe,mood);
-  equipment(f,a);componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
+  equipment(f,a);if(hero&&f._idleHideGun&&f.gun)f.gun.visible=false;componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
   return;
  }
  if(dead&&f.rag&&!a.agony?.active){root.updateMatrixWorld(true);applyRag(a,f)}else if(hero&&f.rise)riseBlend(a,f);
@@ -969,8 +1022,15 @@ function animate(a,f){
     if(foot.y<minClear[li+2])foot.y=minClear[li+2];
    }
   }
-  for(let bi=0;bi<r.length;bi++){if(bi===6||bi===12)continue;if(r[bi].position.y<minClear[bi])r[bi].position.y=minClear[bi];}
-  for(const ci of [5,11,8,14]){aimLimb(r,ci,ci+1);aimLimb(r,ci+1,ci+2);}
+  if(r[0].position.y<minClear[0])r[0].position.y=minClear[0];
+  syncTrunkFK(r,omitSetFor(a,f));
+  for(const ci of [5,11,8,14]){
+   const end=r[ci+2].position.clone();
+   if(end.y<minClear[ci+2])end.y=minClear[ci+2];
+   followPos(r,ci,RIG_PARENTS[ci]);
+   const s=ci<11?-1:1;
+   bend(r,ci,end,legChain(ci)?V(s*0.92,0.22,-0.25):V(s*0.92,0.22,0.28));
+  }
  }
  if(hero){
   const holding=r[loneHand(a)>0?16:10];
@@ -980,8 +1040,11 @@ function animate(a,f){
  }
  if(!dead&&!a.captive&&(a===p||a.kind)&&!pair)wallReach(a,f);
  if(hero)applyStanceAndGaitFixes(a,f);
+ if(hero&&typeof applyIdleAnimPose==='function')applyIdleAnimPose(a,f,r,{stride,guard,flat,low,walk,sprint,load,strike,breathe,mood,faceYaw,dead,action,workingHand});
+ enforceHierarchyFK(r,omitSetFor(a,f));
  if(hero)driveSkeleton(f,a,action,guard,load,strike,breathe,mood);
  if(hero&&typeof gripHands==='function'&&(!f.isClone||(typeof p!=='undefined'&&p&&dist(a,p)<15)))gripHands(a,f,guard,load);
+ if(hero&&typeof applyIdleFingerPolish==='function')applyIdleFingerPolish(a,f);
  // v0.14: death pose is applied last so later pose code cannot stand Ethan back up
  if(hero||a.kind)holdDeathPose(a,f,action,guard,load,strike,breathe,mood);
  if(f.loss){

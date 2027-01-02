@@ -402,6 +402,11 @@ function applyHealAnimPose(a, f, r) {
   r[4].rotateX((prof.headPitch - flinch) * w);
   r[4].rotateY(prof.headYaw * w);
  }
+ if (typeof syncTrunkFK === 'function') syncTrunkFK(r);
+ if (typeof followPos === 'function') {
+  followPos(r, 5, 0); followPos(r, 11, 0);
+  followPos(r, 8, 2); followPos(r, 14, 2);
+ }
 
  // Target wound anchor in character space
  const tBone = r[zone.bone] || r[2];

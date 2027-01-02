@@ -93,6 +93,11 @@ function enforceAnatomicalLimits(r, f=null, isRagdoll=false){
  for(const k of [1,2])limitLocal(r,k,k-1,jointLimits.trunk);
  limitLocal(r,3,2,jointLimits.neck);
  limitLocal(r,4,3,jointLimits.neck);
+ if(typeof syncTrunkFK==='function')syncTrunkFK(r,f?.rag?.omit);
+ if(typeof followPos==='function'){
+  const _om=f?.rag?.omit;
+  for(const _ci of chains){if(!_om||!_om.has(_ci))followPos(r,_ci,legChain(_ci)?0:2);}
+ }
  // 2. Self-collision push-out: keep elbows, hands, knees, feet clear of trunk & head
  const trunkSpheres=[[0,0.128],[1,0.118],[2,0.136],[4,0.106]];
  const omit=f?.rag?.omit;
@@ -140,21 +145,20 @@ function enforceAnatomicalLimits(r, f=null, isRagdoll=false){
    }
   }
  }
- // 3. Prevent left/right limbs from passing through each other
+ // 3. Prevent left/right limbs from passing through each other (re-project to preserve bone lengths)
+ const _reproject=(ci)=>{
+  const leg=legChain(ci),frame=r[leg?0:2].quaternion;
+  projectLimb(ci,r[ci].position,r[ci+2].position,hingePole(ci,frame),frame,r[ci+1].position,r[ci+2].position);
+  aimLimb(r,ci,ci+1);aimLimb(r,ci+1,ci+2);
+ };
  if(!omit||(!omit.has(6)&&!omit.has(12))){
-  if(_separatePair(r[6].position,r[12].position,0.115)){
-   aimLimb(r,5,6);aimLimb(r,6,7);aimLimb(r,11,12);aimLimb(r,12,13);
-  }
+  if(_separatePair(r[6].position,r[12].position,0.115)){_reproject(5);_reproject(11);}
  }
  if(!omit||(!omit.has(7)&&!omit.has(13))){
-  if(_separatePair(r[7].position,r[13].position,0.095)){
-   aimLimb(r,6,7);aimLimb(r,12,13);
-  }
+  if(_separatePair(r[7].position,r[13].position,0.095)){_reproject(5);_reproject(11);}
  }
  if(!omit||(!omit.has(9)&&!omit.has(15))){
-  if(_separatePair(r[9].position,r[15].position,0.155)){
-   aimLimb(r,8,9);aimLimb(r,9,10);aimLimb(r,14,15);aimLimb(r,15,16);
-  }
+  if(_separatePair(r[9].position,r[15].position,0.155)){_reproject(8);_reproject(14);}
  }
  // 4. Final ankle & wrist Euler limits
  for(const k of chains)limitLocal(r,k+2,k+1,legChain(k)?jointLimits.ankle:jointLimits.wrist);

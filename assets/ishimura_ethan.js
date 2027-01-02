@@ -561,15 +561,16 @@ function driveIshimuraRig(f, a, act, guard, load, hit, breathe, mood) {
     const pIdx = parents[j];
     effQ.multiplyQuaternions(joint.quaternion, deltaQ[d]);
     worldQuat[j].multiplyQuaternions(effQ, bindQuat[j]);
-    worldPos[j].subVectors(bindPos[j], bindAnchor[d]).applyQuaternion(effQ).add(joint.position);
     const b = bones[j];
     if (pIdx < 0) {
+      worldPos[j].subVectors(bindPos[j], bindAnchor[d]).applyQuaternion(effQ).add(joint.position);
       b.position.copy(worldPos[j]);
       b.quaternion.copy(worldQuat[j]);
     } else {
       _invQ.copy(worldQuat[pIdx]).invert();
-      b.position.subVectors(worldPos[j], worldPos[pIdx]).applyQuaternion(_invQ);
+      b.position.copy(localRestPos[j]);
       b.quaternion.multiplyQuaternions(_invQ, worldQuat[j]);
+      worldPos[j].copy(localRestPos[j]).applyQuaternion(worldQuat[pIdx]).add(worldPos[pIdx]);
     }
   }
 
@@ -842,29 +843,54 @@ function applyIshimuraLocomotion(a, f, r, stride, guard, flat, low, walk, sprint
 
   const keepArms = (!guard && !a.lostGun) || a.aim || a.reload > 0 || a.swing > 0 || a.knife;
   const baseW = f.isIshimura ? 0.82 : 0.55;
-
-  for (let j = 0; j < 17; j++) {
-    const isArm = (j >= 8 && j <= 10) || (j >= 14 && j <= 16);
-    if (isArm && keepArms) continue;
-    const isFoot = (j === 7 || j === 13);
-    const w = (isFoot && stride && walk > 0.1) ? baseW * 0.35 : baseW;
-
+  const savedHandR = r[10].position.clone(), savedHandL = r[16].position.clone();
+  const sampleJoint = (j) => {
     _mmP.set(sample.pos[j * 3], sample.pos[j * 3 + 1], sample.pos[j * 3 + 2]);
     _mmQ.set(sample.quat[j * 4], sample.quat[j * 4 + 1], sample.quat[j * 4 + 2], sample.quat[j * 4 + 3]).normalize();
-
     if (st.inertW > 0) {
       _mmP.addScaledVector(st.inertP[j], st.inertW);
       _tmpQ.copy(_idQ).slerp(st.inertQ[j], st.inertW);
       _mmQ.premultiply(_tmpQ).normalize();
     }
-
-    r[j].position.lerp(_mmP, w);
-    r[j].quaternion.slerp(_mmQ, w);
-
-    if (isFoot && sample.footRoll) {
-      const rollDeg = sample.footRoll[j === 7 ? 0 : 1] || 0;
+  };
+  // 1. Pelvis root moves and rotates; trunk bones rotate in hierarchy and follow parent sockets.
+  sampleJoint(0);
+  r[0].position.lerp(_mmP, baseW);
+  r[0].quaternion.slerp(_mmQ, baseW);
+  for (let j = 1; j <= 4; j++) {
+    sampleJoint(j);
+    r[j].quaternion.slerp(_mmQ, baseW);
+    followPos(r, j, j - 1);
+  }
+  // 2. Legs: anchor hips to pelvis, blend foot goal, solve 2-bone IK so thigh/shin lengths stay exact.
+  for (let side = 0; side < 2; side++) {
+    const s = side ? 1 : -1, i = side ? 11 : 5;
+    followPos(r, i, 0);
+    const wFoot = (stride && walk > 0.1) ? baseW * 0.35 : baseW;
+    sampleJoint(i + 2);
+    const footGoal = r[i + 2].position.clone().lerp(_mmP, wFoot);
+    const footQ = r[i + 2].quaternion.clone().slerp(_mmQ, wFoot);
+    bend(r, i, footGoal, V(s * (0.14 + 0.42 * low), 0.02, -1));
+    r[i + 2].quaternion.copy(footQ);
+    if (sample.footRoll) {
+      const rollDeg = sample.footRoll[side] || 0;
       const rollRad = clamp(rollDeg * (Math.PI / 180), -0.45, 0.55);
-      r[j].rotateX(rollRad * 0.32 * w);
+      r[i + 2].rotateX(rollRad * 0.32 * wFoot);
+    }
+  }
+  // 3. Arms: ALWAYS anchor shoulders to chest, then either re-solve to weapon grip or blend locomotion swing.
+  for (let side = 0; side < 2; side++) {
+    const s = side ? 1 : -1, h = side ? 14 : 8;
+    followPos(r, h, 2);
+    if (keepArms) {
+      const handGoal = side ? savedHandL : savedHandR;
+      bend(r, h, handGoal, V(s * 0.85, -0.85, 0.3));
+    } else {
+      sampleJoint(h + 2);
+      const handGoal = r[h + 2].position.clone().lerp(_mmP, baseW);
+      const handQ = r[h + 2].quaternion.clone().slerp(_mmQ, baseW);
+      bend(r, h, handGoal, V(s * 0.85, -0.85, 0.3));
+      r[h + 2].quaternion.copy(handQ);
     }
   }
 }
