@@ -1443,7 +1443,7 @@
 
   function setLabFaceMode(mode) {
     global._labFaceOverride = mode === 'auto' ? null : mode;
-    if (p && mode === 'talk') p._screamUntil = (typeof now !== 'undefined' ? now : 0) + 4.0;
+    if (p && mode === 'talk') { p._vocalSpeakUntil = (typeof now !== 'undefined' ? now : 0) + 5.0; p._vocalKind = 'talk'; }
     _renderLabPanelBody();
   }
 
@@ -1906,7 +1906,7 @@
         ['aim','Прицел'],['shoot','Стрельба'],['reload','Перезарядка'],['throw','Бросок'],
         ['bandage','Перевязка'],['melee','Удар'],['fall_rise','Падение/Подъём']
       ];
-      const faces = [['auto','Авто'],['calm','Спокойн.'],['pain','Боль'],['angry','Злость'],['fear','Страх'],['tired','Усталость'],['talk','Разговор'],['blink','Моргание']];
+      const faces = [['auto','Авто'],['neutral','Нейтр.'],['focused','Фокус'],['pain','Боль'],['fear','Страх'],['anger','Злость'],['exhaustion','Усталость'],['death','Смерть'],['talk','Речь/Рот'],['blink','Моргание']];
       html =
         '<div class="labRow">' +
           '<button data-act="model_classic" class="' + (!isIshi ? 'on' : '') + '">Классический Итан</button>' +

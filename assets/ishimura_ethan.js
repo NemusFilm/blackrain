@@ -664,62 +664,42 @@ function emoteIshimura(a, f) {
   const mapB = f.arm?.morphIndex?.body || {};
   const mapS = f.arm?.morphIndex?.scalp || {};
 
-  let i = typeof expression === 'function' ? expression() : 0;
-  const _fo = (a === p && typeof window !== 'undefined') ? window._labFaceOverride : null;
-  if (_fo === 'calm') i = 0; else if (_fo === 'pain') i = 3; else if (_fo === 'angry') i = 1; else if (_fo === 'fear') i = 5; else if (_fo === 'tired') i = 8; else if (_fo === 'blink') i = 7;
-  const panic = i === 5, cry = i === 4, ache = i === 3 || i === 6, shock = panic || i === 2, resting = i === 8;
-  const tNow = typeof now !== 'undefined' ? now : 0;
-  const sob = 0.5 + 0.5 * Math.sin(tNow * 7 + Math.sin(tNow * 3));
-  const tension = ache ? 1 : cry ? 0.83 : shock ? 0.57 : i === 1 ? 0.26 : 0;
-  const screaming = a._screamUntil && tNow < a._screamUntil;
-  const screamOpen = screaming ? (a._screamAmp || 0.88) * (0.75 + 0.25 * Math.sin(tNow * 19)) : 0;
-  const agonyOpen = a.agony?.active ? (0.72 + 0.28 * Math.sin(tNow * 11)) : 0;
-  const coldShiver = (a.cold || 0) > 42 ? 0.22 * Math.abs(Math.sin(tNow * 24)) : 0;
-  const deadSlack = (a.hp <= 0 || a.dead) && !a.agony?.active;
-  const exhale = (f.gait?.effort || 0) * (0.11 + 0.12 * Math.cos(f.gait?.breath || 0));
+  const fs = typeof computeFacialState === 'function'
+    ? computeFacialState(a, f)
+    : { w: { neutral: 1, pain: 0, fear: 0, anger: 0, focused: 0, exhaustion: 0, death: 0 }, dead: false, jaw: 0.04, mouthWide: 0, mouthFunnel: 0, browUp: 0, browDown: 0, cheek: 0, lid: 0, grit: 0, breathWave: 0 };
 
-  const jaw = deadSlack ? 0.34 : Math.max(
-    panic ? 0.65 + sob * 0.25 : i === 6 ? 0.88 : ache ? 0.38 + sob * 0.25 : cry ? 0.18 + 0.42 * sob : shock ? 0.28 + sob * 0.16 : resting ? 0.12 : 0.02 + exhale,
-    screamOpen, agonyOpen, coldShiver
-  );
-  const mouthO = clamp((shock ? 0.55 : panic ? 0.7 : 0) + screamOpen * 0.5, 0, 1);
-  const grimace = clamp(tension * 0.85 + (ache ? 0.25 : 0) + screamOpen * 0.35, 0, 1);
-  const frown = clamp((cry ? 0.85 : ache ? 0.65 : i === 1 ? 0.28 : 0), 0, 1);
-  const smile = resting ? 0.35 : 0;
-  const cheekRaise = clamp(grimace * 0.65 + smile * 0.5, 0, 1);
-  const cheekHollow = clamp(jaw * 0.35 + ((a.cold || 0) > 45 ? 0.25 : 0), 0, 0.7);
-  const lipsPress = clamp((i === 1 ? 0.35 : 0) * (1 - jaw), 0, 0.7);
-
-  const lerpK = 1 - Math.exp(-Math.max(0.001, typeof dt !== 'undefined' ? dt : 0.016) * 12);
   const setM = (mesh, map, name, val) => {
     const idx = map[name];
     if (idx == null || !mesh?.morphTargetInfluences) return;
-    mesh.morphTargetInfluences[idx] = mix(mesh.morphTargetInfluences[idx] || 0, clamp(val, 0, 1), lerpK);
+    mesh.morphTargetInfluences[idx] = clamp(val, 0, 1);
   };
 
-  const blinkCycle = (tNow % 4.6);
-  const blink = deadSlack ? 1 : (blinkCycle > 4.28 && blinkCycle < 4.46 ? Math.sin((blinkCycle - 4.28) / 0.18 * Math.PI) : 0);
-  const lid = Math.max(blink, deadSlack ? 0.92 : 0, ache ? 0.28 : 0, cry ? 0.22 : 0);
-  setM(headM, mapH, 'blink', lid);
-  setM(headM, mapH, 'jaw_open', jaw);
-  setM(headM, mapH, 'mouth_O', mouthO);
-  setM(headM, mapH, 'grimace', grimace);
+  const frown = clamp(fs.w.pain * 0.85 + fs.w.anger * 0.72 + fs.w.focused * 0.35 + fs.browDown * 0.4, 0, 1);
+  const smile = clamp(fs.w.neutral * 0.06, 0, 0.2);
+  const lipsPress = clamp((fs.w.focused * 0.45 + fs.w.anger * 0.35) * (1 - fs.jaw), 0, 0.75);
+  const cheekHollow = clamp(fs.jaw * 0.32 + fs.w.exhaustion * 0.22, 0, 0.65);
+
+  setM(headM, mapH, 'blink', fs.lid);
+  setM(headM, mapH, 'jaw_open', fs.jaw * 0.92);
+  setM(headM, mapH, 'mouth_O', fs.mouthFunnel);
+  setM(headM, mapH, 'grimace', clamp(fs.mouthWide * 0.85 + fs.grit * 0.35, 0, 1));
   setM(headM, mapH, 'frown_L', frown);
   setM(headM, mapH, 'frown_R', frown);
   setM(headM, mapH, 'smile_L', smile);
   setM(headM, mapH, 'smile_R', smile);
-  setM(headM, mapH, 'cheek_raise_L', cheekRaise);
-  setM(headM, mapH, 'cheek_raise_R', cheekRaise);
+  setM(headM, mapH, 'cheek_raise_L', fs.cheek);
+  setM(headM, mapH, 'cheek_raise_R', fs.cheek);
   setM(headM, mapH, 'cheek_hollow', cheekHollow);
   setM(headM, mapH, 'lips_press', lipsPress);
-  setM(meshes.body, mapB, 'jaw_open', jaw);
-  setM(meshes.scalp, mapS, 'cheek_raise_L', cheekRaise);
-  setM(meshes.scalp, mapS, 'cheek_raise_R', cheekRaise);
+  setM(meshes.body, mapB, 'jaw_open', fs.jaw * 0.92);
+  setM(meshes.scalp, mapS, 'cheek_raise_L', fs.cheek);
+  setM(meshes.scalp, mapS, 'cheek_raise_R', fs.cheek);
 
-  const shiver = cry ? 0.065 * sob : ache ? 0.042 * Math.sin(6 * tNow) : panic ? 0.03 * Math.sin(tNow * 14) : 0.004 * Math.sin(tNow);
-  if (f.r && f.r[4]) {
-    f.r[4].rotateX(shiver - (cry ? 0.08 : 0));
-    f.r[4].rotateZ(ache ? 0.09 : cry ? -0.05 : 0);
+  if (f.r && f.r[4] && !fs.dead) {
+    const tNow = typeof now !== 'undefined' ? now : 0;
+    const shiver = fs.w.pain * 0.042 * Math.sin(6 * tNow) + fs.w.fear * 0.028 * Math.sin(14 * tNow);
+    f.r[4].rotateX(shiver - fs.w.exhaustion * 0.035);
+    f.r[4].rotateZ(fs.w.pain * 0.08 - fs.w.fear * 0.04);
   }
 }
 root.emoteIshimura = emoteIshimura;

@@ -90,12 +90,13 @@ function vocalSample(group,gain,rate){
  hush();lastVocal=name;
  track=sound(name,gain,null,rate);
  vocalUntil=now+recordings[name].duration/rate;
+ if(typeof p!=='undefined'&&p){p._vocalSpeakUntil=vocalUntil;p._vocalKind=group==='effort'?'effort':'breath';}
  return true
 }
 function voice(i,urgent=false){
  if(typeof playEthanVocal==='function'&&(i===0||i===2||i===3||i===4)){
   const cat=(p.hp<=0||p.out)?'death':(i===0||p.pain>60||p.burns>1)?'agony':i===3?'panic':'hit';
-  if(urgent||voiceTimer<=0){voiceTimer=cat==='death'?1.8:cat==='agony'?1.15:0.75;playEthanVocal(cat,p,urgent);return;}
+  if(urgent||voiceTimer<=0){voiceTimer=cat==='death'?1.8:cat==='agony'?1.15:0.75;if(p){p._vocalSpeakUntil=now+(cat==='agony'?1.35:0.85);p._vocalKind=cat==='agony'?'scream':'effort';}playEthanVocal(cat,p,urgent);return;}
  }
  if(prefs.mute||!audio)return;
  const exert=i===2||i===9||i===13;

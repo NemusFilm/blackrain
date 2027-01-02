@@ -432,8 +432,16 @@ function person(hero,kind='soldier',isClone=false){
   }else{
    curveBody(collar,0x080809,[[-.033,.087],[-.016,.074],[.006,.072],[.033,.069],[.04,.071],[.051,.069],[.055,.065],[.062,.065]],.935,98);
    for(let i=0;i<4;i++)oval(collar,0x0c0d10,0,.008+i*.011,0,.072,.009,.067,-.12+i*.07,0,.085*cos(i*4),76);
-   oval(collar,0xaa8171,0,.074,-.005,.062,.068,.064);
    combine(collar);
+   {
+    const neckGeo=new T.SphereGeometry(1,22,16);
+    neckGeo.scale(.061,.072,.063);
+    neckGeo.translate(0,.076,-.006);
+    const neckMat=typeof getEthanNeckMaterial==='function'?getEthanNeckMaterial():new T.MeshStandardMaterial({color:0xdab5ac,roughness:.64});
+    const neckMesh=new T.Mesh(neckGeo,neckMat);
+    neckMesh.name='ethan_neck_skin';
+    collar.add(neckMesh);
+   }
    _heroCollarProto=collar.children.filter(c=>c.isMesh).map(c=>({geo:c.geometry,mat:c.material}));
   }
  }else if(!isFuse){

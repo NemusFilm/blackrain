@@ -232,15 +232,15 @@ function buildAnatomicalEarGeometry(side, isClone) {
 
 function getAnatomicalEarMaterial() {
   if (_earMatCache) return _earMatCache;
-  // Exact match to Classic Ethan's sideSkin linear(0.605, 0.405, 0.376) -> sRGB 0xd6b1a8, with matching subtle emissive lift
+  // Exact match to Classic Ethan's face/sideSkin (linear ~0.625, 0.428, 0.400 -> sRGB 0xdab5ac) with identical roughness & lighting response
   const mat = new T.MeshStandardMaterial({
-    color: 0xd6b1a8,
+    color: 0xdab5ac,
     vertexColors: true,
     roughness: 0.64,
     metalness: 0.0,
     side: T.FrontSide,
   });
-  mat.customProgramCacheKey = () => 'ethan-ear-01';
+  mat.customProgramCacheKey = () => 'ethan-ear-02';
   mat.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
@@ -250,6 +250,41 @@ function getAnatomicalEarMaterial() {
   _earMatCache = mat;
   return mat;
 }
+let _neckMatCache = null;
+function getEthanNeckMaterial() {
+  if (_neckMatCache) return _neckMatCache;
+  // Identical tone, hue, roughness, micro-grain, subtle under-jaw warmth & lighting response as Classic Ethan's face/jaw
+  const mat = new T.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.64,
+    metalness: 0.0,
+    side: T.FrontSide,
+  });
+  mat.customProgramCacheKey = () => 'ethan-neck-01';
+  const grainTex = typeof tex === 'function' ? tex('Ground048') : null;
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.neckGrain = { value: grainTex };
+    shader.vertexShader = 'varying vec3 vNeckPos;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvNeckPos = position;'
+    );
+    shader.fragmentShader = 'varying vec3 vNeckPos;uniform sampler2D neckGrain;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      float ng = (texture2D(neckGrain, vNeckPos.xz * 7.5 + vNeckPos.y * 5.0).r - 0.5) * 0.022;
+      float ny = smoothstep(0.015, 0.135, vNeckPos.y);
+      vec3 neckCol = mix(vec3(0.545, 0.362, 0.336), vec3(0.618, 0.422, 0.394), ny) + vec3(ng);
+      diffuseColor.rgb = neckCol;
+      `
+    ).replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.30;'
+    );
+  };
+  _neckMatCache = mat;
+  return mat;
+}
+window.getEthanNeckMaterial = getEthanNeckMaterial;
 
 let skinMap,_faceGeoCache=null,_cloneFaceGeoCache=null,_cloneFaceMat=null,_cloneFaceU=null;
 function facialMesh(head,isClone=false){
@@ -293,17 +328,39 @@ function facialMesh(head,isClone=false){
  }
  geo.setAttribute('runoff',new T.Uint8BufferAttribute(new Uint8Array(points.length/3),1,true));
  if(!isClone){
-  // Three relative morph targets move the jaw, the inner eyebrows and the cheeks.
+  // 6 anatomical relative morph targets (jaw_open, mouth_wide, mouth_funnel, brow_up_inner, brow_down_furrow, cheek_squint)
   geo.morphTargetsRelative=true;
-  geo.morphAttributes.position=[0,1,2].map(n=>{
+  geo.morphAttributes.position=[0,1,2,3,4,5].map(n=>{
    const out=[];
    for(let i=0;i<points.length;i+=3){
     let x=points[i],y=points[i+1],z=points[i+2];
-    const peak=(X,Y,W,H)=>Math.exp(-(((abs(x)-X)/W)**2+((y-Y)/H)**2))*clamp(-z*16);
-    let k=n===0?peak(0,-.097,.081,.037):n===1?peak(.022,.035,.024,.016):peak(.043,-.004,.025,.02);
-    out.push(0,k*[-.012,.006,.003][n],k*[.006,-.003,-.002][n])
+    const front=clamp(-z*15,0,1);
+    const peak=(X,Y,W,H)=>Math.exp(-(((abs(x)-X)/W)**2+((y-Y)/H)**2))*front;
+    let dx=0,dy=0,dz=0;
+    if(n===0){
+     const st0=clamp((-0.048-y)/0.018,0,1), s0=st0*st0*(3-2*st0);
+     const k=Math.exp(-((x/0.068)**2+((y+0.088)/0.036)**2))*clamp((-z+0.015)*14,0,1)*s0;
+     dy=-0.021*k; dz=0.0085*k;
+    }else if(n===1){
+     const corner=peak(0.028,-0.062,0.024,0.018);
+     const uLip=peak(0.012,-0.052,0.022,0.010);
+     dx=Math.sign(x)*0.0085*corner; dy=0.0038*uLip-0.0022*corner; dz=0.0025*corner;
+    }else if(n===2){
+     const lipRing=peak(0.016,-0.061,0.026,0.018);
+     dx=-Math.sign(x)*0.0055*lipRing; dy=-0.0020*lipRing; dz=-0.0068*lipRing;
+    }else if(n===3){
+     const bIn=peak(0.024,0.038,0.026,0.018);
+     dx=-Math.sign(x)*0.0025*bIn; dy=0.0085*bIn; dz=-0.0025*bIn;
+    }else if(n===4){
+     const bFull=peak(0.032,0.036,0.032,0.017);
+     dx=-Math.sign(x)*0.0035*bFull; dy=-0.0075*bFull; dz=-0.0035*bFull;
+    }else{
+     const ch=peak(0.040,-0.006,0.028,0.022);
+     dy=0.0065*ch; dz=-0.0032*ch;
+    }
+    out.push(dx,dy,dz);
    }
-   return new T.Float32BufferAttribute(out,3)
+   return new T.Float32BufferAttribute(out,3);
   });
   scarAttribute(geo);
   _faceGeoCache=geo;
@@ -319,27 +376,40 @@ function facialMesh(head,isClone=false){
   skin=_cloneFaceMat;U=_cloneFaceU;
  }else{
  skin=new T.MeshStandardMaterial({map:skinMap,roughness:.64,side:T.DoubleSide});
- skin.customProgramCacheKey=()=>'ethan-face-02';
- U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()}};
+ skin.customProgramCacheKey=()=>'ethan-face-03';
+ U={bruises:{value:new T.Vector3()},mudTexture:{value:tex("Ground048")},customMap,photoAmount,photoMatrix,faceHit:{value:new T.Vector2(-1,-1)},mimic:{value:new T.Vector4()},emotion:{value:new T.Vector4()},faceAnim2:{value:new T.Vector4()}};
  skin.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,U);clayVarying(shader);surfaceShader(shader);
   shader.vertexShader='attribute float runoff;varying float frontFaceE;varying float vein;varying vec3 vHeadPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfrontFaceE=-position.z;vein=runoff;vHeadPos=position;');
-  shader.fragmentShader='varying float frontFaceE;varying float vein;varying vec3 vHeadPos;uniform vec3 bruises;uniform sampler2D mudTexture;uniform vec4 mimic,emotion;uniform sampler2D customMap;uniform float photoAmount;uniform mat3 photoMatrix;uniform vec2 faceHit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.fragmentShader='varying float frontFaceE;varying float vein;varying vec3 vHeadPos;uniform vec3 bruises;uniform sampler2D mudTexture;uniform vec4 mimic,emotion,faceAnim2;uniform sampler2D customMap;uniform float photoAmount;uniform mat3 photoMatrix;uniform vec2 faceHit;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 st=vMapUv;
    float x=st.x-.511, d=abs(x), C=st.y-.589;
    float region=1.-smoothstep(.032,.064,abs(d-.097));
    float lidCurve=C+.007-.004*pow(abs(d-.096)/.042,2.);
    float eyelid=1.-smoothstep(.58,1.12,length(vec2((d-.096)/.057,lidCurve/.045)));
    float lid=clamp(mimic.x+.23*(x<0.?bruises.x:bruises.y),0.,1.)*eyelid;
-   float brow=1.-smoothstep(.028,.065,abs(C-.062));
-   st.y-=mimic.y*.011*brow*smoothstep(.017,.048,C)*(1.-smoothstep(.054,.153,d))*smoothstep(.003,.051,d);
-   st.y+=eyelid*(C*.18*(-emotion.x)+lid*.007+clamp(C*lid*1.1,-.013,.018));
-   st.x+=emotion.w*eyelid*.009*(1.-smoothstep(.016,.039,abs(d-.097)));
-   float L=1.-smoothstep(.04,.081,d);
-   float lip=st.y-.382+.007*smoothstep(.02,.068,d);
-   float part=mimic.z*(1.-smoothstep(.014,.064,d))*.014;
-   st.y+=L*emotion.y*.009*smoothstep(.01,.064,d)*(1.-smoothstep(.032,.07,abs(lip)));
-   st.y-=sign(lip)*min(part,abs(lip))*(1.-smoothstep(.028,.073,abs(lip)));
+   // Deformable eyebrows (moves restored original eyebrows with pain/fear/focus/anger!)
+   float browBand=1.-smoothstep(.024,.068,abs(C-.056));
+   float browSpan=smoothstep(.018,.055,d)*(1.-smoothstep(.130,.185,d));
+   float browInner=1.-smoothstep(.028,.110,d);
+   st.y-=mimic.y*.018*browBand*browSpan;
+   st.y-=faceAnim2.w*.011*browBand*browInner;
+   st.x-=sign(x)*faceAnim2.w*.007*browBand*browInner;
+   // Eyes: widen/squint, lid close, horizontal & vertical micro-saccade / threat look-at
+   st.y+=eyelid*(C*.09*(-emotion.x)+lid*.008+clamp(C*lid*1.15,-.014,.019)+faceAnim2.x*.006*(1.-smoothstep(.014,.038,abs(d-.096))));
+   st.x+=emotion.w*eyelid*.012*(1.-smoothstep(.014,.040,abs(d-.096)));
+   // Mouth: smooth anatomical oval lip parting (breathing, talking, screaming, panting), corner stretch & funnel
+   float mouthW=mix(.062,.076,clamp(emotion.y,0.,1.))*mix(1.,.86,clamp(-emotion.y,0.,1.));
+   float L=1.-smoothstep(.028,mouthW,d);
+   float cornerCurve=emotion.y*.007*smoothstep(.018,.064,d);
+   float lip=st.y-.382+.004*smoothstep(.02,.068,d)-cornerCurve;
+   float ovalProfile=sqrt(max(0.,1.-pow(min(1.,d/max(.02,mouthW*.90)),2.)));
+   float part=mimic.z*ovalProfile*.020;
+   float lipZone=1.-smoothstep(.016,.056,abs(lip));
+   st.y+=L*emotion.y*.006*smoothstep(.01,.064,d)*lipZone;
+   st.y-=sign(lip)*min(part,abs(lip))*lipZone;
+   float nosF=exp(-(((d-.030)/.018)*((d-.030)/.018)+((st.y-.465)/.018)*((st.y-.465)/.018)));
+   st.x-=sign(x)*faceAnim2.z*.004*nosF;
    vec3 col=texture2D(map,st).rgb;
    float mask=photoAmount*(1.-smoothstep(.83,1.,length((st-vec2(.511,.503))/vec2(.207,.265))));
    if(mask>.0)col=mix(col,texture2D(customMap,(photoMatrix*vec3(st,1.)).xy).rgb,mask);
@@ -348,24 +418,43 @@ function facialMesh(head,isClone=false){
    vec3 shut=texture2D(map,vec2(st.x,.548+lidCurve*.26)).rgb;
    float crease=1.-smoothstep(.0,.004,abs(lidCurve-.012));
    shut*=.91-.17*crease-.18*exp(-abs(lidCurve)*185.);
-   float cover=smoothstep(.32,.95,mimic.x)*smoothstep(.03,.81,eyelid);
+   float cover=smoothstep(.30,.94,mimic.x)*smoothstep(.03,.81,eyelid);
    col=mix(col,shut,cover);
    col=mix(col,vec3(.025,.011,.013),.96*lash*lid);
-   col=mix(col,vec3(.024,.002,.003)+vec3(.148,.095,.073)*smoothstep(.004,.012,lip),1.-smoothstep(part,part+.0016,abs(lip)+.001));
+   float openMask=1.-smoothstep(max(.0004,part-.0015),part+.0015,abs(lip)+.0006);
+   openMask*=smoothstep(.0012,.0045,part);
+   vec3 cavityCol=vec3(.030,.003,.005)+vec3(.055,.012,.015)*smoothstep(-.004,-.016,lip);
+   // Subtle, anatomically proportioned upper teeth edge + clenched lower edge when gritting
+   float uTeethBand=smoothstep(part*.32,part*.62,lip)*smoothstep(part*1.02,part*.82,lip)*(1.-smoothstep(.018,.044,d));
+   float lTeethBand=smoothstep(-part*.38,-part*.66,lip)*smoothstep(-part*1.02,-part*.82,lip)*(1.-smoothstep(.016,.040,d))*faceAnim2.y;
+   float toothSep=0.90+0.10*smoothstep(.2,.8,abs(sin(x*340.)));
+   vec3 teethCol=vec3(.58,.54,.48)*toothSep*(0.82+0.18*smoothstep(.045,.0,d));
+   float teethVis=clamp(uTeethBand*(0.28+0.55*faceAnim2.y)+lTeethBand*0.70,0.,0.88);
+   vec3 mouthInner=mix(cavityCol,teethCol,teethVis);
+   col=mix(col,mouthInner,openMask);
    float tX=d-.108-.012*sin(C*26.+sign(x))+.029*C;
    float drip=mimic.w*smoothstep(-.218,-.11,C)*smoothstep(-.16*mimic.w-.026,-.16*mimic.w+.01,C)*smoothstep(.009,.027,-C);
    col*=1.-drip*.24*(1.-smoothstep(.002,.008,abs(tX)));
    col+=vec3(.12,.17,.19)*drip*(1.-smoothstep(.0002,.0019,abs(tX-.002)));
-   col.gb*=1.-emotion.y*eyelid*.22;
-   float jawW=mix(.112,.160,smoothstep(.30,.50,st.y));
-   jawW=mix(jawW,.158,smoothstep(.52,.64,st.y));
-   jawW=mix(jawW,.138,smoothstep(.65,.73,st.y));
-   float faceMaskX=1.-smoothstep(jawW-.030,jawW,d);
-   float faceMaskY=smoothstep(.285,.345,st.y)*(1.-smoothstep(.66,.71,st.y));
-   float faceMaskZ=smoothstep(.020,.064,frontFaceE);
-   float skinGrain=(texture2D(mudTexture,st*5.2).r-.5)*.024;
-   float jawShade=smoothstep(-.115,-.02,vHeadPos.y);
-   vec3 sideSkin=mix(vec3(.495,.320,.292),vec3(.605,.405,.376),jawShade)+vec3(skinGrain);
+   col.gb*=1.-clamp(emotion.y,0.,1.)*eyelid*.18;
+   // Restored eyebrows & freckles mask: keeps 100% of original brows (v=0.62..0.68) and portrait freckles (d<=0.174),
+   // while still cleanly cutting off BEFORE the dark cheek hair stripes at u=0.31/0.70 (d>=0.185)!
+   float jawW=mix(.136,.174,smoothstep(.30,.47,st.y));
+   jawW=mix(jawW,.170,smoothstep(.56,.68,st.y));
+   float faceMaskX=1.-smoothstep(jawW-.026,jawW,d);
+   float faceMaskY=smoothstep(.285,.340,st.y)*(1.-smoothstep(.695,.755,st.y));
+   float faceMaskZ=smoothstep(.018,.060,frontFaceE);
+   float skinGrain=(texture2D(mudTexture,st*5.2).r-.5)*.022;
+   float jawShade=smoothstep(-.115,-.015,vHeadPos.y);
+   vec3 sideSkin=mix(vec3(.560,.374,.348),vec3(.625,.428,.400),jawShade)+vec3(skinGrain);
+   // Extend matching subtle organic freckles seamlessly onto the outer cheeks so they never terminate at a mask edge
+   vec2 fCell=floor(vHeadPos.xy*155.);
+   vec2 fLocal=fract(vHeadPos.xy*155.)-.5;
+   float fRnd=fract(sin(dot(fCell,vec2(127.1,311.7)))*43758.5453);
+   vec2 fOff=(vec2(fract(fRnd*17.3),fract(fRnd*31.7))-.5)*.55;
+   float fDot=(1.-smoothstep(.08,.26,length(fLocal-fOff)))*step(.87,fRnd);
+   float fZone=smoothstep(-.058,-.030,vHeadPos.y)*(1.-smoothstep(.006,.028,vHeadPos.y))*smoothstep(.025,.058,abs(vHeadPos.x))*(1.-smoothstep(.076,.092,abs(vHeadPos.x)))*smoothstep(.010,.045,frontFaceE);
+   sideSkin=mix(sideSkin,vec3(.38,.22,.17),fDot*fZone*.30);
    col=mix(sideSkin,col,faceMaskX*faceMaskY*faceMaskZ);
    float impactSide=x<0.?bruises.x:bruises.y;
    float freckles=texture2D(mudTexture,st*2.81).r;
@@ -435,62 +524,294 @@ function facialMesh(head,isClone=false){
   const lLid=new T.Mesh(fRes.sph,fRes.lidMat);lLid.position.set(s*0.033,0.006,-0.076);lLid.scale.set(0.012,0.003,0.006);lLid.visible=false;head.add(lLid);anat.lowerLids.push(lLid);
  }
  // Dark inner oral cavity + upper teeth + sculpted upper lip
- const cavity=new T.Mesh(fRes.sph,fRes.cavityMat);cavity.position.set(0,-0.056,-0.066);cavity.scale.set(0.028,0.022,0.028);head.add(cavity);
- const uTeeth=new T.Mesh(fRes.cyl,fRes.teethMat);uTeeth.position.set(0,-0.049,-0.083);uTeeth.scale.set(0.019,0.006,0.010);head.add(uTeeth);
- const uLip=new T.Mesh(fRes.sph,fRes.lipMat);uLip.position.set(0,-0.048,-0.082);uLip.scale.set(0.020,0.0038,0.005);head.add(uLip);anat.upperLip=uLip;
+ const cavity=new T.Mesh(fRes.sph,fRes.cavityMat);cavity.position.set(0,-0.056,-0.066);cavity.scale.set(0.028,0.022,0.028);cavity.visible=false;head.add(cavity);
+ const uTeeth=new T.Mesh(fRes.cyl,fRes.teethMat);uTeeth.position.set(0,-0.049,-0.071);uTeeth.scale.set(0.016,0.005,0.008);uTeeth.visible=false;head.add(uTeeth);
+ const uLip=new T.Mesh(fRes.sph,fRes.lipMat);uLip.position.set(0,-0.048,-0.072);uLip.scale.set(0.016,0.003,0.004);uLip.visible=false;head.add(uLip);anat.upperLip=uLip;
  // Articulated opening lower jaw pivot (rotates smoothly open during screams, agony, gasps, fear, exhaustion!)
  const jaw=group(head,0,-0.048,-0.032);
- const lTeeth=new T.Mesh(fRes.cyl,fRes.teethMat);lTeeth.position.set(0,-0.008,-0.050);lTeeth.scale.set(0.017,0.0055,0.009);jaw.add(lTeeth);
- const lLip=new T.Mesh(fRes.sph,fRes.lipMat);lLip.position.set(0,-0.009,-0.051);lLip.scale.set(0.018,0.0040,0.0055);jaw.add(lLip);anat.lowerLip=lLip;
- const tongue=new T.Mesh(fRes.sph,fRes.tongueMat);tongue.position.set(0,-0.006,-0.039);tongue.scale.set(0.014,0.0055,0.018);jaw.add(tongue);anat.tongue=tongue;
+ const lTeeth=new T.Mesh(fRes.cyl,fRes.teethMat);lTeeth.position.set(0,-0.008,-0.050);lTeeth.scale.set(0.017,0.0055,0.009);lTeeth.visible=false;jaw.add(lTeeth);
+ const lLip=new T.Mesh(fRes.sph,fRes.lipMat);lLip.position.set(0,-0.009,-0.042);lLip.scale.set(0.015,0.003,0.004);lLip.visible=false;jaw.add(lLip);anat.lowerLip=lLip;
+ const tongue=new T.Mesh(fRes.sph,fRes.tongueMat);tongue.position.set(0,-0.006,-0.039);tongue.scale.set(0.014,0.0055,0.018);tongue.visible=false;jaw.add(tongue);anat.tongue=tongue;
  anat.jaw=jaw;
  head.userData.face.anat=anat;
  // Build internal 3D skull inside head (revealed beneath deep head wounds/destruction; hidden in 1P view!)
  if(typeof buildInternalSkull==='function')buildInternalSkull(head);
 }
+// Critically-damped inertialization spring step (zero snapping, natural ease-in/out & velocity continuity)
+function _faceSpring(cur, vel, target, omega, h) {
+  const f = 1 + 2 * h * omega;
+  const oo = omega * omega;
+  const hoo = h * oo;
+  const hhoo = h * hoo;
+  const detInv = 1 / (f + hhoo);
+  const nextX = (f * cur + h * vel + hhoo * target) * detInv;
+  const nextV = (vel + hoo * (target - cur)) * detInv;
+  return [nextX, nextV];
+}
+
+// Compute live blended facial emotion weights & articulated face channels (shared by Classic Ethan & Ethan Ishimura)
+function computeFacialState(a, f) {
+  const tNow = typeof now !== 'undefined' ? now : 0;
+  const stepDt = clamp(typeof dt === 'number' && dt > 0 ? dt : 0.016, 0.004, 0.08);
+  const st = f._faceState || (f._faceState = {
+    // Inertialized output channels + velocities (hierarchical omega: jaw leads -> lips -> cheeks/brows)
+    jaw: 0, jawV: 0,
+    mouthWide: 0, mouthWideV: 0,
+    mouthFunnel: 0, mouthFunnelV: 0,
+    browUp: 0, browUpV: 0,
+    browDown: 0, browDownV: 0,
+    cheek: 0, cheekV: 0,
+    lid: 0, lidV: 0,
+    eyeWide: 0, eyeWideV: 0,
+    grit: 0, gritV: 0,
+    gazeX: 0, gazeXV: 0, gazeY: 0, gazeYV: 0,
+    nextBlinkAt: tNow + 1.8 + Math.random() * 2.2,
+    blinkPhase: 0,
+    nextSaccadeAt: tNow + 1.1,
+    saccadeX: 0, saccadeY: 0,
+    breathPhase: 0,
+    emotion: 'neutral',
+  });
+
+  const hpFrac = clamp((a.hp ?? 250) / max(1, a.maxHp || 250), 0, 1);
+  const dead = (a.hp <= 0 || a.dead || (a.out > 0 && hpFrac <= 0.05)) && !a.agony?.active;
+  const downed = a.out > 0 && !dead;
+  const painVal = a.pain || 0;
+  const fearVal = a.fear || 0;
+  const panicVal = a.panic || 0;
+  const stamina = a.stamina ?? 100;
+  const effort = clamp((f.gait?.effort || 0) + (a.running ? 0.45 : 0) + max(0, (55 - stamina) / 55) * 0.75, 0, 1.3);
+  const hurt = (a.sinceHit || 0) > 0 || (a.bleed || 0) > 0.35 || painVal > 28 || hpFrac < 0.55;
+  const aiming = !!a.aim || (a.reload || 0) > 0;
+  const attacking = (a.swing || 0) > 0 || (a.trigger || 0) > 0 || (a.kick || 0) > 0;
+  const inCombat = (typeof seen !== 'undefined' && seen > 0.1) || (a.alert || 0) > 0.15;
+
+  // Determine target emotion weights (7 states: neutral, focused, pain, fear, anger, exhaustion, death)
+  const w = { neutral: 0, focused: 0, pain: 0, fear: 0, anger: 0, exhaustion: 0, death: 0 };
+  const fo = (a === p && typeof window !== 'undefined') ? window._labFaceOverride : null;
+  const demo = (typeof demoMood !== 'undefined' && demoMood >= 0) ? demoMood : -1;
+
+  if (fo && fo !== 'auto' && fo !== 'blink' && fo !== 'talk') {
+    if (fo === 'calm' || fo === 'neutral') w.neutral = 1;
+    else if (fo === 'focused' || fo === 'focus') w.focused = 1;
+    else if (fo === 'pain') w.pain = 1;
+    else if (fo === 'fear') w.fear = 1;
+    else if (fo === 'angry' || fo === 'anger') w.anger = 1;
+    else if (fo === 'tired' || fo === 'exhaustion') w.exhaustion = 1;
+    else if (fo === 'death' || fo === 'dead') w.death = 1;
+    else w.neutral = 1;
+  } else if (demo >= 0) {
+    if (demo === 0 || demo === 8) w.neutral = 1;
+    else if (demo === 1) w.focused = 1;
+    else if (demo === 2) w.fear = 0.85, w.focused = 0.15;
+    else if (demo === 3 || demo === 4 || demo === 6) w.pain = 1;
+    else if (demo === 5) w.fear = 1;
+    else w.exhaustion = 1;
+  } else if (dead) {
+    w.death = 1;
+  } else {
+    w.pain = clamp((a.sinceHit > 0 ? 0.92 : 0) + (painVal / 75) + (1 - hpFrac) * 0.75 + (downed ? 0.55 : 0) + (a.agony?.active ? 1.0 : 0), 0, 1);
+    w.fear = clamp((fearVal / 65) + (panicVal / 60) + (a.flee > 0 ? 0.85 : 0), 0, 1);
+    w.anger = clamp((attacking ? 0.78 : 0) + (a.swing > 0 ? 0.85 : 0) + ((a.trigger > 0 && inCombat) ? 0.65 : 0), 0, 1);
+    w.focused = clamp((aiming ? 0.85 : 0) + (inCombat ? 0.45 : 0) + ((a.reload || 0) > 0 ? 0.65 : 0), 0, 1);
+    w.exhaustion = clamp((effort > 0.32 ? (effort - 0.25) * 1.1 : 0) + ((a.cold || 0) > 55 ? 0.35 : 0), 0, 1);
+    // Prioritize acute combat/pain/fear while keeping soft blending
+    const sum = w.pain + w.fear + w.anger + w.focused + w.exhaustion;
+    if (sum < 0.05) {
+      w.neutral = 1;
+    } else if (sum > 1) {
+      const inv = 1 / sum;
+      w.pain *= inv; w.fear *= inv; w.anger *= inv; w.focused *= inv; w.exhaustion *= inv;
+    } else {
+      w.neutral = 1 - sum;
+    }
+  }
+
+  // Record dominant emotion label
+  let bestK = 'neutral', bestV = -1;
+  for (const k in w) if (w[k] > bestV) { bestV = w[k]; bestK = k; }
+  st.emotion = bestK;
+
+  // Breathing cycle: calm ~0.27 Hz, elevated after sprinting/hurt/exhausted up to ~0.95 Hz, stopped on death
+  const breathHz = dead ? 0 : mix(0.27, 0.92, clamp(effort * 0.7 + w.exhaustion * 0.65 + w.fear * 0.45 + w.pain * 0.35, 0, 1));
+  st.breathPhase = (st.breathPhase + stepDt * breathHz * TAU) % TAU;
+  const breathWave = dead ? 0 : (0.5 - 0.5 * Math.cos(st.breathPhase)); // smooth 0..1 inhale/exhale
+  const breathAmp = dead ? 0 : (0.09 + 0.34 * clamp(effort + w.exhaustion * 0.8 + (hurt ? 0.32 : 0), 0, 1));
+
+  // Speech / vocal / scream / effort lip-sync amplitude modulation
+  const screaming = !!(a._screamUntil && tNow < a._screamUntil);
+  const speaking = !!(a._vocalSpeakUntil && tNow < a._vocalSpeakUntil) || fo === 'talk';
+  const speakKind = a._vocalKind || (fo === 'talk' ? 'talk' : 'effort');
+  let vocalJaw = 0, vocalFunnel = 0, vocalWide = 0;
+  if (!dead && (screaming || speaking || a.agony?.active)) {
+    const syl = 0.5 + 0.5 * Math.sin(tNow * 13.5 + Math.sin(tNow * 5.2) * 1.4);
+    const syl2 = 0.5 + 0.5 * Math.cos(tNow * 8.7);
+    if (screaming || a.agony?.active || speakKind === 'scream' || speakKind === 'agony') {
+      vocalJaw = 0.72 + 0.24 * syl;
+      vocalWide = 0.55 + 0.25 * syl2;
+      vocalFunnel = 0.38 * (1 - syl2);
+    } else if (speakKind === 'effort') {
+      vocalJaw = 0.32 + 0.22 * syl;
+      vocalWide = 0.48;
+    } else {
+      // Natural conversational / bark lip-sync cadence
+      vocalJaw = 0.18 + 0.46 * syl;
+      vocalFunnel = 0.45 * syl2;
+      vocalWide = 0.32 * (1 - syl2);
+    }
+  }
+
+  // Stress-adaptive natural blinking (every 3.2-5.0s calm, 1.5-2.3s under fear/pain/stress)
+  const stress = clamp(w.fear + w.pain * 0.8 + w.anger * 0.5 + (inCombat ? 0.35 : 0), 0, 1);
+  if (fo === 'blink') {
+    st.blinkPhase = 0.5 + 0.5 * Math.sin(tNow * 5.0);
+  } else if (dead) {
+    st.blinkPhase = 0;
+  } else {
+    if (tNow >= st.nextBlinkAt && st.blinkPhase <= 0) {
+      st.blinkPhase = 0.001;
+      const baseInt = mix(4.2, 1.9, stress);
+      st.nextBlinkAt = tNow + baseInt * (0.72 + Math.random() * 0.56);
+    }
+    if (st.blinkPhase > 0) {
+      st.blinkPhase += stepDt / 0.16; // crisp 160ms anatomical blink
+      if (st.blinkPhase >= 1) st.blinkPhase = 0;
+    }
+  }
+  const blinkAmt = fo === 'blink' ? st.blinkPhase : (st.blinkPhase > 0 ? Math.sin(st.blinkPhase * Math.PI) : 0);
+
+  // Micro-saccades + subtle threat look-at toward nearest visible enemy
+  if (!dead && tNow >= st.nextSaccadeAt) {
+    st.nextSaccadeAt = tNow + mix(2.2, 0.75, stress) * (0.65 + Math.random() * 0.7);
+    st.saccadeX = (Math.random() - 0.5) * mix(0.32, 0.68, stress);
+    st.saccadeY = (Math.random() - 0.5) * 0.24;
+  }
+  let targetGazeX = dead ? 0 : st.saccadeX;
+  let targetGazeY = dead ? -0.25 : st.saccadeY;
+  if (!dead && a === p && typeof enemy !== 'undefined' && enemy?.length) {
+    let bestD = 18, near = null;
+    for (let ei = 0; ei < enemy.length; ei++) {
+      const e = enemy[ei];
+      if (!e || e.hp <= 0 || e.dead) continue;
+      const dd = hypot(e.x - a.x, e.z - a.z);
+      if (dd < bestD) { bestD = dd; near = e; }
+    }
+    if (near) {
+      const ang = atan2(near.x - a.x, -(near.z - a.z)) - (a.facing || 0);
+      const rel = atan2(sin(ang), cos(ang));
+      targetGazeX = clamp(rel * 1.1, -0.85, 0.85) * 0.65 + st.saccadeX * 0.35;
+    }
+  }
+
+  // Combine target facial channels from all 7 blended emotions + breathing + vocal + recoil/effort
+  const recoilGrit = ((a.trigger || 0) > 0 || (a.swing || 0) > 0 || (a.reload || 0) > 0) ? 0.65 : 0;
+  const coldShiver = (!dead && (a.cold || 0) > 45) ? 0.16 * abs(sin(tNow * 24)) : 0;
+
+  let tJaw = clamp(
+    w.neutral * (breathWave * breathAmp * 0.75) +
+    w.focused * (0.06 + breathWave * 0.08) +
+    w.pain * (0.42 + breathWave * 0.16) +
+    w.fear * (0.34 + breathWave * 0.22) +
+    w.anger * (0.24 + recoilGrit * 0.18) +
+    w.exhaustion * (0.32 + breathWave * 0.32) +
+    w.death * 0.44,
+    0, 1
+  );
+  tJaw = max(tJaw, vocalJaw, coldShiver);
+
+  let tWide = clamp(
+    w.pain * 0.88 +
+    w.anger * 0.72 +
+    w.focused * (0.22 + recoilGrit * 0.35) +
+    vocalWide * 0.75,
+    0, 1
+  );
+  let tFunnel = clamp(
+    w.fear * 0.52 +
+    w.exhaustion * (0.38 + breathWave * 0.30) +
+    w.neutral * (breathWave * breathAmp * 0.65) +
+    vocalFunnel * 0.85,
+    0, 1
+  );
+  let tBrowUp = clamp(w.pain * 0.82 + w.fear * 0.95, 0, 1);
+  let tBrowDown = clamp(w.focused * 0.62 + w.anger * 0.96 + recoilGrit * 0.25, 0, 1);
+  let tCheek = clamp(w.pain * 0.88 + w.anger * 0.55 + w.focused * 0.30 + recoilGrit * 0.28, 0, 1);
+  let tLid = clamp(
+    max(
+      blinkAmt,
+      w.death * 0.48,
+      w.pain * 0.48,
+      w.exhaustion * (0.34 + 0.12 * (1 - breathWave)),
+      w.focused * 0.18,
+      w.anger * 0.24
+    ),
+    0, 1
+  );
+  let tEyeWide = clamp(w.fear * 0.38 - w.focused * 0.26 - w.pain * 0.36 - w.anger * 0.22, -0.45, 0.45);
+  let tGrit = clamp(w.anger * 0.92 + w.pain * 0.75 + w.focused * (0.25 + recoilGrit * 0.65) + (screaming ? 0.55 : 0), 0, 1);
+
+  // Hierarchical inertialization springs (12 principles: jaw leads -> lips follow -> cheeks/brows follow with micro-delay!)
+  [st.jaw, st.jawV] = _faceSpring(st.jaw, st.jawV, tJaw, 15.0, stepDt);
+  [st.mouthWide, st.mouthWideV] = _faceSpring(st.mouthWide, st.mouthWideV, tWide, 11.5, stepDt);
+  [st.mouthFunnel, st.mouthFunnelV] = _faceSpring(st.mouthFunnel, st.mouthFunnelV, tFunnel, 11.0, stepDt);
+  [st.browUp, st.browUpV] = _faceSpring(st.browUp, st.browUpV, tBrowUp, 9.5, stepDt);
+  [st.browDown, st.browDownV] = _faceSpring(st.browDown, st.browDownV, tBrowDown, 10.0, stepDt);
+  [st.cheek, st.cheekV] = _faceSpring(st.cheek, st.cheekV, tCheek, 9.0, stepDt);
+  [st.lid, st.lidV] = _faceSpring(st.lid, st.lidV, tLid, blinkAmt > 0.1 ? 30.0 : 12.0, stepDt);
+  [st.eyeWide, st.eyeWideV] = _faceSpring(st.eyeWide, st.eyeWideV, tEyeWide, 11.0, stepDt);
+  [st.grit, st.gritV] = _faceSpring(st.grit, st.gritV, tGrit, 12.0, stepDt);
+  [st.gazeX, st.gazeXV] = _faceSpring(st.gazeX, st.gazeXV, targetGazeX, 18.0, stepDt);
+  [st.gazeY, st.gazeYV] = _faceSpring(st.gazeY, st.gazeYV, targetGazeY, 16.0, stepDt);
+
+  return {
+    w, emotion: st.emotion, dead,
+    jaw: clamp(st.jaw, 0, 1),
+    mouthWide: clamp(st.mouthWide, 0, 1),
+    mouthFunnel: clamp(st.mouthFunnel, 0, 1),
+    browUp: clamp(st.browUp, 0, 1),
+    browDown: clamp(st.browDown, 0, 1),
+    cheek: clamp(st.cheek, 0, 1),
+    lid: clamp(st.lid, 0, 1),
+    eyeWide: clamp(st.eyeWide, -0.5, 1),
+    grit: clamp(st.grit, 0, 1),
+    gazeX: clamp(st.gazeX, -1, 1),
+    gazeY: clamp(st.gazeY, -1, 1),
+    breathWave,
+    tear: clamp(w.pain * 0.75 + (painVal > 60 ? 0.5 : 0), 0, 1),
+    flare: clamp(breathWave * (w.exhaustion * 0.8 + effort * 0.5) + w.anger * 0.65, 0, 1),
+  };
+}
+window.computeFacialState = computeFacialState;
+
 function emote(a,f){
  if(f.isIshimura&&typeof emoteIshimura==='function'){emoteIshimura(a,f);return;}
- if(f.isClone||!f.head?.userData?.face?.mesh?.morphTargetInfluences)return;
- let {U,mesh}=f.head.userData.face,i=expression();
- const _fo=a===p?window._labFaceOverride:null;
- if(_fo==='calm')i=0;else if(_fo==='pain')i=3;else if(_fo==='angry')i=1;else if(_fo==='fear')i=5;else if(_fo==='tired')i=8;else if(_fo==='blink')i=7;
- U.bruises.value.fromArray(a.brush||[0,0,0]);
- const at=!prefs.less&&a.holes?.find(h=>h.uv);U.faceHit.value.set(...(at?.uv||[-1,-1]));
- const panic=i===5,cry=i===4,ache=i===3||i===6,shock=panic||i===2,resting=i===8;
- let cycle=now%(panic?1.54:cry?1.97:4.7);
- const blink=easeBand(cycle,.63,.717)*(1-easeBand(cycle,.753,.892)),sob=.5+.5*sin(now*7+sin(now*3));
- const tension=ache?1:cry?.83:shock?.57:i===1?.26:0;
- const closed=i===7?1:ache?.45+.22*sin(now*4.5):cry?.37*sob:resting?.15:0;
- const brows=shock?1:cry?.87:i===1?.46:ache?-.5:.04;
- const exhale=(f.gait?.effort||0)*(.11+.12*cos(f.gait?.breath||0));
- const mouth=panic?.69+sob*.31:i===6?.95:ache?.4+sob*.29:cry?.18+.53*sob:shock?.29+sob*.17:resting?.19:.024+exhale;
- const t=1-Math.exp(-max(.001,dt)*13);
- let M=U.mimic.value;
- M.lerp(new T.Vector4(closed,brows,mouth,cry||i===6?1:0),t);M.x=max(M.x,blink);
- const dart=Math.tanh(2.2*sin(2.14*now+.63*sin(now*5.2)));
- const glance=(shock?.72:i===1?.49:.19)*dart+.04*sin(now*8);
- U.emotion.value.lerp(new T.Vector4(shock?.74:i===1?.27:-tension*.26,tension,prefs.less?0:a.injury[0],glance),t);
- // v0.22: 12-expression facial mimicry driving 3D opening jaw, eyelids, eye darting, tongue & scream sync!
- const screaming=a._screamUntil&&now<a._screamUntil;
- const screamOpen=screaming?(a._screamAmp||0.88)*(0.75+0.25*sin(now*19)):0;
- const agonyOpen=a.agony?.active?(0.72+0.28*sin(now*11)):0;
- const coldShiver=(a.cold||0)>42?0.18*abs(sin(now*24)):0;
- const deadSlack=(a.hp<=0||a.dead)&&!a.agony?.active;
- const jawAmt=deadSlack?0.32:max(M.z,screamOpen,agonyOpen,coldShiver);
- mesh.morphTargetInfluences[0]=jawAmt*.28;mesh.morphTargetInfluences[1]=M.y*.25;mesh.morphTargetInfluences[2]=max(tension,screaming?0.9:0)*.28;
- const anat=f.head.userData.face.anat;
- if(anat){
-  if(anat.jaw){anat.jaw.rotation.x=clamp(jawAmt*0.52,0,0.56);anat.jaw.visible=jawAmt>0.12;}
-  if(anat.tongue)anat.tongue.position.z=-0.039-jawAmt*0.008;
-  const lidClose=deadSlack?0.85:M.x;
-  for(let ei=0;ei<2;ei++){
-   if(anat.upperLids[ei])anat.upperLids[ei].position.y=0.020-lidClose*0.0075;
-   if(anat.lowerLids[ei])anat.lowerLids[ei].position.y=0.006+tension*0.0025;
-   if(anat.eyes[ei])anat.eyes[ei].rotation.y=clamp(U.emotion.value.w*0.28,-0.25,0.25);
-  }
+ if(!f.head?.userData?.face?.U)return;
+ const {U,mesh}=f.head.userData.face;
+ const fs=computeFacialState(a,f);
+ if(U.bruises)U.bruises.value.fromArray(a.brush||[0,0,0]);
+ const at=!prefs.less&&a.holes?.find(h=>h.uv);
+ if(U.faceHit)U.faceHit.value.set(...(at?.uv||[-1,-1]));
+ // Drive shader uniforms (eyelids, brows, lip parting, tears, eye widen/squint, mouth stretch/funnel, gaze, teeth grit, nostril flare)
+ U.mimic.value.set(fs.lid, fs.browUp - fs.browDown, fs.jaw, fs.tear);
+ U.emotion.value.set(fs.eyeWide, fs.mouthWide - fs.mouthFunnel * 0.65, prefs.less?0:(a.injury?.[0]||0), fs.gazeX);
+ if(U.faceAnim2)U.faceAnim2.value.set(fs.gazeY, fs.grit, fs.flare, clamp(fs.browDown*0.8 + fs.browUp*0.5, 0, 1));
+ // Drive 6 anatomical 3D morph targets on Classic Ethan (non-clone)
+ const inf=mesh?.morphTargetInfluences;
+ if(inf&&inf.length>=6){
+  inf[0]=fs.jaw;
+  inf[1]=fs.mouthWide;
+  inf[2]=fs.mouthFunnel;
+  inf[3]=fs.browUp;
+  inf[4]=fs.browDown;
+  inf[5]=fs.cheek;
  }
- const shiver=cry?.085*sob:ache?.055*sin(6*now):panic?.038*sin(now*14):.005*sin(now);
- f.r[4].rotateX(shiver-(cry?.11:0));f.r[4].rotateZ(ache?.125:cry?-.071:0);
+ // Subtle organic head micro-motion tied to pain/fear/exhaustion/breathing
+ if(!f.isClone&&f.r?.[4]&&!fs.dead){
+  const tNow=typeof now!=='undefined'?now:0;
+  const shiver=fs.w.pain*.045*sin(6*tNow)+fs.w.fear*.032*sin(14*tNow)+fs.w.exhaustion*.022*fs.breathWave;
+  f.r[4].rotateX(shiver - fs.w.exhaustion*.04);
+  f.r[4].rotateZ(fs.w.pain*.085 - fs.w.fear*.045);
+ }
 }
 
 // Inspection is animated on a separate clock. It never advances the patrols or changes a save.
