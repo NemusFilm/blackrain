@@ -1461,7 +1461,7 @@
     };
     const cfg = cfgMap[_reloadPreviewMode];
     if (!cfg) return;
-    if (typeof setIdlePreview === 'function') setIdlePreview('auto');
+    if (typeof setIdlePreview === 'function') setIdlePreview('auto'); if (typeof setLocoPreview === 'function') setLocoPreview('auto');
     _animMode = 'none';
     p.hands = false; p.aim = false; p.lostGun = null; p.running = false; p.striding = 0;
     p.stance = cfg.stance;
@@ -2013,6 +2013,27 @@
           '<button data-act="r6_iturn180">Поворот 180°</button>' +
         '</div>' +
         '<div class="labRow">' +
+          [['ethan','Цель: Итан'],['npc','Цель: НПС'],['both','Итан + НПС']].map(([k, l]) =>
+            '<button data-act="r6_lt_' + k + '" class="' + (((global._locoPreview && global._locoPreview.target) || 'ethan') === k ? 'on' : '') + '">' + l + '</button>'
+          ).join('') +
+          [['auto','Loco: Авто'],['walk','Ходьба'],['run','Бег'],['sprint','Спринт'],['crouch_walk','Присед шаг'],['crouch_run','Присед бег'],
+           ['aim_walk','Прицел ADS'],['strafe_l','Стрейф Л'],['strafe_r','Стрейф П'],['backpedal','Спиной'],['pivot_90','Пивот 90°'],['pivot_180','Пивот 180°'],['start_stop','Старт/Стоп']
+          ].map(([k, l]) =>
+            '<button data-act="r6_lg_' + k + '" class="' + (((global._locoPreview && global._locoPreview.gait) || 'auto') === k ? 'on' : '') + '">' + l + '</button>'
+          ).join('') +
+        '</div>' +
+        '<div class="labRow">' +
+          [['auto','Нош: Авто'],['rifle_low_ready','De Lisle низ'],['rifle_high_ready','De Lisle приц.'],['rifle_slung','De Lisle опущ.'],
+           ['mp40','MP40'],['mg42','MG 42 (тяж.)'],['kar98k','Kar98k'],['unarmed','Без оружия'],['fists','Кулаки'],['knife','Нож']
+          ].map(([k, l]) =>
+            '<button data-act="r6_lc_' + k + '" class="' + (((global._locoPreview && global._locoPreview.carry) || 'auto') === k ? 'on' : '') + '">' + l + '</button>'
+          ).join('') +
+          [['none','Комбо: Нет'],['wounded','Ранен/Хром.'],['exhausted','Усталость'],['cold','Холод'],['deep_snow','Снег'],['slope_up','Склон'],['reload','Перез.+ходьба']
+          ].map(([k, l]) =>
+            '<button data-act="r6_lm_' + k + '" class="' + (((global._locoPreview && global._locoPreview.combo) || 'none') === k ? 'on' : '') + '">' + l + '</button>'
+          ).join('') +
+        '</div>' +
+        '<div class="labRow">' +
           [['delisle','Перез: De Lisle'],['kar98k','Перез: Kar98k'],['mp40','Перез: MP40'],['mp40_tac','MP40 такт.'],
            ['mg42','Перез: MG 42'],['mg42_prone','MG 42 лёжа'],['delisle_crouch','Присед'],['delisle_prone','Лёжа'],['none','Стоп перез.']
           ].map(([k, l]) => '<button data-act="r6_rel_' + k + '" class="' + (_reloadPreviewMode === k ? 'on' : '') + '">' + l + '</button>').join('') +
@@ -2134,6 +2155,39 @@
     }
     if (act === 'r6_iturn90') { if (typeof setIdlePreview === 'function') setIdlePreview({ turnReq: 90 }); return; }
     if (act === 'r6_iturn180') { if (typeof setIdlePreview === 'function') setIdlePreview({ turnReq: 180 }); return; }
+    if (act.startsWith('r6_lt_')) {
+      const k = act.slice(6);
+      if (typeof setLocoPreview === 'function') setLocoPreview({ target: k });
+      if ((k === 'npc' || k === 'both') && typeof spawn === 'function' && typeof enemy !== 'undefined') {
+        let pvNpc = enemy.find(e => e && e._labLocoPreview && !e.dead && e.hp > 0);
+        if (!pvNpc && p) {
+          pvNpc = spawn('soldier', p.x + 1.5, p.z, p.y || 0, { alert: 0, _labLocoPreview: true });
+          if (pvNpc) { pvNpc.yaw = p.yaw; pvNpc.facing = p.yaw; }
+        }
+      }
+      _renderLabPanelBody();
+      return;
+    }
+    if (act.startsWith('r6_lg_')) {
+      const k = act.slice(6);
+      if (typeof setIdlePreview === 'function') setIdlePreview('auto');
+      if (typeof setLocoPreview === 'function') setLocoPreview(k === 'auto' ? 'auto' : { gait: k });
+      _renderLabPanelBody();
+      return;
+    }
+    if (act.startsWith('r6_lc_')) {
+      const k = act.slice(6);
+      if (typeof setLocoPreview === 'function') setLocoPreview({ carry: k });
+      _renderLabPanelBody();
+      return;
+    }
+    if (act.startsWith('r6_lm_')) {
+      const k = act.slice(6);
+      if (typeof setLocoPreview === 'function') setLocoPreview({ combo: k });
+      if (k === 'reload' && typeof startStroke === 'function' && p && !p.reload) { p.round = 0; startStroke(); }
+      _renderLabPanelBody();
+      return;
+    }
     if (act === 'r6_pause') { global._labPaused = !global._labPaused; _renderLabPanelBody(); return; }
     if (act === 'r6_spd_025') { global._labTimeScale = 0.25; _renderLabPanelBody(); return; }
     if (act === 'r6_spd_05') { global._labTimeScale = 0.5; _renderLabPanelBody(); return; }

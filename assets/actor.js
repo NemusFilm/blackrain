@@ -1019,7 +1019,7 @@ function animate(a,f){
   gun.visible=false;
   if(f.blade)f.blade.visible=false;
   if(hero)driveSkeleton(f,a,0,true,0,0,breathe,mood);
-  equipment(f,a);if(hero&&f._idleHideGun&&f.gun)f.gun.visible=false;componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
+  equipment(f,a);if((hero&&f._idleHideGun||f._locoHideGun)&&f.gun)f.gun.visible=false;componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
   return;
  }
  if(dead&&f.rag&&!a.agony?.active){root.updateMatrixWorld(true);applyRag(a,f)}else if(hero&&f.rise)riseBlend(a,f);
@@ -1066,6 +1066,7 @@ function animate(a,f){
  }
  if(!dead&&!a.captive&&(a===p||a.kind)&&!pair)wallReach(a,f);
  if(hero)applyStanceAndGaitFixes(a,f);
+ if(typeof applyLocomotionAnimPose==='function')applyLocomotionAnimPose(a,f,r,{stride,guard,flat,low,walk,sprint,load,strike,breathe,mood,faceYaw,dead,action,workingHand,npcReload:_npcReload});
  if(hero&&typeof applyIdleAnimPose==='function')applyIdleAnimPose(a,f,r,{stride,guard,flat,low,walk,sprint,load,strike,breathe,mood,faceYaw,dead,action,workingHand});
  if(hero&&!guard&&!dead&&load>0.05&&workingHand){
   const ws=workingHand.side||1, wh=ws>0?14:8;
@@ -1114,7 +1115,7 @@ function animate(a,f){
   root.updateMatrixWorld(true);
   for(const cap of f.caps)cap.userData.refresh()
  }
- equipment(f,a);if(hero&&f._idleHideGun&&f.gun)f.gun.visible=false;componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
+ equipment(f,a);if((hero&&f._idleHideGun||f._locoHideGun)&&f.gun)f.gun.visible=false;componentVisibility(f);updateDamage(a,f);suitCondition(a,f);
  if(a===p&&!dead&&demoMood<0)firstPose(a,strike,breathe,leg)
 }
 function firstPose(a,strike,breathe,leg){

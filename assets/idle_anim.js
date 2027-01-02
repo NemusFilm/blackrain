@@ -595,7 +595,8 @@
     // Determine whether Ethan is currently idle
     const speed = ctx.stride ? (ctx.stride.speed || 0) : (ctx.walk || 0);
     const isReloading = (ctx.load || 0) > 0.04 || (a.reload || 0) > 0.04 || !!(a._labReloadPreview && a.rActive);
-    const isMoving = !previewForced && (speed > 0.12 || (ctx.walk || 0) > 0.16 || ctx.sprint > 0.1);
+    const locoPvOn = !!(global._locoPreview && global._locoPreview.gait && (global._locoPreview.target === 'ethan' || global._locoPreview.target === 'both'));
+    const isMoving = locoPvOn || (!previewForced && (speed > 0.12 || (ctx.walk || 0) > 0.16 || ctx.sprint > 0.1));
     const targetWeight = (isMoving || isReloading) ? 0 : 1;
     if (isReloading) { st.wasLoading = true; st.idleWeight = Math.min(st.idleWeight, Math.max(0, 1 - (ctx.load || 1))); }
 
